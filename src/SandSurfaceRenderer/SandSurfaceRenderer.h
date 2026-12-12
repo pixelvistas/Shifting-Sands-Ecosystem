@@ -31,6 +31,9 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "../KinectProjector/KinectProjector.h"
 #include "../Games/VegetationField.h"
 #include "ColorMap.h"
+#ifdef TARGET_WIN32
+#include "SpoutSender.h"
+#endif
 
 /*
 class SaveModal : public ofxModalWindow
@@ -121,6 +124,7 @@ private:
     void updateRangesAndBasePlane();
     void drawSandbox();
     void prepareContourLinesFbo();
+	void prepareElevationFbo();
     void updateColorListColor(int i, int j);
     void populateColorList();
     bool loadSettings();
@@ -152,6 +156,10 @@ private:
     // FBos
     ofFbo   fboProjWindow;    
     ofFbo   contourLineFramebufferObject;
+	ofFbo elevationFbo; // elevation in millimetres above the base plane, in projector space, sent to TouchDesigner
+#ifdef TARGET_WIN32
+	SpoutSender elevationSender;
+#endif
 
     // Base plane
     ofVec3f basePlaneNormal, basePlaneNormalBack;

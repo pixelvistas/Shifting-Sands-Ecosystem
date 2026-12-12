@@ -51,6 +51,16 @@ void SandSurfaceRenderer::setup(bool sdisplayGui){
     ofClear(0,0,0,255);
     contourLineFramebufferObject.end();
 
+	ofFboSettings es;
+	es.width = projResX;
+	es.height = projResY;
+	es.internalformat = GL_RGBA32F; // float: millimetre precision, no 8-bit banding
+	elevationFbo.allocate(es);
+#ifdef TARGET_WIN32
+	elevationSender.SetSenderName("ShiftingSands_elevation");
+	elevationSender.SetSenderFormat(DXGI_FORMAT_R32G32B32A32_FLOAT);
+#endif
+
     //Try to load settings file if possible
     if (loadSettings())
     {
@@ -208,22 +218,30 @@ void SandSurfaceRenderer::setupMesh(){
         }
 }
 
-void SandSurfaceRenderer::update(){
-    // Update Renderer state if needed
-    //if (kinectProjector->isROIUpdated() || kinectProjector->getKinectROI() != kinectROI)
+void SandSurfaceRenderer::update() {
+	// Update Renderer state if needed
+	//if (kinectProjector->isROIUpdated() || kinectProjector->getKinectROI() != kinectROI)
 	if (kinectProjector->getKinectROI() != kinectROI)
 		setupMesh();
-    if (kinectProjector->isBasePlaneUpdated())
-        updateRangesAndBasePlane();
-    if (kinectProjector->isCalibrationUpdated())
-        updateConversionMatrices();
-    
-    // Draw sandbox
-    if (drawContourLines)
-        prepareContourLinesFbo();
-    drawSandbox();
-    
-    // GUI now immediate-mode (drawGui); nothing to update here.
+	if (kinectProjector->isBasePlaneUpdated())
+		updateRangesAndBasePlane();
+	if (kinectProjector->isCalibrationUpdated())
+		updateConversionMatrices();
+
+	// Draw sandbox
+	if (drawContourLines)
+		prepareContourLinesFbo();
+
+	// elevation in projector space, sent to TouchDesigner every frame
+	prepareElevationFbo();
+#ifdef TARGET_WIN32
+	const ofTextureData & td = elevationFbo.getTexture().getTextureData();
+	elevationSender.SendTexture(td.textureID, td.textureTarget, td.width, td.height, true);
+#endif
+
+	drawSandbox();
+
+	// GUI now immediate-mode (drawGui); nothing to update here.
 }
 
 void SandSurfaceRenderer::drawMainWindow(float x, float y, float width, float height) {
@@ -301,6 +319,22 @@ void SandSurfaceRenderer::prepareContourLinesFbo()
     elevationShader.end();
     kinectProjector->unbind();
     contourLineFramebufferObject.end();
+}
+
+void SandSurfaceRenderer::prepareElevationFbo() {
+	elevationFbo.begin();
+	ofClear(0, 0, 0, 0); // alpha stays 0 wherever the Kinect sees no sand
+	kinectProjector->bind();
+	elevationShader.begin();
+	elevationShader.setUniformMatrix4f("kinectProjMatrix", transposedKinectProjMatrix);
+	elevationShader.setUniformMatrix4f("kinectWorldMatrix", transposedKinectWorldMatrix);
+	elevationShader.setUniform2f("contourLineFboTransformation", ofVec2f(1.0, 0.0)); // identity: raw elevation, not normalised
+	elevationShader.setUniform2f("depthTransformation", ofVec2f(FilteredDepthScale, FilteredDepthOffset));
+	elevationShader.setUniform4f("basePlaneEq", basePlaneEq);
+	mesh.draw();
+	elevationShader.end();
+	kinectProjector->unbind();
+	elevationFbo.end();
 }
 
 /*
