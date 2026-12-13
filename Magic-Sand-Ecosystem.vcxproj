@@ -114,7 +114,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <SubSystem>Console</SubSystem>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
-      <AdditionalDependencies>%(AdditionalDependencies);ittnotifyd.lib;libprotobufd.lib;opencv_img_hash4110d.lib;opencv_world4110d.lib;zlibd.lib;$(KinectDriverLibs)</AdditionalDependencies>
+      <AdditionalDependencies>%(AdditionalDependencies);ittnotifyd.lib;libprotobufd.lib;zlibd.lib;$(KinectDriverLibs)</AdditionalDependencies>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);..\..\..\addons\ofxOpenCv\libs\opencv\lib\vs\x64\Debug;$(KinectDriverLibDirs)</AdditionalLibraryDirectories>
       <ForceFileOutput>MultiplyDefinedSymbolOnly</ForceFileOutput>
     </Link>
@@ -161,7 +161,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
-      <AdditionalDependencies>%(AdditionalDependencies);ittnotify.lib;libprotobuf.lib;opencv_img_hash4110.lib;opencv_world4110.lib;zlib.lib;$(KinectDriverLibs)</AdditionalDependencies>
+      <AdditionalDependencies>%(AdditionalDependencies);ittnotify.lib;libprotobuf.lib;zlib.lib;$(KinectDriverLibs)</AdditionalDependencies>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);..\..\..\addons\ofxOpenCv\libs\opencv\lib\vs\x64\Release;$(KinectDriverLibDirs)</AdditionalLibraryDirectories>
       <ForceFileOutput>MultiplyDefinedSymbolOnly</ForceFileOutput>
     </Link>
@@ -1429,4 +1429,10 @@
       <UserProperties RESOURCE_FILE="icon.rc" />
     </VisualStudio>
   </ProjectExtensions>
+  <ItemGroup Condition="'$(Configuration)'=='Debug'">
+    <Library Include="..\..\..\addons\ofxOpenCv\libs\opencv\lib\vs\x64\Debug\opencv_*.lib" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)'=='Release'">
+    <Library Include="..\..\..\addons\ofxOpenCv\libs\opencv\lib\vs\x64\Release\opencv_*.lib" />
+  </ItemGroup>
 </Project>
