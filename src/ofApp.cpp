@@ -57,7 +57,12 @@ void ofApp::setup() {
 	boidGameController.setProjectorRes(projRes);
 	boidGameController.setKinectRes(kinectRes);
 	boidGameController.setKinectROI(kinectROI);
-	imgui.setup();
+
+	// ofxImGui (develop): render explicitly with imgui.draw() in draw() (autoDraw off),
+	// keep sizes unscaled as before, and persist window state in bin/data/settings/.
+	imgui.setAutoContentScale(false);
+	imgui.iniFileName = ofToDataPath("settings/imgui.ini", true);
+	imgui.setup(nullptr, false, ImGuiConfigFlags_None, true);
 
 }
 

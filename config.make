@@ -88,9 +88,12 @@ OF_ROOT = ../../..
 #   Note: Leave a leading space when adding list items with the += operator
 ################################################################################
 # PROJECT_DEFINES = 
+# ofxImGui (PATCHES.md, sections 1-2): build against the non-obsolete Dear ImGui
+# API, and rasterise fonts with FreeType (linked by the oF core via pkg-config).
+PROJECT_DEFINES = IMGUI_DISABLE_OBSOLETE_FUNCTIONS OFXIMGUI_FONTLOADER_FREETYPE
 # Kinect sub-devices (PATCHES.md, section 3b): camera only by default; uncomment
 # to open MOTOR | CAMERA for comparison.
-# PROJECT_DEFINES = OFXKINECT_OPEN_MOTOR=1
+# PROJECT_DEFINES += OFXKINECT_OPEN_MOTOR=1
 
 ################################################################################
 # PROJECT CFLAGS

@@ -6,7 +6,7 @@ does not capture them. The modified files are copied here under `_addon_patches/
 mirroring their original paths. To rebuild on a fresh machine, install the stock
 addons, then apply these changes.
 
-The ofxImGui fixes (sections 1-2) are cross-platform. The Kinect driver stack
+ofxImGui is used unmodified at a pinned revision (sections 1-2). The Kinect driver stack
 (section 3) replaces the earlier Windows-only libfreenect transplant with a
 pinned upstream libfreenect build on Windows and Linux; the transplant is kept
 as a documented fallback (section 4).
@@ -16,31 +16,64 @@ toolset), Kinect model 1473 (K4W).
 
 ---
 
-## 1. ofxImGui/src/imconfig.h  (CROSS-PLATFORM — still needed on Linux)
+## 1. ofxImGui: pinned revision, used unmodified (CROSS-PLATFORM)
 
-PROBLEM: ofxImGui's config told ImGui to use openFrameworks' `ofIndexType` as its
-draw-index type via `#define ImDrawIdx ofIndexType`. This required oF headers to be
-fully parsed before imgui.h, which broke depending on include order, producing
-dozens of "ofIndexType is not a valid template argument" errors deep in imgui.h.
+Pinned: jvcleave/ofxImGui, branch `develop`, commit
+`45935a43e49e5d002658915fa5c22e72962dcffa` (2026-11-10), bundling Dear ImGui
+1.93.0 (`IMGUI_VERSION_NUM 19300`, docking branch). Install it in place of any
+earlier copy:
 
-FIX: Around line 103, change:
-    #define ImDrawIdx ofIndexType
-to:
-    #define ImDrawIdx unsigned int
+    cd of_v0.12.1/addons
+    git clone -b develop https://github.com/jvcleave/ofxImGui.git
+    git -C ofxImGui checkout 45935a43e49e5d002658915fa5c22e72962dcffa
 
-This removes ImGui's dependency on an openFrameworks type entirely.
+(Replaces jvcleave/ofxImGui `da2d27b`, Dear ImGui 1.77 WIP, used until
+2026-12-13.)
 
----
+Project settings that go with it (set in both build systems, so they reach
+every translation unit that includes ImGui, the addon's own included):
 
-## 2. ofxImGui/src/BaseEngine.cpp  (CROSS-PLATFORM — still needed on Linux)
+| Define | Purpose | Where |
+|--------|---------|-------|
+| `IMGUI_DISABLE_OBSOLETE_FUNCTIONS` | build against the non-obsolete ImGui API, as the ofxImGui README recommends | `config.make` `PROJECT_DEFINES`; `.vcxproj` `PreprocessorDefinitions` (Debug and Release) |
+| `OFXIMGUI_FONTLOADER_FREETYPE` | rasterise fonts with FreeType (`imconfig.h` then defines `IMGUI_ENABLE_FREETYPE`) | same |
 
-PROBLEM: BaseEngine.cpp calls `ofToString(...)` but only includes
-ofAppBaseWindow.h, ofAppRunner.h, and imgui.h — not the header that declares
-ofToString. On oF 0.12.1 this surfaces as "ofToString: identifier not found"
-and a knock-on "operator = is ambiguous".
+FreeType adds no dependency: `misc/freetype/imgui_freetype.cpp` is compiled
+from the addon and links against the FreeType that the openFrameworks 0.12.1
+core already uses (Windows: `libs\freetype\include\freetype2` and
+`freetype.lib`/`freetyped.lib` from `openFrameworksRelease.props`/
+`openFrameworksDebug.props`; Linux: `pkg-config freetype2`).
 
-FIX: In the include block near the top, add:
-    #include "ofUtils.h"
+The Visual Studio project lists the addon's files explicitly; the list now
+mirrors the pinned revision (`src/`, `libs/imgui/{src,backends,extras,misc/freetype}`,
+`src/EngineVk.cpp` excluded as in its `addon_config.mk`), and the include
+path adds `libs/imgui/backends`, `libs/imgui/extras` and `libs/imgui/misc/freetype`.
+
+Windows and the projector window: the GLFW engine runs with the addon's
+defaults (`OFXIMGUI_GLFW_EVENTS_REPLACE_OF_CALLBACKS=1`,
+`..._FIX_MULTICONTEXT_PRIMARY_VP=0`, `..._SECONDARY_VP=1`): `imgui_impl_glfw`
+installs its callbacks on the main window only and chains the openFrameworks
+callbacks it replaces, so `ofApp` still receives every key and mouse event.
+`gui.setup()` runs once, in `ofApp::setup()` with the main window current, so
+only the main window has an ImGui context; the projector window (which shares
+the main window's GL context) is never registered with ImGui. Viewports are
+not enabled, so ImGui creates no platform windows of its own.
+
+## 2. Earlier ofxImGui patches: dropped
+
+Both patches recorded here for `da2d27b` are unnecessary with the pinned
+revision and have been removed from `_addon_patches/`:
+
+- `src/imconfig.h`, `#define ImDrawIdx ofIndexType` -> `unsigned int`: the
+  include-order failure it worked around no longer occurs, because the pinned
+  `imconfig.h` includes `ofConstants.h` (which declares `ofIndexType`) before
+  the define. The stock file is used.
+- `src/BaseEngine.cpp`, `#include "ofUtils.h"`: the pinned `BaseEngine.cpp` no
+  longer calls `ofToString`. The stock file is used.
+
+Verified on Linux (Ubuntu 24.04, GCC 13, openFrameworks 0.12.1 Linux release):
+the project compiles and links against the unmodified addon. Not yet verified
+with MSVC.
 
 ---
 
@@ -159,7 +192,8 @@ Change: the sub-device selection is a single setting, `OFXKINECT_OPEN_MOTOR`:
 
 Where to set it: `KinectOpenMotor` in `KinectDriver.props` (Visual Studio;
 defaults to `false` for `upstream` and `true` for `fallback`), or
-`PROJECT_DEFINES = OFXKINECT_OPEN_MOTOR=1` in `config.make` (Makefile). The
+`PROJECT_DEFINES += OFXKINECT_OPEN_MOTOR=1` in `config.make` (Makefile; `+=`
+because `config.make` already sets the ofxImGui defines of section 1). The
 selected mode is logged at startup (`ofxKinect: init(): sub-devices ...`).
 In camera-only mode `hasCamTiltControl()`/`hasLedControl()` return false;
 libfreenect's tilt and LED calls return immediately without USB traffic.

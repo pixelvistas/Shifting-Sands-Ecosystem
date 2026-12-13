@@ -26,7 +26,7 @@ The software controls the projector to project colors as a function of the sand 
 
 - openFrameworks 0.12.1
 - Addons: ofxCv, ofxImGui, ofxKinect, ofxOpenCv, ofxXmlSettings
-  (ofxImGui needs the two small fixes in `PATCHES.md`, sections 1-2)
+  (ofxImGui at the pinned `develop` commit in `PATCHES.md`, section 1, unmodified)
 - A Kinect v1 (Xbox 360 model 1414, model 1473, or Kinect for Windows)
 - Kinect driver stack (see `PATCHES.md`, section 3):
   - libfreenect 0.7.5 (OpenKinect, tag `v0.7.5`), built from source by the
@@ -54,8 +54,8 @@ Platform status (see `docs/DRIVER_TEST.md`):
 
 ### Windows (Visual Studio)
 
-1. Install openFrameworks 0.12.1 and the addons listed above; apply
-   `PATCHES.md` sections 1-2 to ofxImGui. Place this project in
+1. Install openFrameworks 0.12.1 and the addons listed above, with ofxImGui
+   at the commit pinned in `PATCHES.md`, section 1. Place this project in
    `of_v0.12.1/apps/myApps/`.
 2. From a "Developer PowerShell for VS", in the project folder, run:
 
@@ -73,8 +73,9 @@ Platform status (see `docs/DRIVER_TEST.md`):
 
 1. Install openFrameworks 0.12.1 for Linux, run its
    `scripts/linux/<distro>/install_dependencies.sh` and
-   `scripts/linux/compileOF.sh`, then install the addons and apply
-   `PATCHES.md` sections 1-2. Place this project in `of_v0.12.1/apps/myApps/`.
+   `scripts/linux/compileOF.sh`, then install the addons (ofxImGui at the
+   commit pinned in `PATCHES.md`, section 1). Place this project in
+   `of_v0.12.1/apps/myApps/`.
 2. `sudo apt install git cmake build-essential pkg-config libusb-1.0-0-dev`
 3. In the project folder: `tools/drivers/build_libfreenect_linux.sh --install-udev`,
    then unplug and replug the Kinect.
