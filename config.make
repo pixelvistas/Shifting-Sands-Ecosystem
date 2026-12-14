@@ -11,6 +11,13 @@
 OF_ROOT = ../../..
 
 ################################################################################
+# APPLICATION NAME
+#   Name of the built executable (bin/SILT, bin/SILT_debug); without it the
+#   makefiles use the project folder name.
+################################################################################
+APPNAME = SILT
+
+################################################################################
 # PROJECT ROOT
 #   The location of the project - a starting place for searching for files
 #       (default) PROJECT_ROOT = . (this directory)

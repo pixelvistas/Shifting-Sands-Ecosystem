@@ -1,6 +1,21 @@
 <?xml version="1.0"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 	<ItemGroup>
+		<ClCompile Include="src\Gui\SiltMatrixEditor.cpp">
+			<Filter>src\Gui</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Gui\SiltStyle.cpp">
+			<Filter>src\Gui</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Gui\SiltStylePreview.cpp">
+			<Filter>src\Gui</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Gui\SiltWindow.cpp">
+			<Filter>src\Gui</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Settings\SiltSettings.cpp">
+			<Filter>src\Settings</Filter>
+		</ClCompile>
 		<ClCompile Include="src\ofApp.cpp">
 			<Filter>src</Filter>
 		</ClCompile>
@@ -218,6 +233,12 @@
 	<ItemGroup>
 		<Filter Include="src">
 			<UniqueIdentifier>{d8376475-7454-4a24-b08a-aac121d3ad6f}</UniqueIdentifier>
+		</Filter>
+		<Filter Include="src\Gui">
+			<UniqueIdentifier>{78B8DF1D-4810-5237-B68A-0DD79590EDF3}</UniqueIdentifier>
+		</Filter>
+		<Filter Include="src\Settings">
+			<UniqueIdentifier>{3C1E5B0A-7D2F-4E61-9A84-5F0B6C2D9E17}</UniqueIdentifier>
 		</Filter>
 		<Filter Include="src\Games">
 			<UniqueIdentifier>{AA87C14C--613-5-48-6B-9-17E-2F1A2F71D5FB}</UniqueIdentifier>
@@ -764,6 +785,24 @@
 		</Filter>
 	</ItemGroup>
 	<ItemGroup>
+		<ClInclude Include="src\Gui\IconsFontAwesome5.h">
+			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Gui\SiltMatrixEditor.h">
+			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Gui\SiltStyle.h">
+			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Gui\SiltStylePreview.h">
+			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Gui\SiltWindow.h">
+			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Settings\SiltSettings.h">
+			<Filter>src\Settings</Filter>
+		</ClInclude>
 		<ClInclude Include="src\ofApp.h">
 			<Filter>src</Filter>
 		</ClInclude>

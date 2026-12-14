@@ -132,7 +132,11 @@ public:
 
     // Gui and event functions
     void setupGui();
-	void drawGui();
+	// SILT tool windows "Sandbox" (formerly "Magic Sand") and "Status", shown while
+	// *sandboxOpen / *statusOpen; the calibration popups are always processed.
+	void drawGui(bool* sandboxOpen, bool* statusOpen);
+	// Items of the SILT main menu bar's "Sandbox" menu (same actions as the buttons).
+	void drawSandboxMenuItems();
 	void drawModal(std::shared_ptr<StubModal> modal, const char * id);
     //void onButtonEvent(ofxDatGuiButtonEvent e);
 

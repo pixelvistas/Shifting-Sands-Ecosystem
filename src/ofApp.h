@@ -27,6 +27,10 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "SandSurfaceRenderer/SandSurfaceRenderer.h"
 #include "Games/MapGameController.h"
 #include "Games/BoidGameController.h"
+#include "Gui/SiltStylePreview.h"
+
+// SILT version (main.cpp)
+extern const std::string SiltVersion;
 
 class ofApp : public ofBaseApp {
 
@@ -59,6 +63,20 @@ private:
 	CMapGameController mapGameController;
 	CBoidGameController boidGameController;
 
-	// Main window ROI 
+	// Main window: the sandbox view (Kinect resolution) scaled to fit the window,
+	// aspect ratio preserved; recomputed every frame by updateMainWindowROI().
 	ofRectangle mainWindowROI;
+	void updateMainWindowROI();
+	// Window coordinates -> Kinect image coordinates of the sandbox view
+	glm::vec2 toKinectCoords(int x, int y) const;
+
+	// SILT interface: main menu bar and tool windows (open state persisted in
+	// bin/data/settings/imgui.ini, see Gui/SiltWindow.h)
+	void drawMenuBar();
+	void drawAboutPopup();
+	bool showSandboxWindow = true;
+	bool showStatusWindow = true;
+	bool showStylePreview = false;
+	bool openAboutPopup = false;
+	SiltStylePreview stylePreview;
 };

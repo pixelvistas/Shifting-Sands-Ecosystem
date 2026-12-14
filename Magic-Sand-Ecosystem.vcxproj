@@ -84,13 +84,14 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64' or '$(Configuration)|$(Platform)'=='Debug|ARM64' or '$(Configuration)|$(Platform)'=='Debug|ARM64EC'">
     <OutDir>bin\</OutDir>
     <IntDir>obj\$(Platform)\$(Configuration)\</IntDir>
-    <TargetName>$(ProjectName)_debug</TargetName>
+    <TargetName>SILT</TargetName>
     <LinkIncremental>true</LinkIncremental>
     <GenerateManifest>true</GenerateManifest>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64' or '$(Configuration)|$(Platform)'=='Release|ARM64' or '$(Configuration)|$(Platform)'=='Release|ARM64EC'">
     <OutDir>bin\</OutDir>
     <IntDir>obj\$(Platform)\$(Configuration)\</IntDir>
+    <TargetName>SILT</TargetName>
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64' or '$(Configuration)|$(Platform)'=='Debug|ARM64' or '$(Configuration)|$(Platform)'=='Debug|ARM64EC'">
@@ -246,6 +247,11 @@
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\ofApp.cpp" />
+    <ClCompile Include="src\Gui\SiltMatrixEditor.cpp" />
+    <ClCompile Include="src\Gui\SiltStyle.cpp" />
+    <ClCompile Include="src\Gui\SiltStylePreview.cpp" />
+    <ClCompile Include="src\Gui\SiltWindow.cpp" />
+    <ClCompile Include="src\Settings\SiltSettings.cpp" />
     <ClCompile Include="src\Games\BoidGameController.cpp" />
     <ClCompile Include="src\Games\MapGameController.cpp" />
     <ClCompile Include="src\Games\ReferenceMapHandler.cpp" />
@@ -318,6 +324,12 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\ofApp.h" />
+    <ClInclude Include="src\Gui\IconsFontAwesome5.h" />
+    <ClInclude Include="src\Gui\SiltMatrixEditor.h" />
+    <ClInclude Include="src\Gui\SiltStyle.h" />
+    <ClInclude Include="src\Gui\SiltStylePreview.h" />
+    <ClInclude Include="src\Gui\SiltWindow.h" />
+    <ClInclude Include="src\Settings\SiltSettings.h" />
     <ClInclude Include="src\Games\BoidGameController.h" />
     <ClInclude Include="src\Games\MapGameController.h" />
     <ClInclude Include="src\Games\ReferenceMapHandler.h" />

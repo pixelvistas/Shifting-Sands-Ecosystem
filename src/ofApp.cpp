@@ -20,6 +20,9 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 ***********************************************************************/
 
 #include "ofApp.h"
+#include "Gui/SiltStyle.h"
+#include "Gui/SiltWindow.h"
+#include "Settings/SiltSettings.h"
 
 void ofApp::setup() {
 	// OF basics
@@ -31,6 +34,9 @@ void ofApp::setup() {
 	ofSetLogLevel("ofFbo", OF_LOG_ERROR);
 	ofSetLogLevel("ofShader", OF_LOG_ERROR);
 	ofSetLogLevel("ofxKinect", OF_LOG_WARNING);
+
+	// Runtime settings files (gitignored) are created from the shipped defaults on first run
+	SiltSettings::installDefaults();
 
 	// Setup kinectProjector
 	kinectProjector = std::make_shared<KinectProjector>(projWindow);
@@ -44,9 +50,7 @@ void ofApp::setup() {
 	ofVec2f kinectRes = kinectProjector->getKinectRes();
 	ofVec2f projRes = ofVec2f(projWindow->getWidth(), projWindow->getHeight());
 	ofRectangle kinectROI = kinectProjector->getKinectROI();
-	////mainWindowROI = ofRectangle(600, 30, 600, 450);
-	//mainWindowROI = ofRectangle(0, 0, 640, 480);
-	mainWindowROI = ofRectangle((ofGetWindowWidth()-kinectRes.x)/2, (ofGetWindowHeight()-kinectRes.y)/2, kinectRes.x, kinectRes.y);
+	updateMainWindowROI();
 
 	mapGameController.setup(kinectProjector);
 	mapGameController.setProjectorRes(projRes);
@@ -63,6 +67,16 @@ void ofApp::setup() {
 	imgui.setAutoContentScale(false);
 	imgui.iniFileName = ofToDataPath("settings/imgui.ini", true);
 	imgui.setup(nullptr, false, ImGuiConfigFlags_None, true);
+
+	// SILT interface: ALIEN theme and fonts, scaled by the main window's content scale
+	auto glfwMainWindow = dynamic_cast<ofAppGLFWWindow*>(ofGetWindowPtr());
+	SiltStyle::setup(imgui, glfwMainWindow ? glfwMainWindow->getGLFWWindow() : nullptr);
+
+	// Tool windows whose open state is stored in the ini file
+	SiltWindow::registerWindow("Sandbox", &showSandboxWindow);
+	SiltWindow::registerWindow("Status", &showStatusWindow);
+	SiltWindow::registerWindow(SiltStylePreview::Title, &showStylePreview);
+	SiltWindow::setup();
 
 }
 
@@ -87,26 +101,117 @@ void ofApp::update() {
 
 void ofApp::draw() 
 {
-	float x = mainWindowROI.x;
-	float y = mainWindowROI.y;
-	float w = mainWindowROI.width;
-	float h = mainWindowROI.height;
+	// Sandbox view behind all UI: drawn at Kinect resolution, as before, and scaled
+	// as a whole to mainWindowROI (fit to the window, aspect ratio preserved).
+	updateMainWindowROI();
+	ofVec2f kinectRes = kinectProjector->getKinectRes();
+	float w = kinectRes.x;
+	float h = kinectRes.y;
+
+	ofPushMatrix();
+	ofTranslate(mainWindowROI.x, mainWindowROI.y);
+	ofScale(mainWindowROI.width / w, mainWindowROI.height / h);
 
 	if (kinectProjector->GetApplicationState() == KinectProjector::APPLICATION_STATE_RUNNING)
 	{
-		sandSurfaceRenderer->drawMainWindow(x, y, w, h);//400, 20, 400, 300);
-		boidGameController.drawMainWindow(x, y, w, h);
+		sandSurfaceRenderer->drawMainWindow(0, 0, w, h);
+		boidGameController.drawMainWindow(0, 0, w, h);
 	}
 
-	kinectProjector->drawMainWindow(x, y, w, h);
+	kinectProjector->drawMainWindow(0, 0, w, h);
+
+	ofPopMatrix();
 
 	imgui.begin();
-		kinectProjector->drawGui();
+		drawMenuBar();
+		kinectProjector->drawGui(&showSandboxWindow, &showStatusWindow);
 		if (kinectProjector->GetApplicationState() == KinectProjector::APPLICATION_STATE_RUNNING) {
 			sandSurfaceRenderer->drawGui();
 		}
+		stylePreview.draw(&showStylePreview);
+		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
+}
+
+void ofApp::updateMainWindowROI()
+{
+	ofVec2f kinectRes = kinectProjector->getKinectRes();
+	float winW = ofGetWidth();
+	float winH = ofGetHeight();
+	if (kinectRes.x <= 0 || kinectRes.y <= 0 || winW <= 0 || winH <= 0)
+		return;
+	float scale = std::min(winW / kinectRes.x, winH / kinectRes.y);
+	float w = kinectRes.x * scale;
+	float h = kinectRes.y * scale;
+	mainWindowROI = ofRectangle((winW - w) / 2, (winH - h) / 2, w, h);
+}
+
+glm::vec2 ofApp::toKinectCoords(int x, int y) const
+{
+	ofVec2f kinectRes = kinectProjector->getKinectRes();
+	return glm::vec2((x - mainWindowROI.x) * kinectRes.x / mainWindowROI.width,
+	                 (y - mainWindowROI.y) * kinectRes.y / mainWindowROI.height);
+}
+
+void ofApp::drawMenuBar()
+{
+	if (!ImGui::BeginMainMenuBar())
+		return;
+
+	if (ImGui::BeginMenu("SILT")) {
+		if (ImGui::MenuItem("About SILT")) {
+			openAboutPopup = true;
+		}
+		ImGui::Separator();
+		if (ImGui::MenuItem("Quit")) {
+			ofExit();
+		}
+		ImGui::EndMenu();
+	}
+
+	if (ImGui::BeginMenu("Sandbox")) {
+		kinectProjector->drawSandboxMenuItems();
+		ImGui::EndMenu();
+	}
+
+	if (ImGui::BeginMenu("Windows")) {
+		bool changed = false;
+		changed |= ImGui::MenuItem("Sandbox", nullptr, &showSandboxWindow);
+		changed |= ImGui::MenuItem("Status", nullptr, &showStatusWindow);
+		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
+		if (changed) {
+			SiltWindow::markDirty();
+		}
+		ImGui::EndMenu();
+	}
+
+	ImGui::EndMainMenuBar();
+}
+
+void ofApp::drawAboutPopup()
+{
+	if (openAboutPopup) {
+		ImGui::OpenPopup("About SILT");
+		openAboutPopup = false;
+	}
+	ImVec2 center(ofGetWidth() * 0.5f, ofGetHeight() * 0.5f);
+	ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+	if (ImGui::BeginPopupModal("About SILT", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+		ImGui::Text("SILT %s", SiltVersion.c_str());
+		ImGui::Separator();
+		ImGui::Text("SILT is a fork of Magic Sand by Thomas Wolf and Rasmus R. Paulsen,");
+		ImGui::Text("itself adapted from the Augmented Reality Sandbox (SARndbox) of Oliver Kreylos.");
+		ImGui::Text("Distributed under the GNU General Public License, version 2 or later (see COPYING).");
+		ImGui::Spacing();
+		ImGui::TextDisabled("Interface theme after ALIEN (chrxh/alien); matrix editor after Particle Life (tom-mohr).");
+		ImGui::TextDisabled("Fonts: Droid Sans (Apache 2.0), Font Awesome 5 Free Solid (SIL OFL 1.1).");
+		ImGui::Spacing();
+		if (ImGui::Button("OK", ImVec2(120, 0))) {
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
 }
 
 void ofApp::drawProjWindow(ofEventArgs &args) 
@@ -228,21 +333,34 @@ void ofApp::mouseMoved(int x, int y) {
 
 void ofApp::mouseDragged(int x, int y, int button) {
 
+	// The sandbox view lies behind the tool windows: ignore what ImGui handles
+	if (ImGui::GetIO().WantCaptureMouse)
+		return;
+
 	// We assume that we only use this during ROI annotation
-	kinectProjector->mouseDragged(x - mainWindowROI.x, y - mainWindowROI.y, button);
+	glm::vec2 k = toKinectCoords(x, y);
+	kinectProjector->mouseDragged((int)std::floor(k.x), (int)std::floor(k.y), button);
 }
 
 void ofApp::mousePressed(int x, int y, int button) 
 {
+	if (ImGui::GetIO().WantCaptureMouse)
+		return;
+
 	if (mainWindowROI.inside((float)x, (float)y))
 	{
-		kinectProjector->mousePressed(x-mainWindowROI.x, y-mainWindowROI.y, button);
+		glm::vec2 k = toKinectCoords(x, y);
+		kinectProjector->mousePressed((int)std::floor(k.x), (int)std::floor(k.y), button);
 	}
 }
 
 void ofApp::mouseReleased(int x, int y, int button) {
+	if (ImGui::GetIO().WantCaptureMouse)
+		return;
+
 	// We assume that we only use this during ROI annotation
-	kinectProjector->mouseReleased(x - mainWindowROI.x, y - mainWindowROI.y, button);
+	glm::vec2 k = toKinectCoords(x, y);
+	kinectProjector->mouseReleased((int)std::floor(k.x), (int)std::floor(k.y), button);
 
 }
 

@@ -9,10 +9,11 @@ addons, then apply these changes.
 ofxImGui is used unmodified at a pinned revision (sections 1-2). The Kinect driver stack
 (section 3) replaces the earlier Windows-only libfreenect transplant with a
 pinned upstream libfreenect build on Windows and Linux; the transplant is kept
-as a documented fallback (section 4).
+as a documented fallback (section 4). Section 5 records the Visual Studio project
+settings the current openFrameworks 0.12.1 download requires (OpenCV 4.14.0, toolset v145).
 
-Target environment (Windows): openFrameworks 0.12.1, Visual Studio 2026 (v143/v144
-toolset), Kinect model 1473 (K4W).
+Target environment (Windows): openFrameworks 0.12.1 (current download, OpenCV 4.14.0),
+Visual Studio 2026 (v145 toolset, section 5), Kinect model 1473 (K4W).
 
 ---
 
@@ -90,7 +91,7 @@ Pinned versions:
 | Component   | Version | Source |
 |-------------|---------|--------|
 | libfreenect | 0.7.5   | OpenKinect/libfreenect tag `v0.7.5`, commit `09a1f098040d00e6070c18174904547ec31d2774` (2024-01-06) |
-| libusb (Windows) | 1.0.30 | vcpkg tag `2026.10.16` (commit `9eec002df1cd109f8f104cd966a763daf9751489`), port `libusb` 1.0.30, triplet `x64-windows-static-md` plus the project's MSVC toolset (overlay triplet `x64-windows-static-md-v143`) |
+| libusb (Windows) | 1.0.30 | vcpkg tag `2026.10.16` (commit `9eec002df1cd109f8f104cd966a763daf9751489`), port `libusb` 1.0.30, triplet `x64-windows-static-md` plus the project's MSVC toolset (overlay triplet `x64-windows-static-md-<toolset>`, now `-v145`; it was `-v143` for the 2026-11-07 test) |
 | libusb (Linux)   | distro package, >= 1.0.22 (Ubuntu 24.04: 1.0.27) | `libusb-1.0-0-dev` |
 | Windows device driver | libusbK, installed with Zadig | one entry per Kinect sub-device |
 
@@ -145,7 +146,8 @@ renaming or hand-editing generated files:
   `CMAKE_MSVC_RUNTIME_LIBRARY` on the command line, so the library uses the
   dynamic CRT (`/MD`, `/MDd` for Debug) like openFrameworks.
 - Both libraries are compiled with the MSVC toolset the project itself uses
-  (`<PlatformToolset>` in the `.vcxproj`, currently v143), read by the script.
+  (`<PlatformToolset>` in the `.vcxproj`, currently v145, section 5), read by the script.
+  After a toolset change, rerun the script so the libraries match the project.
   libusb's own MSVC Release build uses whole-program optimisation (`/GL`), and
   `/GL` objects can only be linked by the same compiler version; built with a
   newer Visual Studio's default toolset, the project's Release link fails with
@@ -255,6 +257,24 @@ sources (restorable from `_libfreenect_backups/`) or section 3 apply.
 
 ---
 
+## 5. Project build settings for the current openFrameworks 0.12.1 download (WINDOWS)
+
+Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits `4d677f3`
+and `2297c42`). Neither modifies an addon; both follow from the prebuilt libraries
+the openFrameworks 0.12.1 download now ships.
+
+| Change | Reason |
+|--------|--------|
+| OpenCV is linked by pattern: one `<Library Include="..\..\..\addons\ofxOpenCv\libs\opencv\lib\vs\x64\<Configuration>\opencv_*.lib" />` item per configuration (Debug, Release), replacing the version-specific `opencv_img_hash4110[d].lib;opencv_world4110[d].lib` in `AdditionalDependencies`. | The current download ships OpenCV 4.14.0, not 4.11.0, so the old library names no longer exist. The pattern links whichever OpenCV version the installed ofxOpenCv provides. |
+| `PlatformToolset` is `v145` (Visual Studio 2026) in every configuration (was `v143`). | The prebuilt openFrameworks 0.12.1 libraries (OpenCV 4.14.0, FreeImage) are compiled with Visual Studio 2026 and need the v145 standard library to link. |
+
+Consequence for section 3: `build_libfreenect_windows.ps1` reads the toolset from
+the `.vcxproj`, so rerunning it builds libusb and libfreenect with v145. Libraries
+built earlier with v143 should be rebuilt, because libusb's Release objects use
+`/GL`, which links only with the same compiler version (section 3a, `C1900`).
+
+---
+
 ## In-project changes (already tracked in this repo, listed for completeness)
 
 - src/main.cpp — ofWindowSettings width/height → setSize()/getWidth()/getHeight()
@@ -273,3 +293,9 @@ sources (restorable from `_libfreenect_backups/`) or section 3 apply.
 - src/Games/*.cpp — ofXml port (ReferenceMapHandler, SandboxScoreTracker).
 - addons.make — dropped ofxDatGui/ofxModal/ofxParagraph; kept ofxCv, ofxImGui,
   ofxKinect, ofxOpenCv, ofxXmlSettings.
+- src/Gui/ — SILT interface (ALIEN theme and fonts, `SiltWindow`, Particle Life
+  matrix editor, Style preview); see `CLAUDE.md`, 2026-12-13.
+- src/Settings/SiltSettings.h/.cpp, bin/data/settings/defaults/ — the shipped
+  settings files (calibration.xml, kinectProjectorSettings.xml,
+  sandSurfaceRendererSettings.xml) are tracked as defaults; runtime copies in
+  bin/data/settings/ (gitignored) are created from them on first run.

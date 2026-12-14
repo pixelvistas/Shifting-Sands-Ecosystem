@@ -24,7 +24,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "ofApp.h"
 #include <GLFW/glfw3.h> // glfwGetMonitors() etc. below; formerly reached only through ofxImGui.h
 
-const std::string MagicSandVersion = "1.5.4.2";
+// SILT version; also shown in the SILT > About dialog (ofApp.cpp).
+extern const std::string SiltVersion = "0.1.0";
 
 bool setWindowDimensions(ofGLFWWindowSettings& settings, int windowsNum) {
 	int count;
@@ -68,7 +69,7 @@ int main() {
     settings.setPosition(ofVec2f(0, 0));
 	settings.resizable = true;
 	settings.decorated = true;
-	settings.title = "Magic-Sand " + MagicSandVersion;
+	settings.title = "SILT " + SiltVersion;
 	shared_ptr<ofAppBaseWindow> mainWindow = ofCreateWindow(settings);
     
 	setWindowDimensions(settings, 0);

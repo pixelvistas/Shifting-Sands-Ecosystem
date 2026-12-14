@@ -12,7 +12,7 @@
                              triplet x64-windows-static-md-<toolset>: static
                              library, dynamic CRT /MD, matching openFrameworks)
     Both libraries are compiled with the MSVC toolset the project uses
-    (<PlatformToolset> in Magic-Sand-Ecosystem.vcxproj, v143 at present;
+    (<PlatformToolset> in Magic-Sand-Ecosystem.vcxproj, v145 at present;
     override with -PlatformToolset).
 
     Installed layout (consumed by KinectDriver.props when

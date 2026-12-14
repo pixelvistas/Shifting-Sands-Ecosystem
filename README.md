@@ -1,3 +1,5 @@
+SILT is a fork of [Magic Sand](https://github.com/thomwolf/Magic-Sand) by Thomas Wolf, distributed under the GNU General Public License (version 2 or later, see `COPYING`).
+
 # Magic Sand
 Magic Sand is a software for operating an augmented reality sandbox like this one:
 
@@ -36,9 +38,13 @@ The software controls the projector to project colors as a function of the sand 
   - Windows: the libusbK driver, installed with [Zadig](https://zadig.akeo.ie/)
     for each Kinect sub-device
   - Linux: libfreenect's udev rule (`platform/linux/udev/51-kinect.rules`)
-  - Build tools: Git, CMake 3.15 or later, and Visual Studio 2022/2026 with
-    "Desktop development with C++" (Windows) or `build-essential` and
-    `pkg-config` (Linux)
+  - Build tools: Git, CMake 3.15 or later, and Visual Studio 2026 with
+    "Desktop development with C++" and the MSVC v145 toolset (Windows), or
+    `build-essential` and `pkg-config` (Linux). The prebuilt libraries of the
+    current openFrameworks 0.12.1 download (OpenCV 4.14.0, FreeImage) are
+    compiled with Visual Studio 2026 and need the v145 standard library to link,
+    so earlier Visual Studio versions and toolsets are not supported
+    (`PATCHES.md`, section 5).
 - A projector and a sandbox surface.
 
 Platform status (see `docs/DRIVER_TEST.md`):
@@ -68,6 +74,14 @@ Platform status (see `docs/DRIVER_TEST.md`):
    (`docs/DRIVER_TEST.md`, Windows steps).
 4. Open `Magic-Sand-Ecosystem.sln`, select the **Release** configuration and
    build. `KinectDriver.props` selects the driver stack (`upstream` by default).
+   The project uses the v145 toolset; step 2 builds the driver libraries with
+   the same toolset, so rerun it after a toolset change. The executable is
+   `bin\SILT.exe`.
+
+Runtime settings: the shipped defaults are tracked in `bin/data/settings/defaults/`.
+On first run the app copies each one to `bin/data/settings/` (gitignored), and it
+reads and writes only those copies, so calibration and settings never modify a
+tracked file. To return to the defaults, delete the file in `bin/data/settings/`.
 
 ### Linux (Makefile)
 

@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 ***********************************************************************/
 
 #include "ofxImGui.h"
+#include "Gui/SiltWindow.h"
 #include <algorithm>
 #include <vector>
 #include "KinectProjector.h"
@@ -257,13 +258,17 @@ void KinectProjector::updateStatusGUI()
 */
 }
 
-void KinectProjector::drawGui() {
+void KinectProjector::drawGui(bool* sandboxOpen, bool* statusOpen) {
 	if (!displayGui)
 		return;
 
+	// Below the main menu bar
+	float const top = ImGui::GetFrameHeight() + 10;
+
 	// ---- Control panel ----
-	ImGui::SetNextWindowPos(ImVec2(ofGetWidth() - 340, 10), ImGuiCond_FirstUseEver);
-	ImGui::Begin("Magic Sand");
+	if (*sandboxOpen) {
+	ImGui::SetNextWindowPos(ImVec2(ofGetWidth() - 340, top), ImGuiCond_FirstUseEver);
+	SiltWindow::begin("Sandbox", sandboxOpen);
 
 	if (ImGui::Button("RUN!")) {
 		startApplication();
@@ -299,11 +304,13 @@ void KinectProjector::drawGui() {
 		}
 		ImGui::Checkbox("Show ROI on sand", &doShowROIonProjector);
 	}
-	ImGui::End();
+	SiltWindow::end();
+	}
 
 	// ---- Status panel ----
+	if (*statusOpen) {
 	ImGui::SetNextWindowPos(ImVec2(10, ofGetHeight() - 210), ImGuiCond_FirstUseEver);
-	ImGui::Begin("Status");
+	SiltWindow::begin("Status", statusOpen);
 
 	std::string AppStatus = "Setup";
 	if (applicationState == APPLICATION_STATE_CALIBRATING)
@@ -335,11 +342,34 @@ void KinectProjector::drawGui() {
 	ImGui::Text("Projector %.0f x %.0f", projRes.x, projRes.y);
 	ImGui::TextColored(ImVec4(0, 1, 1, 1), "Calibration Step: %s", calibrationText.c_str());
 
-	ImGui::End();
+	SiltWindow::end();
+	}
 
 	// Calibration modal popups (replaces old ofxModal dialogs)
 	drawModal(confirmModal, "confirm_modal");
 	drawModal(calibModal, "calib_modal");
+}
+
+void KinectProjector::drawSandboxMenuItems() {
+	// Same actions as the "Sandbox" window's buttons
+	if (ImGui::MenuItem("RUN!")) {
+		startApplication();
+	}
+	ImGui::Separator();
+	if (ImGui::MenuItem("Manually define sand region")) {
+		StartManualROIDefinition();
+	}
+	if (ImGui::MenuItem("Automatically calibrate kinect & projector")) {
+		startAutomaticKinectProjectorCalibration();
+	}
+	if (ImGui::MenuItem("Auto Adjust ROI")) {
+		updateROIFromCalibration();
+	}
+	ImGui::MenuItem("Show ROI on sand", nullptr, &doShowROIonProjector);
+	ImGui::Separator();
+	if (ImGui::MenuItem("Reset sea level")) {
+		ResetSeaLevel();
+	}
 }
 
 void KinectProjector::drawModal(std::shared_ptr<StubModal> modal, const char * id) {
