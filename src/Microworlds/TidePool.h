@@ -17,7 +17,7 @@ below. Only the physics is explicit.
                         + wall repulsion
 All of it runs as compute shaders on particles held in shader storage
 buffers, with a uniform grid (cell size h) rebuilt on the GPU every substep.
-The formulation, constants and references are recorded in CLAUDE.md.
+The formulation, constants and references are recorded in docs/PROCESS_NOTES.md.
 
 This file is part of SILT, a fork of the Magic Sand, and is distributed
 under the GNU General Public License, version 2 or later (see COPYING).

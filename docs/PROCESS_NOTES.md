@@ -1,4 +1,6 @@
-# Project notes for Claude
+# Process notes
+
+Never add Co-Authored-By or Claude-Session lines to commit messages.
 
 ## What this branch is
 

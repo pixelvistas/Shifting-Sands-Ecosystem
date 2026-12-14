@@ -4,8 +4,8 @@ SILT interface theme: colour tokens, status colours, sizes and fonts,
 applied once to the Dear ImGui context of the main window.
 
 The colour tokens were sampled from SILT's microcosm output and its microcosm
-palette (see CLAUDE.md). Every interface colour is a token or a shade derived
-from tokens in SiltStyle.cpp.
+palette (see docs/PROCESS_NOTES.md). Every interface colour is a token or a
+shade derived from tokens in SiltStyle.cpp.
 
 This file is part of SILT, a fork of the Magic Sand, and is distributed
 under the GNU General Public License, version 2 or later (see COPYING).

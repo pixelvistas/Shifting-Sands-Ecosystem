@@ -354,7 +354,7 @@ What changes with it:
 - addons.make — dropped ofxDatGui/ofxModal/ofxParagraph; kept ofxCv, ofxImGui,
   ofxKinect, ofxOpenCv, ofxXmlSettings.
 - src/Gui/ — SILT interface (SILT colour tokens and status colours, fonts,
-  `SiltWindow`, matrix editor, Style preview); see `CLAUDE.md`.
+  `SiltWindow`, matrix editor, Style preview); see `docs/PROCESS_NOTES.md`.
 - src/Settings/SiltSettings.h/.cpp, bin/data/settings/defaults/ — the shipped
   settings files (calibration.xml, kinectProjectorSettings.xml,
   sandSurfaceRendererSettings.xml) are tracked as defaults; runtime copies in
