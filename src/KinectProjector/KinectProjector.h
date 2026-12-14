@@ -223,6 +223,11 @@ public:
 		return applicationState;
 	}
 
+	bool isKinectOpened() const
+	{
+		return kinectOpened;
+	}
+
 	bool getDumpDebugFiles();
 
 	// Debug functions

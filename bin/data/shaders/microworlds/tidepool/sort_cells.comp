@@ -1,0 +1,25 @@
+// Tide pool grid build, pass 5: order the indices inside each cell ascending.
+// The ranks from pass 2 depend on the order in which atomic increments were
+// served; sorting each cell's (short) slot range makes the particle order, and
+// therefore every floating-point summation order, reproducible from run to run.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+uniform uint numCells;
+
+void main()
+{
+	uint c = gl_GlobalInvocationID.x;
+	if (c >= numCells) return;
+	uint begin = cellStart[c];
+	uint end = cellStart[c + 1u];
+	for (uint k = begin + 1u; k < end; k++) {
+		uint v = sortedIndex[k];
+		uint j = k;
+		while (j > begin && sortedIndex[j - 1u] > v) {
+			sortedIndex[j] = sortedIndex[j - 1u];
+			j--;
+		}
+		sortedIndex[j] = v;
+	}
+}

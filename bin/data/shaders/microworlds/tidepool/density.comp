@@ -1,0 +1,34 @@
+// Tide pool SPH, pass 7: density by kernel summation (2D Poly6, self term
+// included) and pressure from the equation of state
+//   p = stiffness * max(0, rho - rho0),
+// clamped at zero so that pressure never pulls particles together.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+uniform float restDensity;
+uniform float stiffness;
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	vec2 xi = pb[i].pos;
+	float h = smoothingLength;
+	ivec2 ci = cellCoord(xi);
+
+	float rho = 0.0;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 cj = ci + ivec2(dx, dy);
+			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
+			uint c = cellIndex(cj);
+			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
+				vec2 r = xi - pb[j].pos;
+				rho += pb[j].mass * poly6(dot(r, r), h);
+			}
+		}
+	}
+	pb[i].density = rho;
+	pb[i].pressure = stiffness * max(0.0, rho - restDensity);
+	atomicMax(maxDensityBits, floatBitsToUint(rho));
+}

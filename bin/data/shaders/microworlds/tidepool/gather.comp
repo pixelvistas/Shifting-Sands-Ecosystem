@@ -1,0 +1,11 @@
+// Tide pool grid build, pass 6: copy the particles into cell order.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+
+void main()
+{
+	uint j = gl_GlobalInvocationID.x;
+	if (j >= numParticles) return;
+	pb[j] = pa[sortedIndex[j]];
+}

@@ -1,0 +1,12 @@
+// Tide pool grid build, pass 1: zero the per-cell particle counts.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+uniform uint numCells;
+
+void main()
+{
+	uint c = gl_GlobalInvocationID.x;
+	if (c < numCells) cellCount[c] = 0u;
+	if (c == 0u) { maxSpeedBits = 0u; maxDensityBits = 0u; speedSum = 0u; }
+}

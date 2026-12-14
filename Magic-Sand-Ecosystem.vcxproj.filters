@@ -10,6 +10,12 @@
 		<ClCompile Include="src\Gui\SiltStylePreview.cpp">
 			<Filter>src\Gui</Filter>
 		</ClCompile>
+		<ClCompile Include="src\Microworlds\TestTerrain.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Microworlds\TidePool.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
 		<ClCompile Include="src\Gui\SiltWindow.cpp">
 			<Filter>src\Gui</Filter>
 		</ClCompile>
@@ -236,6 +242,9 @@
 		</Filter>
 		<Filter Include="src\Gui">
 			<UniqueIdentifier>{78B8DF1D-4810-5237-B68A-0DD79590EDF3}</UniqueIdentifier>
+		</Filter>
+		<Filter Include="src\Microworlds">
+			<UniqueIdentifier>{3F2A9C64-7E1B-4D58-9A0C-5B6E8D2F1A47}</UniqueIdentifier>
 		</Filter>
 		<Filter Include="src\Settings">
 			<UniqueIdentifier>{3C1E5B0A-7D2F-4E61-9A84-5F0B6C2D9E17}</UniqueIdentifier>
@@ -796,6 +805,15 @@
 		</ClInclude>
 		<ClInclude Include="src\Gui\SiltStylePreview.h">
 			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\Microworld.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\TestTerrain.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\TidePool.h">
+			<Filter>src\Microworlds</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Gui\SiltWindow.h">
 			<Filter>src\Gui</Filter>

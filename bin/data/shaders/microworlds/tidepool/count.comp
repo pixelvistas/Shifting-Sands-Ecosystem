@@ -1,0 +1,14 @@
+// Tide pool grid build, pass 2: count particles per cell and record each
+// particle's cell and its rank among the particles counted in that cell.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	uint c = cellIndex(cellCoord(pa[i].pos));
+	uint rank = atomicAdd(cellCount[c], 1u);
+	cellRank[i] = uvec2(c, rank);
+}

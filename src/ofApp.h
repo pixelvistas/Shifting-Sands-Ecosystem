@@ -28,6 +28,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Games/MapGameController.h"
 #include "Games/BoidGameController.h"
 #include "Gui/SiltStylePreview.h"
+#include "Microworlds/TestTerrain.h"
+#include "Microworlds/TidePool.h"
 
 // SILT version (main.cpp)
 extern const std::string SiltVersion;
@@ -62,6 +64,16 @@ private:
 	SandSurfaceRenderer* sandSurfaceRenderer;
 	CMapGameController mapGameController;
 	CBoidGameController boidGameController;
+
+	// Tide-pool microworld on the procedural test terrain. It runs, in place of
+	// the empty sandbox view, while no Kinect is connected and the app is in setup.
+	TestTerrain testTerrain;
+	TidePool tidePool;
+	bool microworldActive() const;
+	bool showMicroworldWindow = true;
+	void drawMicroworldWindow();
+	// Largest rectangle with the domain's aspect ratio centred in area
+	static ofRectangle fitDomain(const ofRectangle& domain, const ofRectangle& area);
 
 	// Main window: the sandbox view (Kinect resolution) scaled to fit the window,
 	// aspect ratio preserved; recomputed every frame by updateMainWindowROI().

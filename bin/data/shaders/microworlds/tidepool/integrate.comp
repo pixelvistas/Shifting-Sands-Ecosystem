@@ -1,0 +1,92 @@
+// Tide pool SPH, pass 8: accelerations and semi-implicit Euler integration.
+//   pressure:   a_i = -sum_j m_j (p_i/rho_i^2 + p_j/rho_j^2) grad W_ij        (symmetric; Spiky)
+//   viscosity:  a_i += sum_j m_j nu (1/rho_i + 1/rho_j) (r_ij . grad W_ij) / (r_ij^2 + 0.01 h^2) v_ij
+//   terrain:    a_i += -g grad(h) / sqrt(1 + |grad(h)|^2)
+//   bed:        a_i += -bedFriction v_i
+//   walls:      a_i += n (c^2 / h) (1 - d/h)^2 for wall distance d < h, c^2 = stiffness
+// then v += a dt, x += v dt; positions are finally confined to the domain box.
+// Reads the cell-ordered particles (pb) and writes the new state in the same
+// order to pa.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+uniform float stiffness;
+uniform float viscosity;     // kinematic, mm^2/s
+uniform float gravity;       // mm/s^2
+uniform float bedFriction;   // 1/s
+uniform float dt;            // s
+uniform sampler2D heightTex; // terrain height, mm, covering domainMm
+uniform vec2 texelMm;        // terrain texel size, mm
+
+float terrainHeight(vec2 pos)
+{
+	return texture(heightTex, (pos - domainMm.xy) / domainMm.zw).r;
+}
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	Particle pi = pb[i];
+	float h = smoothingLength;
+	ivec2 ci = cellCoord(pi.pos);
+	float pOverRho2 = pi.pressure / (pi.density * pi.density);
+
+	vec2 aPressure = vec2(0.0);
+	vec2 aViscous = vec2(0.0);
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 cj = ci + ivec2(dx, dy);
+			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
+			uint c = cellIndex(cj);
+			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
+				if (j == i) continue;
+				vec2 r = pi.pos - pb[j].pos;
+				float dist2 = dot(r, r);
+				if (dist2 >= h * h || dist2 == 0.0) continue;
+				float dist = sqrt(dist2);
+				vec2 gradW = spikyGradient(r, dist, h);
+				float mj = pb[j].mass;
+				float rhoj = pb[j].density;
+				aPressure -= mj * (pOverRho2 + pb[j].pressure / (rhoj * rhoj)) * gradW;
+				aViscous += mj * viscosity * (1.0 / pi.density + 1.0 / rhoj)
+				          * dot(r, gradW) / (dist2 + 0.01 * h * h) * (pi.vel - pb[j].vel);
+			}
+		}
+	}
+
+	// Terrain gravity: acceleration down the local slope
+	vec2 ex = vec2(texelMm.x, 0.0), ey = vec2(0.0, texelMm.y);
+	vec2 gradH = vec2(terrainHeight(pi.pos + ex) - terrainHeight(pi.pos - ex),
+	                  terrainHeight(pi.pos + ey) - terrainHeight(pi.pos - ey)) / (2.0 * texelMm);
+	vec2 aTerrain = -gravity * gradH / sqrt(1.0 + dot(gradH, gradH));
+
+	// Walls: repulsion within one smoothing length of each domain edge
+	vec2 lo = domainMm.xy, hi = domainMm.xy + domainMm.zw;
+	float wallScale = stiffness / h;
+	vec2 aWall = vec2(0.0);
+	float d;
+	d = pi.pos.x - lo.x; if (d < h) aWall.x += wallScale * (1.0 - d / h) * (1.0 - d / h);
+	d = hi.x - pi.pos.x; if (d < h) aWall.x -= wallScale * (1.0 - d / h) * (1.0 - d / h);
+	d = pi.pos.y - lo.y; if (d < h) aWall.y += wallScale * (1.0 - d / h) * (1.0 - d / h);
+	d = hi.y - pi.pos.y; if (d < h) aWall.y -= wallScale * (1.0 - d / h) * (1.0 - d / h);
+
+	vec2 a = aPressure + aViscous + aTerrain + aWall - bedFriction * pi.vel;
+
+	// Semi-implicit Euler
+	pi.vel += a * dt;
+	pi.pos += pi.vel * dt;
+
+	// Impermeable box: a particle that the wall force did not stop within the
+	// step is placed back inside and loses its outward velocity component.
+	float margin = 0.01 * h;
+	if (pi.pos.x < lo.x + margin) { pi.pos.x = lo.x + margin; pi.vel.x = max(pi.vel.x, 0.0); }
+	if (pi.pos.x > hi.x - margin) { pi.pos.x = hi.x - margin; pi.vel.x = min(pi.vel.x, 0.0); }
+	if (pi.pos.y < lo.y + margin) { pi.pos.y = lo.y + margin; pi.vel.y = max(pi.vel.y, 0.0); }
+	if (pi.pos.y > hi.y - margin) { pi.pos.y = hi.y - margin; pi.vel.y = min(pi.vel.y, 0.0); }
+
+	pa[i] = pi;
+	float speed = length(pi.vel);
+	atomicMax(maxSpeedBits, floatBitsToUint(speed));
+	atomicAdd(speedSum, uint(speed + 0.5));
+}

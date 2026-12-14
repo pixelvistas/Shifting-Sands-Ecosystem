@@ -83,8 +83,28 @@ void ofApp::setup() {
 	SiltWindow::registerWindow("Sandbox", &showSandboxWindow);
 	SiltWindow::registerWindow("Status", &showStatusWindow);
 	SiltWindow::registerWindow(SiltStylePreview::Title, &showStylePreview);
+	SiltWindow::registerWindow("Microworld", &showMicroworldWindow);
 	SiltWindow::setup();
 
+	// Tide-pool microworld on the test terrain (development without the Kinect)
+	testTerrain.setup(Microworlds::DefaultDomainMm);
+	tidePool.setup(Microworlds::DefaultDomainMm);
+	tidePool.setTerrain(testTerrain.texture());
+	tidePool.setEmitter(testTerrain.channelHead(), testTerrain.channelDirection());
+}
+
+bool ofApp::microworldActive() const
+{
+	return !kinectProjector->isKinectOpened()
+	    && kinectProjector->GetApplicationState() == KinectProjector::APPLICATION_STATE_SETUP;
+}
+
+ofRectangle ofApp::fitDomain(const ofRectangle& domain, const ofRectangle& area)
+{
+	float scale = std::min(area.width / domain.width, area.height / domain.height);
+	float w = domain.width * scale;
+	float h = domain.height * scale;
+	return ofRectangle(area.x + (area.width - w) / 2, area.y + (area.height - h) / 2, w, h);
 }
 
 
@@ -103,6 +123,10 @@ void ofApp::update() {
 
 	mapGameController.update();
 	boidGameController.update();
+
+	if (microworldActive()) {
+		tidePool.update(ofGetLastFrameTime());
+	}
 }
 
 
@@ -125,9 +149,18 @@ void ofApp::draw()
 		boidGameController.drawMainWindow(0, 0, w, h);
 	}
 
-	kinectProjector->drawMainWindow(0, 0, w, h);
+	if (!microworldActive()) {
+		kinectProjector->drawMainWindow(0, 0, w, h);
+	}
 
 	ofPopMatrix();
+
+	if (microworldActive()) {
+		// Development view: water over a dim grey shading of the terrain height
+		ofRectangle target = fitDomain(Microworlds::DefaultDomainMm, ofRectangle(0, 0, ofGetWidth(), ofGetHeight()));
+		testTerrain.draw(target);
+		tidePool.draw(target);
+	}
 
 	imgui.begin();
 		drawMenuBar();
@@ -136,6 +169,7 @@ void ofApp::draw()
 			sandSurfaceRenderer->drawGui();
 		}
 		stylePreview.draw(&showStylePreview);
+		drawMicroworldWindow();
 		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
@@ -186,6 +220,7 @@ void ofApp::drawMenuBar()
 		bool changed = false;
 		changed |= ImGui::MenuItem("Sandbox", nullptr, &showSandboxWindow);
 		changed |= ImGui::MenuItem("Status", nullptr, &showStatusWindow);
+		changed |= ImGui::MenuItem("Microworld", nullptr, &showMicroworldWindow);
 		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
 		if (changed) {
 			SiltWindow::markDirty();
@@ -228,7 +263,31 @@ void ofApp::drawProjWindow(ofEventArgs &args)
 		mapGameController.drawProjectorWindow();
 		boidGameController.drawProjectorWindow();
 	}
+	if (microworldActive()) {
+		// The sand itself is the terrain on the installation: water only, on black
+		ofClear(0, 0, 0, 255);
+		tidePool.draw(fitDomain(Microworlds::DefaultDomainMm, ofRectangle(0, 0, ofGetWidth(), ofGetHeight())));
+		return;
+	}
 	kinectProjector->drawProjectorWindow();
+}
+
+void ofApp::drawMicroworldWindow()
+{
+	if (!showMicroworldWindow) {
+		return;
+	}
+	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 32, 0), ImGuiCond_FirstUseEver);
+	if (SiltWindow::begin("Microworld", &showMicroworldWindow)) {
+		if (microworldActive()) {
+			tidePool.drawGui();
+		} else {
+			SiltStyle::statusText(SiltStyle::Status::Warning,
+				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",
+				tidePool.name().c_str());
+		}
+	}
+	SiltWindow::end();
 }
 
 void ofApp::keyPressed(int key) 
