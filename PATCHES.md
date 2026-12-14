@@ -259,8 +259,8 @@ sources (restorable from `_libfreenect_backups/`) or section 3 apply.
 
 ## 5. Project build settings for the current openFrameworks 0.12.1 download (WINDOWS)
 
-Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits `4d677f3`
-and `2297c42`). Neither modifies an addon; both follow from the prebuilt libraries
+Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits `3a8fb3e`
+and `e53ed57`). Neither modifies an addon; both follow from the prebuilt libraries
 the openFrameworks 0.12.1 download now ships.
 
 | Change | Reason |
@@ -292,14 +292,21 @@ What changes with it:
   colour, oF's `modelViewProjectionMatrix`); none needed changes.
 - ofxImGui selects its OpenGL 3 renderer (`ImGui_ImplOpenGL3_Init` with oF's GLSL
   version string) when the renderer is programmable; no change was needed.
-- For any GL version of 3 or above, openFrameworks 0.12.1 requests a core profile
-  and a forward-compatible context (`ofAppGLFWWindow.cpp`, `GLFW_OPENGL_FORWARD_COMPAT`).
-  In a forward-compatible context `glLineWidth` above 1 is an error
-  (`GL_INVALID_VALUE`, verified on Mesa 25.2), so `ofSetLineWidth(w > 1)` has no
-  effect and lines are drawn 1 px wide. Affected (running mode and games only):
-  the ROI outline on the projector (4 px), the boid game's centre line (3 px), the
-  map game's contour (5 px), and outlines drawn while a game has set 2 px (fish
-  stomach circles). OPEN: not yet resolved (see `CLAUDE.md`, concept 0).
+- Wide lines. For any GL version of 3 or above, openFrameworks 0.12.1 requests a
+  core, forward-compatible context (`ofAppGLFWWindow.cpp`), in which `glLineWidth`
+  above 1 is an error. openFrameworks' programmable renderer does not use
+  `glLineWidth`: its default line shaders (`mBEnableLinesShaders`, on by default)
+  build a triangle mesh from each line, line strip or loop and expand it in the
+  vertex shader to `ofSetLineWidth`'s width. SILT draws every line through
+  openFrameworks, so its wide lines (ROI outline on the projector 4 px, boid game
+  centre line 3 px, map game contour 5 px, game outlines 2 px) stay wide.
+  Measured against the 2.1 build with the same shapes drawn into an FBO:
+  horizontal, vertical and circular lines have the same width; diagonal lines are
+  heavier (2.1 widens aliased lines along the minor axis, the line shader
+  perpendicular to the line: a 5 px line at about 50 degrees covers 7 px per row
+  instead of 5), and corners are mitered instead of left open. An earlier note
+  here said wide lines fell back to 1 px; that came from a test calling
+  `glLineWidth` directly and does not apply to openFrameworks' renderer.
 
 ---
 
