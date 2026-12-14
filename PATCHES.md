@@ -259,8 +259,10 @@ sources (restorable from `_libfreenect_backups/`) or section 3 apply.
 
 ## 5. Project build settings for the current openFrameworks 0.12.1 download (WINDOWS)
 
-Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits `6ceeae9`
-and `847241c`). Neither modifies an addon; both follow from the prebuilt libraries
+Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits "Link OpenCV
+by pattern instead of version-specific library names" and "Use the VS 2026 toolset
+(v145): openFrameworks 0.12.1 prebuilt libraries now require it"; this branch's
+history is rewritten from time to time, so commits are cited by subject). Neither modifies an addon; both follow from the prebuilt libraries
 the openFrameworks 0.12.1 download now ships.
 
 | Change | Reason |
@@ -296,17 +298,40 @@ What changes with it:
   core, forward-compatible context (`ofAppGLFWWindow.cpp`), in which `glLineWidth`
   above 1 is an error. openFrameworks' programmable renderer does not use
   `glLineWidth`: its default line shaders (`mBEnableLinesShaders`, on by default)
-  build a triangle mesh from each line, line strip or loop and expand it in the
-  vertex shader to `ofSetLineWidth`'s width. SILT draws every line through
-  openFrameworks, so its wide lines (ROI outline on the projector 4 px, boid game
-  centre line 3 px, map game contour 5 px, game outlines 2 px) stay wide.
-  Measured against the 2.1 build with the same shapes drawn into an FBO:
-  horizontal, vertical and circular lines have the same width; diagonal lines are
-  heavier (2.1 widens aliased lines along the minor axis, the line shader
-  perpendicular to the line: a 5 px line at about 50 degrees covers 7 px per row
-  instead of 5), and corners are mitered instead of left open. An earlier note
-  here said wide lines fell back to 1 px; that came from a test calling
-  `glLineWidth` directly and does not apply to openFrameworks' renderer.
+  build a triangle mesh from each line, line strip, line loop or line-mode mesh and
+  expand it in the vertex shader to the current `ofSetLineWidth` width. The width
+  is renderer style state that persists until it is set again, per window, as
+  GL 2.1's line-width state did, so outlines that inherit a width from an earlier
+  call behave as before.
+
+  Call-site audit: SILT's own code has no `glLineWidth` call, no raw GL line
+  drawing and no line-mode mesh or VBO; every wide line goes through
+  `ofSetLineWidth` and an openFrameworks draw call (`ofDrawRectangle`,
+  `ofDrawLine`, `ofDrawCircle`, `ofPath`). The wide-line call sites are
+  `KinectProjector::update` (ROI outline on the projector, 4 px),
+  `CBoidGameController` (centre line, 3 px; mother fish, 2 px), `vehicle.cpp`
+  (`Fish` and `Shark`, 2 px, inherited by the stomach circle outline) and
+  `CMapGameController` (contour, 5 px). The only addon code with line-mode
+  meshes, ofxCv's `Calibration.cpp`, is not called by SILT.
+
+  Verification against the GL 2.1 build: a test app replays each call site into
+  an FBO (no multisampling, as SILT's FBOs) under 2.1 and 4.3. Width is counted
+  across each line, or as covered area divided by length:
+
+  | Call site | GL 2.1 | GL 4.3 |
+  |-----------|--------|--------|
+  | ROI outline, top and left sides (4 px) | 4 px | 4 px |
+  | Boid game centre line, vertical (3 px) | 3 px | 3 px |
+  | Fish stomach circle outline (2 px) | 1.76 px mean | 1.99 px mean |
+  | Map game contour (5 px) at 0 / 15 / 30 / 45 / 60 / 75 / 90 degrees | 5.00 / 4.83 / 4.33 / 3.54 / 4.33 / 4.83 / 5.00 px | 5.00 / 5.00 / 5.00 / 4.92 / 4.99 / 5.00 / 5.00 px |
+
+  The ROI outline and the boid centre line have the same width (the images differ
+  only at line ends and rectangle corners: 26 and 3 pixels; 4.3 miters corners).
+  Lines at an angle differ: GL 2.1 widens aliased lines along the minor axis, so a
+  line at angle a from the nearest axis was w cos(a) thick (3.54 px for 5 px at
+  45 degrees), while the line shader gives the nominal width at every angle. The
+  map game contour and curved outlines are therefore slightly heavier than under
+  2.1 where they run diagonally.
 
 ---
 
