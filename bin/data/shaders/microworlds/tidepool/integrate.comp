@@ -1,7 +1,7 @@
 // Tide pool SPH, pass 8: accelerations and semi-implicit Euler integration.
 //   pressure:   a_i = -sum_j m_j (p_i/rho_i^2 + p_j/rho_j^2) grad W_ij        (symmetric; Spiky)
 //   viscosity:  a_i += sum_j m_j nu (1/rho_i + 1/rho_j) (r_ij . grad W_ij) / (r_ij^2 + 0.01 h^2) v_ij
-//   terrain:    a_i += -g grad(h) / sqrt(1 + |grad(h)|^2)
+//   terrain:    a_i += -g grad(H)   (shallow-water bed-slope term; conservative)
 //   bed:        a_i += -bedFriction v_i
 //   walls:      a_i += n (c^2 / h) (1 - d/h)^2 for wall distance d < h, c^2 = stiffness
 // then v += a dt, x += v dt; positions are finally confined to the domain box.
@@ -55,11 +55,14 @@ void main()
 		}
 	}
 
-	// Terrain gravity: acceleration down the local slope
+	// Terrain gravity: the bed-slope term of the shallow-water equations. It is the
+	// gradient of the potential g H, so it does no net work around a closed path and
+	// a pool can come to rest.
 	vec2 ex = vec2(texelMm.x, 0.0), ey = vec2(0.0, texelMm.y);
 	vec2 gradH = vec2(terrainHeight(pi.pos + ex) - terrainHeight(pi.pos - ex),
 	                  terrainHeight(pi.pos + ey) - terrainHeight(pi.pos - ey)) / (2.0 * texelMm);
-	vec2 aTerrain = -gravity * gradH / sqrt(1.0 + dot(gradH, gradH));
+	vec2 aTerrain = -gravity * gradH;
+	atomicMax(maxSlopeBits, floatBitsToUint(length(gradH)));
 
 	// Walls: repulsion within one smoothing length of each domain edge
 	vec2 lo = domainMm.xy, hi = domainMm.xy + domainMm.zw;

@@ -8,5 +8,5 @@ void main()
 {
 	uint c = gl_GlobalInvocationID.x;
 	if (c < numCells) cellCount[c] = 0u;
-	if (c == 0u) { maxSpeedBits = 0u; maxDensityBits = 0u; speedSum = 0u; }
+	if (c == 0u) { maxSpeedBits = 0u; maxDensityBits = 0u; speedSum = 0u; maxSlopeBits = 0u; }
 }

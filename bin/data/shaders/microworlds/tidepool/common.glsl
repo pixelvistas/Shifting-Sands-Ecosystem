@@ -26,8 +26,9 @@ layout(std430, binding = 4) buffer CellRank { uvec2 cellRank[]; };
 // Per sorted slot: index of the unsorted particle that occupies it
 layout(std430, binding = 5) buffer SortedIndex { uint sortedIndex[]; };
 // Per-step statistics: maxima as float bits (non-negative floats order as
-// uints) and the sum of particle speeds rounded to whole mm/s
-layout(std430, binding = 6) buffer Stats { uint maxSpeedBits; uint maxDensityBits; uint speedSum; };
+// uints), the sum of particle speeds rounded to whole mm/s, and the steepest
+// terrain slope |grad H| under any particle
+layout(std430, binding = 6) buffer Stats { uint maxSpeedBits; uint maxDensityBits; uint speedSum; uint maxSlopeBits; };
 
 uniform uint numParticles;
 uniform vec4 domainMm;     // x, y, width, height

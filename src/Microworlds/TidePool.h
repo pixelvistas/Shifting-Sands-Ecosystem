@@ -12,7 +12,7 @@ below. Only the physics is explicit.
   pressure    p_i = stiffness * max(0, rho_i - rho0)
   momentum    dv_i/dt = - sum_j m_j (p_i/rho_i^2 + p_j/rho_j^2) grad W_spiky
                         + sum_j m_j nu (1/rho_i + 1/rho_j) (r_ij . grad W_spiky) / (r_ij^2 + 0.01 h^2) v_ij
-                        - g grad(H) / sqrt(1 + |grad(H)|^2)       (H: terrain height)
+                        - g grad(H)                               (H: terrain height)
                         - bedFriction v_i
                         + wall repulsion
 All of it runs as compute shaders on particles held in shader storage
@@ -136,6 +136,7 @@ private:
 	float maxSpeed = 0.0f;     // mm/s, from the previous step
 	float maxDensity = 0.0f;
 	float meanSpeed = 0.0f;    // mm/s
+	float maxSlope = 0.0f;     // steepest |grad H| under a particle
 	double simTime = 0.0;
 	double lastSubstep = 0.0;
 	int lastSubsteps = 0;

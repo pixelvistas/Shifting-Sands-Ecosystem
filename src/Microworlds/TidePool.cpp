@@ -40,7 +40,7 @@ void TidePool::setup(const ofRectangle& domainMm)
 	particlesB.allocate(MaxParticles * sizeof(Particle), nullptr, GL_DYNAMIC_DRAW);
 	cellRank.allocate(MaxParticles * 2 * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	sortedIndex.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
-	uint32_t zero[3] = {0, 0, 0};
+	uint32_t zero[4] = {0, 0, 0, 0};
 	stats.allocate(sizeof(zero), zero, GL_DYNAMIC_READ);
 	allocateGrid();
 	loadShaders();
@@ -118,6 +118,7 @@ void TidePool::reset()
 	simTime = 0.0;
 	maxSpeed = 0.0f;
 	maxDensity = 0.0f;
+	maxSlope = 0.0f;
 	meanSpeed = 0.0f;
 	stepRequested = false;
 }
@@ -127,6 +128,7 @@ void TidePool::drain()
 	numParticles = 0;
 	maxSpeed = 0.0f;
 	maxDensity = 0.0f;
+	maxSlope = 0.0f;
 	meanSpeed = 0.0f;
 }
 
@@ -223,8 +225,10 @@ double TidePool::cflSubstep() const
 	double dt = CflNumber * h / (c + maxSpeed);
 	// Viscous diffusion: dt <= 0.125 h^2 / nu
 	if (params.viscosity > 0) dt = std::min(dt, 0.125 * h * h / params.viscosity);
-	// Body forces (terrain gravity and the wall force, at most k/h): dt <= 0.25 sqrt(h / a_max)
-	double const aMax = params.gravity + params.stiffness / h;
+	// Body forces (terrain gravity g |grad H|, at least g, and the wall force, at most
+	// k/h): dt <= 0.25 sqrt(h / a_max). The slope is the steepest under any particle
+	// in the previous step.
+	double const aMax = params.gravity * std::max(1.0f, maxSlope) + params.stiffness / h;
 	dt = std::min(dt, 0.25 * std::sqrt(h / aMax));
 	return dt;
 }
@@ -339,6 +343,7 @@ void TidePool::readStats()
 	if (numParticles == 0) {
 		maxSpeed = 0.0f;
 		maxDensity = 0.0f;
+		maxSlope = 0.0f;
 	meanSpeed = 0.0f;
 		return;
 	}
@@ -348,6 +353,7 @@ void TidePool::readStats()
 		std::memcpy(&maxSpeed, &s[0], sizeof(float));
 		std::memcpy(&maxDensity, &s[1], sizeof(float));
 		meanSpeed = (float)s[2] / numParticles;
+		std::memcpy(&maxSlope, &s[3], sizeof(float));
 		stats.unmap();
 	}
 }
