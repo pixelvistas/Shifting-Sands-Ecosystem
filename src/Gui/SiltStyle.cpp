@@ -1,8 +1,7 @@
 /***********************************************************************
 SiltStyle.cpp
-SILT interface theme, taken from ALIEN's source/Gui/Impl/StyleService.cpp
-(dark mode) and MainLoopController::pushGlobalStyle(). Every value below is
-ALIEN's; see SiltStyle.h.
+SILT interface theme; see SiltStyle.h. Every colour slot is set from the
+SILT colour tokens or from shades derived from them below.
 
 This file is part of SILT, a fork of the Magic Sand, and is distributed
 under the GNU General Public License, version 2 or later (see COPYING).
@@ -13,129 +12,152 @@ under the GNU General Public License, version 2 or later (see COPYING).
 #include "ofxImGui.h"
 #include "IconsFontAwesome5.h"
 #include <GLFW/glfw3.h>
+#include <cstdarg>
 
 #ifndef IMGUI_ENABLE_FREETYPE
 #error "SILT's theme requires the FreeType font loader: define OFXIMGUI_FONTLOADER_FREETYPE (PATCHES.md, section 1)."
 #endif
 #include "imgui_freetype.h"
 
+using namespace SiltStyle;
+
 namespace
 {
 	float g_contentScale = 1.0f;
 
-	// ---- ALIEN StyleService::setupPalette(), dark-mode branch -------------------------
-	ImColor const BackgroundColor   = ImColor::HSV(0.583f, 0.316f, 0.075f);  // #0d1013
-	ImColor const PanelColor        = ImColor::HSV(0.583f, 0.323f, 0.122f);  // #151a1f
-	ImColor const RaisedColor       = ImColor::HSV(0.583f, 0.333f, 0.165f);  // #1c232a
-	ImColor const InputColor        = ImColor::HSV(0.583f, 0.350f, 0.157f);  // #1a2128
-	ImColor const LineColor         = ImColor::HSV(0.574f, 0.310f, 0.227f);  // #28323a
-	ImColor const LineSoftColor     = ImColor::HSV(0.578f, 0.326f, 0.180f);  // #1f272e
-	ImColor const TextStrongColor   = ImColor::HSV(0.0f, 0.0f, 1.0f);        // #ffffff
-	ImColor const TextBaseColor     = ImColor::HSV(0.564f, 0.055f, 0.925f);  // #dfe7ec
-	ImColor const TextDimColor      = ImColor::HSV(0.570f, 0.158f, 0.647f);  // #8b9aa5
-	ImColor const TextFaintColor    = ImColor::HSV(0.570f, 0.222f, 0.459f);  // #5b6a75
-	ImColor const AccentColor       = ImColor::HSV(0.484f, 0.587f, 0.816f);  // #56d0c4
-	ImColor const AccentDeepColor   = ImColor::HSV(0.490f, 0.556f, 0.247f);  // #1c3f3d
-	ImColor const AccentLineColor   = ImColor::HSV(0.487f, 0.569f, 0.427f);  // #2f6d68
+	// ---- Sizes (scaled by the content scale in setup()) -------------------------------
+	float const WindowRounding    = 10.0f;
+	float const ChildRounding     = 8.0f;
+	float const PopupRounding     = 8.0f;
+	float const FrameRounding     = 6.0f;
+	float const GrabRounding      = 6.0f;
+	float const ScrollbarRounding = 6.0f;
+	float const TabRounding       = 6.0f;
 
-	ImColor const HeaderColor                = AccentDeepColor;
-	ImColor const HeaderActiveColor          = ImColor::HSV(0.489f, 0.548f, 0.329f);  // #265451
-	ImColor const HeaderHoveredColor         = RaisedColor;
-	ImColor const ActionButtonHoveredColor   = ImColor::HSV(0.583f, 0.321f, 0.220f);  // #262f38
-	ImColor const TableHeaderColor           = PanelColor;
-	ImColor const TableRowAltColor           = ImColor::HSV(0.583f, 0.323f, 0.122f, 0.4f);
-
-	// ---- ALIEN Const: unscaled global style (MainLoopController::pushGlobalStyle) -----
-	float const SliderBarWidth  = 30.0f;  // ImGuiStyleVar_GrabMinSize
-	float const WindowsRounding = 10.0f;  // ImGuiStyleVar_WindowRounding
-
-	// ---- Fonts (StyleService::setup(): default font, 16 px, Font Awesome merged) -----
+	// ---- Fonts: Droid Sans 16 px, Font Awesome 5 Free Solid merged in ------------------
 	float const DefaultFontSize = 16.0f;
 	char const* const TextFontFile = "fonts/DroidSans.ttf";
 	char const* const IconFontFile = "fonts/fa-solid-900.ttf";
 
-	// ALIEN StyleService::setupSizes()
 	void setupSizes(ImGuiStyle& style)
 	{
-		style.FrameRounding = SiltStyle::scale(6.0f);
-		style.ChildRounding = SiltStyle::scale(8.0f);
-		style.PopupRounding = SiltStyle::scale(8.0f);
-		style.GrabRounding = SiltStyle::scale(6.0f);
-		style.ScrollbarRounding = SiltStyle::scale(6.0f);
-		style.TabRounding = SiltStyle::scale(6.0f);
+		style.WindowRounding = scale(WindowRounding);
+		style.ChildRounding = scale(ChildRounding);
+		style.PopupRounding = scale(PopupRounding);
+		style.FrameRounding = scale(FrameRounding);
+		style.GrabRounding = scale(GrabRounding);
+		style.ScrollbarRounding = scale(ScrollbarRounding);
+		style.TabRounding = scale(TabRounding);
 	}
 
-	// ALIEN StyleService::setupColors(), slot for slot
 	void setupColors(ImGuiStyle& style)
 	{
-		auto transparent = ImColor::HSV(0.0f, 0.0f, 0.0f, 0.0f);
+		ImVec4 const background = color(Token::Background);
+		ImVec4 const panel      = color(Token::Panel);
+		ImVec4 const raised     = color(Token::Raised);
+		ImVec4 const line       = color(Token::Line);
+		ImVec4 const text       = color(Token::Text);
+		ImVec4 const textDim    = color(Token::TextDim);
+		ImVec4 const accent     = color(Token::Accent);
+		ImVec4 const secondary  = color(Token::AccentSecondary);
+		ImVec4 const warning    = color(Token::Warning);
+		ImVec4 const transparent(0, 0, 0, 0);
 
-		style.Colors[ImGuiCol_Text] = TextBaseColor.Value;
-		style.Colors[ImGuiCol_TextDisabled] = TextFaintColor.Value;
+		// Derived shades. Hover lifts a surface towards Text; active tints it with
+		// the accent of its role. Headers and tabs use Accent secondary, deepened
+		// towards Background at rest and full strength when active.
+		ImVec4 const raisedHovered    = mix(raised, text, 0.08f);
+		ImVec4 const raisedActive     = mix(raised, accent, 0.30f);
+		ImVec4 const lineHovered      = mix(line, text, 0.15f);
+		ImVec4 const lineSoft         = mix(line, background, 0.40f);
+		ImVec4 const secondaryRest    = mix(secondary, background, 0.45f);
+		ImVec4 const secondaryHovered = mix(secondary, background, 0.20f);
+		ImVec4 const secondaryDimmed  = mix(secondary, background, 0.70f);
+		ImVec4 const accentRest       = mix(accent, background, 0.25f);
 
-		style.Colors[ImGuiCol_WindowBg] = BackgroundColor.Value;
-		style.Colors[ImGuiCol_ChildBg] = transparent.Value;
-		style.Colors[ImGuiCol_PopupBg] = PanelColor.Value;
-		style.Colors[ImGuiCol_Border] = LineColor.Value;
-		style.Colors[ImGuiCol_BorderShadow] = transparent.Value;
+		ImVec4* c = style.Colors;
 
-		style.Colors[ImGuiCol_FrameBg] = InputColor.Value;
-		style.Colors[ImGuiCol_FrameBgHovered] = RaisedColor.Value;
-		style.Colors[ImGuiCol_FrameBgActive] = RaisedColor.Value;
+		c[ImGuiCol_Text] = text;
+		c[ImGuiCol_TextDisabled] = textDim;
+		c[ImGuiCol_TextLink] = accent;
+		c[ImGuiCol_TextSelectedBg] = color(Token::Accent, 0.30f);
+		c[ImGuiCol_InputTextCursor] = text;
 
-		style.Colors[ImGuiCol_TitleBg] = PanelColor.Value;
-		style.Colors[ImGuiCol_TitleBgActive] = PanelColor.Value;
-		style.Colors[ImGuiCol_TitleBgCollapsed] = BackgroundColor.Value;
-		style.Colors[ImGuiCol_MenuBarBg] = PanelColor.Value;
+		c[ImGuiCol_WindowBg] = background;
+		c[ImGuiCol_ChildBg] = transparent;
+		c[ImGuiCol_PopupBg] = panel;
+		c[ImGuiCol_MenuBarBg] = panel;
+		c[ImGuiCol_Border] = line;
+		c[ImGuiCol_BorderShadow] = transparent;
 
-		style.Colors[ImGuiCol_ScrollbarBg] = transparent.Value;
-		style.Colors[ImGuiCol_ScrollbarGrab] = LineColor.Value;
-		style.Colors[ImGuiCol_ScrollbarGrabHovered] = TextFaintColor.Value;
-		style.Colors[ImGuiCol_ScrollbarGrabActive] = AccentLineColor.Value;
+		c[ImGuiCol_TitleBg] = panel;
+		c[ImGuiCol_TitleBgActive] = raised;
+		c[ImGuiCol_TitleBgCollapsed] = background;
 
-		style.Colors[ImGuiCol_CheckMark] = AccentColor.Value;
-		style.Colors[ImGuiCol_TextLink] = AccentColor.Value;
-		style.Colors[ImGuiCol_SliderGrab] = AccentLineColor.Value;
-		style.Colors[ImGuiCol_SliderGrabActive] = AccentColor.Value;
+		c[ImGuiCol_FrameBg] = raised;
+		c[ImGuiCol_FrameBgHovered] = raisedHovered;
+		c[ImGuiCol_FrameBgActive] = raisedActive;
 
-		style.Colors[ImGuiCol_Button] = RaisedColor.Value;
-		style.Colors[ImGuiCol_ButtonHovered] = ActionButtonHoveredColor.Value;
-		style.Colors[ImGuiCol_ButtonActive] = AccentDeepColor.Value;
+		c[ImGuiCol_Button] = raised;
+		c[ImGuiCol_ButtonHovered] = raisedHovered;
+		c[ImGuiCol_ButtonActive] = raisedActive;
 
-		style.Colors[ImGuiCol_Header] = HeaderColor.Value;
-		style.Colors[ImGuiCol_HeaderHovered] = HeaderHoveredColor.Value;
-		style.Colors[ImGuiCol_HeaderActive] = HeaderActiveColor.Value;
+		c[ImGuiCol_CheckMark] = accent;
+		c[ImGuiCol_CheckboxSelectedBg] = raised;
+		c[ImGuiCol_SliderGrab] = accentRest;
+		c[ImGuiCol_SliderGrabActive] = accent;
 
-		style.Colors[ImGuiCol_Separator] = LineSoftColor.Value;
-		style.Colors[ImGuiCol_SeparatorHovered] = AccentLineColor.Value;
-		style.Colors[ImGuiCol_SeparatorActive] = AccentColor.Value;
+		c[ImGuiCol_Header] = secondaryRest;
+		c[ImGuiCol_HeaderHovered] = secondaryHovered;
+		c[ImGuiCol_HeaderActive] = secondary;
 
-		style.Colors[ImGuiCol_ResizeGrip] = LineColor.Value;
-		style.Colors[ImGuiCol_ResizeGripHovered] = AccentLineColor.Value;
-		style.Colors[ImGuiCol_ResizeGripActive] = AccentColor.Value;
+		c[ImGuiCol_Separator] = line;
+		c[ImGuiCol_SeparatorHovered] = secondary;
+		c[ImGuiCol_SeparatorActive] = accent;
 
-		style.Colors[ImGuiCol_Tab] = PanelColor.Value;
-		style.Colors[ImGuiCol_TabHovered] = HeaderActiveColor.Value;
-		style.Colors[ImGuiCol_TabSelected] = AccentDeepColor.Value;
-		style.Colors[ImGuiCol_TabSelectedOverline] = AccentColor.Value;
-		style.Colors[ImGuiCol_TabDimmed] = BackgroundColor.Value;
-		style.Colors[ImGuiCol_TabDimmedSelected] = PanelColor.Value;
-		style.Colors[ImGuiCol_TabDimmedSelectedOverline] = AccentLineColor.Value;
+		c[ImGuiCol_ResizeGrip] = line;
+		c[ImGuiCol_ResizeGripHovered] = secondary;
+		c[ImGuiCol_ResizeGripActive] = accent;
 
-		style.Colors[ImGuiCol_TableHeaderBg] = TableHeaderColor.Value;
-		style.Colors[ImGuiCol_TableBorderStrong] = LineColor.Value;
-		style.Colors[ImGuiCol_TableBorderLight] = LineSoftColor.Value;
-		style.Colors[ImGuiCol_TableRowBg] = transparent.Value;
-		style.Colors[ImGuiCol_TableRowBgAlt] = TableRowAltColor.Value;
+		c[ImGuiCol_ScrollbarBg] = transparent;
+		c[ImGuiCol_ScrollbarGrab] = line;
+		c[ImGuiCol_ScrollbarGrabHovered] = lineHovered;
+		c[ImGuiCol_ScrollbarGrabActive] = secondary;
 
-		style.Colors[ImGuiCol_TextSelectedBg] = AccentDeepColor.Value;
-		style.Colors[ImGuiCol_DragDropTarget] = AccentColor.Value;
-		style.Colors[ImGuiCol_NavCursor] = AccentLineColor.Value;
+		c[ImGuiCol_Tab] = panel;
+		c[ImGuiCol_TabHovered] = secondaryHovered;
+		c[ImGuiCol_TabSelected] = secondaryRest;
+		c[ImGuiCol_TabSelectedOverline] = accent;
+		c[ImGuiCol_TabDimmed] = background;
+		c[ImGuiCol_TabDimmedSelected] = secondaryDimmed;
+		c[ImGuiCol_TabDimmedSelectedOverline] = line;
+
+		c[ImGuiCol_DockingPreview] = color(Token::Accent, 0.40f);
+		c[ImGuiCol_DockingEmptyBg] = background;
+
+		c[ImGuiCol_PlotLines] = accent;
+		c[ImGuiCol_PlotLinesHovered] = warning;
+		c[ImGuiCol_PlotHistogram] = accent;
+		c[ImGuiCol_PlotHistogramHovered] = warning;
+
+		c[ImGuiCol_TableHeaderBg] = panel;
+		c[ImGuiCol_TableBorderStrong] = line;
+		c[ImGuiCol_TableBorderLight] = lineSoft;
+		c[ImGuiCol_TableRowBg] = transparent;
+		c[ImGuiCol_TableRowBgAlt] = color(Token::Panel, 0.40f);
+
+		c[ImGuiCol_TreeLines] = line;
+		c[ImGuiCol_DragDropTarget] = accent;
+		c[ImGuiCol_DragDropTargetBg] = color(Token::Accent, 0.15f);
+		c[ImGuiCol_UnsavedMarker] = warning;
+
+		c[ImGuiCol_NavCursor] = accent;
+		c[ImGuiCol_NavWindowingHighlight] = color(Token::Accent, 0.70f);
+		c[ImGuiCol_NavWindowingDimBg] = color(Token::Background, 0.60f);
+		c[ImGuiCol_ModalWindowDimBg] = color(Token::Background, 0.60f);
 	}
 
-	// ALIEN StyleService::setup(): Droid Sans 16 px with Font Awesome Solid merged in.
-	// ALIEN applies LightHinting to the merged icon font only (configMerge); the text
-	// font is added with a default configuration.
+	// Droid Sans with Font Awesome Solid merged in; light hinting for the icons.
 	void setupFonts(ofxImGui::Gui& gui)
 	{
 		float const size = DefaultFontSize * g_contentScale;
@@ -148,7 +170,7 @@ namespace
 
 		ImFontConfig configMerge;
 		configMerge.MergeMode = true;
-		configMerge.FontLoaderFlags = ImGuiFreeTypeLoaderFlags_LightHinting;  // ALIEN: ImGuiFreeTypeBuilderFlags_LightHinting (renamed in ImGui 1.92)
+		configMerge.FontLoaderFlags = ImGuiFreeTypeLoaderFlags_LightHinting;
 		static const ImWchar rangesIcons[] = {ICON_MIN_FA, ICON_MAX_FA, 0};
 		if (gui.addFont(IconFontFile, size, &configMerge, rangesIcons) == nullptr) {
 			ofLogError("SiltStyle") << "could not load " << ofToDataPath(IconFontFile, true);
@@ -156,30 +178,56 @@ namespace
 	}
 }
 
+ImVec4 SiltStyle::color(ImU32 token, float alpha)
+{
+	ImVec4 v = ImGui::ColorConvertU32ToFloat4(token);
+	v.w = alpha;
+	return v;
+}
+
+ImVec4 SiltStyle::mix(const ImVec4& a, const ImVec4& b, float t)
+{
+	return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
+}
+
+ImVec4 SiltStyle::statusColor(Status status)
+{
+	switch (status) {
+	case Status::Ok:      return color(Token::Accent);
+	case Status::Warning: return color(Token::Warning);
+	case Status::Error:   return color(Token::Danger);
+	}
+	return color(Token::Text);
+}
+
+void SiltStyle::statusText(Status status, const char* fmt, ...)
+{
+	va_list args;
+	va_start(args, fmt);
+	ImGui::PushStyleColor(ImGuiCol_Text, statusColor(status));
+	ImGui::TextV(fmt, args);
+	ImGui::PopStyleColor();
+	va_end(args);
+}
+
 void SiltStyle::setup(ofxImGui::Gui& gui, GLFWwindow* window)
 {
 	float yScale = 1.0f;
 	if (window != nullptr) {
-		glfwGetWindowContentScale(window, &g_contentScale, &yScale);  // horizontal scale, as ALIEN
+		glfwGetWindowContentScale(window, &g_contentScale, &yScale);
 	}
 	if (g_contentScale <= 0.0f) {
 		g_contentScale = 1.0f;
 	}
 
-	// Start from Dear ImGui's default style, as ALIEN does (ofxImGui's setup() has
-	// applied its own DefaultTheme, which ALIEN does not have).
+	// Start from Dear ImGui's default style (ofxImGui's setup() applies its own theme),
+	// then scale every size by the content scale.
 	auto& style = ImGui::GetStyle();
 	style = ImGuiStyle();
 	style.ScaleAllSizes(g_contentScale);
 
 	setupSizes(style);
 	setupColors(style);
-
-	// MainLoopController::pushGlobalStyle(): pushed every frame there, unscaled.
-	// SILT sets them once; the values are the same.
-	style.GrabMinSize = SliderBarWidth;
-	style.WindowRounding = WindowsRounding;
-
 	setupFonts(gui);
 
 	ofLogNotice("SiltStyle") << "theme applied, content scale " << g_contentScale;

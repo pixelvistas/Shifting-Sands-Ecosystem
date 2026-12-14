@@ -68,7 +68,7 @@ void ofApp::setup() {
 	imgui.iniFileName = ofToDataPath("settings/imgui.ini", true);
 	imgui.setup(nullptr, false, ImGuiConfigFlags_None, true);
 
-	// SILT interface: ALIEN theme and fonts, scaled by the main window's content scale
+	// SILT interface theme and fonts, scaled by the main window's content scale
 	auto glfwMainWindow = dynamic_cast<ofAppGLFWWindow*>(ofGetWindowPtr());
 	SiltStyle::setup(imgui, glfwMainWindow ? glfwMainWindow->getGLFWWindow() : nullptr);
 
@@ -204,7 +204,6 @@ void ofApp::drawAboutPopup()
 		ImGui::Text("itself adapted from the Augmented Reality Sandbox (SARndbox) of Oliver Kreylos.");
 		ImGui::Text("Distributed under the GNU General Public License, version 2 or later (see COPYING).");
 		ImGui::Spacing();
-		ImGui::TextDisabled("Interface theme after ALIEN (chrxh/alien); matrix editor after Particle Life (tom-mohr).");
 		ImGui::TextDisabled("Fonts: Droid Sans (Apache 2.0), Font Awesome 5 Free Solid (SIL OFL 1.1).");
 		ImGui::Spacing();
 		if (ImGui::Button("OK", ImVec2(120, 0))) {

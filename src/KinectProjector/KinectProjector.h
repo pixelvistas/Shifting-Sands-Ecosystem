@@ -56,6 +56,7 @@ struct unary_function {
 #include "KinectProjectorCalibration.h"
 #include "Utils.h"
 #include "TemporalFrameFilter.h"
+#include "Gui/SiltStyle.h"
 
 /*
 class ofxModalThemeProjKinect : public ofxModalTheme {
@@ -413,6 +414,9 @@ private:
     //ofxDatGui* gui;
 	//ofxDatGui* StatusGUI;
 	std::string calibrationText;
+	// Colour of calibrationText in the Status window; set together by setCalibrationText()
+	SiltStyle::Status calibrationStatus = SiltStyle::Status::Warning;
+	void setCalibrationText(const std::string& text, SiltStyle::Status status);
 	
 	// Debug functions
 	bool DumpDebugFiles;

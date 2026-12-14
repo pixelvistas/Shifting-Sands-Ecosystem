@@ -1,164 +1,114 @@
 /***********************************************************************
 SiltMatrixEditor.cpp
-Port of Particle Life's ImGuiMatrix.java; see SiltMatrixEditor.h. Comments
-in quotes are the original's.
+See SiltMatrixEditor.h.
 
 This file is part of SILT, a fork of the Magic Sand, and is distributed
 under the GNU General Public License, version 2 or later (see COPYING).
 ***********************************************************************/
 
 #include "SiltMatrixEditor.h"
+#include "SiltStyle.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 
 namespace
 {
-	// Java Math.round(double): floor(x + 0.5)
-	double javaRound(double value)
+	// Gap between neighbouring cells, in pixels
+	float const CellGap = 1.0f;
+
+	ImU32 cellColor(double value)
 	{
-		return std::floor(value + 0.5);
+		ImVec4 const background = SiltStyle::color(SiltStyle::Token::Background);
+		ImVec4 const towards = SiltStyle::color(value >= 0 ? SiltStyle::Token::Accent : SiltStyle::Token::Danger);
+		return ImGui::ColorConvertFloat4ToU32(SiltStyle::mix(background, towards, (float)std::min(1.0, std::abs(value))));
 	}
 
-	// MathUtils.tolerantFloor
-	double tolerantFloor(double value, double threshold)
+	// value + delta, clamped to [-1, 1]. Sums within a millionth of a step of a step
+	// multiple are snapped to it, so repeated steps of 0.1 land on 0.3, not 0.30000000000000004.
+	double stepped(double value, double delta, double step)
 	{
-		double x = javaRound(value);
-		if (std::abs(x - value) < threshold) {
-			return x;
+		double v = value + delta;
+		double onGrid = std::round(v / step) * step;
+		if (std::abs(v - onGrid) < step * 1e-6) {
+			v = onGrid;
 		}
-		return std::floor(value);
-	}
-
-	// MathUtils.tolerantCeil
-	double tolerantCeil(double value, double threshold)
-	{
-		double x = javaRound(value);
-		if (std::abs(x - value) < threshold) return x;
-		return std::ceil(value);
-	}
-
-	// MathUtils.clamp
-	double clamp(double value, double min, double max)
-	{
-		return std::max(min, std::min(max, value));
-	}
-
-	// ImGuiUtils.helpMarker(" ? ", text)
-	void helpMarker(const char* label, const char* text)
-	{
-		ImGui::SameLine();
-		ImGui::TextDisabled("%s", label);
-		if (ImGui::IsItemHovered()) {
-			ImGui::BeginTooltip();
-			ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-			ImGui::TextUnformatted(text);
-			ImGui::PopTextWrapPos();
-			ImGui::EndTooltip();
-		}
+		return std::clamp(v, -1.0, 1.0);
 	}
 }
 
-std::optional<std::pair<int, int>> SiltMatrixEditor::draw(float w, float h, int matrixSize,
-	const std::vector<ImVec4>& palette, const GetFn& get, const SetFn& set, double stepSize)
+std::optional<SiltMatrixEditor::Cell> SiltMatrixEditor::draw(const char* id, int n,
+	const std::vector<ImVec4>& speciesColors,
+	const GetFn& get, const SetFn& set,
+	double step, ImVec2 size)
 {
-	IM_ASSERT((int)palette.size() >= matrixSize);
+	if (n <= 0) return std::nullopt;
+
+	ImVec2 const avail = ImGui::GetContentRegionAvail();
+	float const side = std::min(size.x > 0 ? size.x : avail.x, size.y > 0 ? size.y : avail.y);
+	// One marker row/column plus n cells along each side
+	float const cell = std::floor(side / (n + 1));
+	if (cell < 2 * CellGap + 1) return std::nullopt;
+
+	// Whole-pixel origin, so cell edges and the 1 px gaps fall on pixel boundaries
+	ImVec2 const cursor = ImGui::GetCursorScreenPos();
+	ImVec2 const origin(std::floor(cursor.x), std::floor(cursor.y));
+	ImVec2 const gridMin(origin.x + cell, origin.y + cell);
+
+	ImGui::PushID(id);
+	// One item covering the whole editor: takes the mouse, so clicking a cell does not
+	// move the window, and reports all three buttons.
+	ImGui::InvisibleButton("##matrix", ImVec2(cell * (n + 1), cell * (n + 1)),
+		ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+	bool const hoveredItem = ImGui::IsItemHovered();
+	ImGui::PopID();
 
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
 
-	ImVec2 cursor = ImGui::GetCursorScreenPos();
-
-	float rectSize = (std::min(w, h)) / (matrixSize + 1);
-
-	// draw matrix values
-	for (int i = 0; i < matrixSize; i++) {
-		for (int j = 0; j < matrixSize; j++) {
-			float x = cursor.x + rectSize + j * rectSize;
-			float y = cursor.y + rectSize + i * rectSize;
-			float value = (float)get(i, j);
-
-			ImU32 color = value >= 0 ? ImGui::ColorConvertFloat4ToU32(ImVec4(0, value, 0, 1)) : ImGui::ColorConvertFloat4ToU32(ImVec4(-value, 0, 0, 1));
-			drawList->AddRectFilled(ImVec2(x, y), ImVec2(x + rectSize, y + rectSize), color);
-		}
+	// Species markers: rounded swatches, top row (columns) and left column (rows)
+	float const inset = std::max(CellGap, std::round(cell * 0.18f));
+	float const markerRounding = SiltStyle::scale(3.0f);
+	for (int k = 0; k < n; k++) {
+		ImU32 col = ImGui::ColorConvertFloat4ToU32(k < (int)speciesColors.size() ? speciesColors[k] : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+		float const along = cell * (k + 1);
+		drawList->AddRectFilled(ImVec2(origin.x + along + inset, origin.y + inset),
+			ImVec2(origin.x + along + cell - inset, origin.y + cell - inset), col, markerRounding);
+		drawList->AddRectFilled(ImVec2(origin.x + inset, origin.y + along + inset),
+			ImVec2(origin.x + cell - inset, origin.y + along + cell - inset), col, markerRounding);
 	}
 
-	// "draw a background-colored rounded rectangle around the matrix
-	//  to give the matrix rounded corners"
-	float cornerRadius = 8;
-	drawList->AddRect(ImVec2(cursor.x + rectSize - cornerRadius, cursor.y + rectSize - cornerRadius),
-		ImVec2(cursor.x + rectSize * (1 + matrixSize) + cornerRadius, cursor.y + rectSize * (1 + matrixSize) + cornerRadius),
-		ImGui::GetColorU32(ImGuiCol_WindowBg), 2 * cornerRadius, 2 * cornerRadius, 0);
-	// ImGui >= 1.92.8 orders AddRect(..., rounding, thickness, flags); the Java binding
-	// orders (..., rounding, flags, thickness). Same values: rounding 16, thickness 16, flags 0.
-
-	float circleRadius = rectSize / 2.0f * 0.8f;
-
-	// draw colored circles (rows)
-	for (int i = 0; i < matrixSize; i++) {
-		float x = cursor.x;
-		float y = cursor.y + rectSize + i * rectSize;
-		const ImVec4& color = palette[i];
-		drawList->AddCircleFilled(ImVec2(x + rectSize / 2.0f, y + rectSize / 2.0f), circleRadius, ImGui::ColorConvertFloat4ToU32(color), 32);
-	}
-
-	// draw colored circles (columns)
-	for (int j = 0; j < matrixSize; j++) {
-		float x = cursor.x + rectSize + rectSize * j;
-		float y = cursor.y;
-		const ImVec4& color = palette[j];
-		drawList->AddCircleFilled(ImVec2(x + rectSize / 2.0f, y + rectSize / 2.0f), circleRadius,
-			ImGui::ColorConvertFloat4ToU32(color), 32);
-	}
-
-	// draw hovering highlight & tooltip
-	bool hovering = false;
-	int iHovering = 0;
-	int jHovering = 0;
-	for (int i = 0; i < matrixSize; i++) {
-		for (int j = 0; j < matrixSize; j++) {
-			float x = cursor.x + rectSize + j * rectSize;
-			float y = cursor.y + rectSize + i * rectSize;
-			float value = (float)get(i, j);
-
-			if (ImGui::IsMouseHoveringRect(ImVec2(x, y), ImVec2(x + rectSize, y + rectSize))) {
-				drawList->AddRect(ImVec2(x, y), ImVec2(x + rectSize, y + rectSize),
-					ImGui::ColorConvertFloat4ToU32(ImVec4(1, 1, 1, 1)), 4);
-				ImGui::SetTooltip("%5.2f", value);
-
-				hovering = true;
-				iHovering = i;
-				jHovering = j;
+	// Cells; the gap shows the window background
+	std::optional<Cell> hovered;
+	ImVec2 const mouse = ImGui::GetIO().MousePos;
+	for (int row = 0; row < n; row++) {
+		for (int col = 0; col < n; col++) {
+			ImVec2 const pMin(gridMin.x + col * cell, gridMin.y + row * cell);
+			ImVec2 const pMax(pMin.x + cell - CellGap, pMin.y + cell - CellGap);
+			drawList->AddRectFilled(pMin, pMax, cellColor(get(row, col)));
+			if (hoveredItem && mouse.x >= pMin.x && mouse.x < pMax.x && mouse.y >= pMin.y && mouse.y < pMax.y) {
+				hovered = Cell{row, col};
 			}
 		}
 	}
 
-	// user interaction
-	if (hovering) {
-		double previousValue = get(iHovering, jHovering);
-		double val = previousValue;
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left, true)) {
-			val = tolerantFloor((previousValue + stepSize) / stepSize, 0.001) * stepSize;
+	if (hovered) {
+		int const row = hovered->row, col = hovered->col;
+		ImVec2 const pMin(gridMin.x + col * cell, gridMin.y + row * cell);
+		ImVec2 const pMax(pMin.x + cell - CellGap, pMin.y + cell - CellGap);
+
+		double value = get(row, col);
+		double newValue = value;
+		if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) newValue = stepped(value, +step, step);
+		else if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) newValue = stepped(value, -step, step);
+		else if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) newValue = 0.0;
+		if (newValue != value) {
+			set(row, col, newValue);
+			value = newValue;
 		}
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Right, true)) {
-			val = tolerantCeil((previousValue - stepSize) / stepSize, 0.001) * stepSize;
-		}
-		if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle)) {
-			val = 0;
-		}
-		val = clamp(val, -1, 1);
-		if (val != previousValue) {
-			set(iHovering, jHovering, val);
-		}
+
+		drawList->AddRect(pMin, pMax, ImGui::GetColorU32(ImGuiCol_Text), 0.0f, SiltStyle::scale(1.5f));
+		ImGui::SetTooltip("%+.2f", value);
 	}
 
-	ImGui::Dummy(ImVec2(w, h));
-
-	char help[160];
-	std::snprintf(help, sizeof(help),
-		"Click with different mouse buttons to change values:\nLeft +%.2f.\nRight -%.2f.\nMiddle 0.", stepSize, stepSize);
-	helpMarker(" ? ", help);
-
-	if (hovering) return std::make_pair(iHovering, jHovering);
-	return std::nullopt;
+	return hovered;
 }

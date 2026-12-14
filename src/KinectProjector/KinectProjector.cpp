@@ -23,6 +23,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 
 #include "ofxImGui.h"
 #include "Gui/SiltWindow.h"
+#include "Gui/SiltStyle.h"
 #include <algorithm>
 #include <vector>
 #include "KinectProjector.h"
@@ -267,7 +268,20 @@ void KinectProjector::drawGui(bool* sandboxOpen, bool* statusOpen) {
 
 	// ---- Control panel ----
 	if (*sandboxOpen) {
-	ImGui::SetNextWindowPos(ImVec2(ofGetWidth() - 340, top), ImGuiCond_FirstUseEver);
+	{
+		// First-use size from the content, at the current font and style: as wide as the
+		// widest control (the longest calibration button), as tall as the content with
+		// both sections collapsed (RUN!, the FPS line, two section headers). Resizable.
+		ImGuiStyle const& style = ImGui::GetStyle();
+		float const width = ImGui::CalcTextSize("Automatically calibrate kinect & projector").x
+			+ 2 * style.FramePadding.x + 2 * style.WindowPadding.x;
+		float const height = ImGui::GetFrameHeight()  // title bar
+			+ 2 * style.WindowPadding.y
+			+ 3 * ImGui::GetFrameHeight() + ImGui::GetTextLineHeight()
+			+ 3 * style.ItemSpacing.y;
+		ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowPos(ImVec2(ofGetWidth() - width - 10, top), ImGuiCond_FirstUseEver);
+	}
 	SiltWindow::begin("Sandbox", sandboxOpen);
 
 	if (ImGui::Button("RUN!")) {
@@ -309,38 +323,56 @@ void KinectProjector::drawGui(bool* sandboxOpen, bool* statusOpen) {
 
 	// ---- Status panel ----
 	if (*statusOpen) {
-	ImGui::SetNextWindowPos(ImVec2(10, ofGetHeight() - 210), ImGuiCond_FirstUseEver);
+	{
+		// First-use size from the content: eight text lines, as wide as the longest
+		// fixed line or calibration step message. Resizable.
+		ImGuiStyle const& style = ImGui::GetStyle();
+		float const width = ImGui::CalcTextSize("Calibration Step: Calibration failed - reprojection error too big").x
+			+ 2 * style.WindowPadding.x;
+		float const height = ImGui::GetFrameHeight()  // title bar
+			+ 2 * style.WindowPadding.y
+			+ 8 * ImGui::GetTextLineHeight() + 7 * style.ItemSpacing.y;
+		ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowPos(ImVec2(10, ofGetHeight() - height - 10), ImGuiCond_FirstUseEver);
+	}
 	SiltWindow::begin("Status", statusOpen);
 
-	std::string AppStatus = "Setup";
-	if (applicationState == APPLICATION_STATE_CALIBRATING)
-		AppStatus = "Calibrating";
-	else if (applicationState == APPLICATION_STATE_RUNNING)
-		AppStatus = "Running";
-	ImGui::TextColored(ImVec4(1, 1, 0, 1), "Application state: %s", AppStatus.c_str());
+	using SiltStyle::Status;
+	using SiltStyle::statusText;
+
+	// Setup: not ready yet (Warning); Calibrating: in progress (Warning); Running: OK
+	if (applicationState == APPLICATION_STATE_RUNNING)
+		statusText(Status::Ok, "Application state: %s", "Running");
+	else if (applicationState == APPLICATION_STATE_CALIBRATING)
+		statusText(Status::Warning, "Application state: %s", "Calibrating");
+	else
+		statusText(Status::Warning, "Application state: %s", "Setup");
 
 	if (kinectOpened)
-		ImGui::TextColored(ImVec4(0, 1, 0, 1), "Kinect running");
+		statusText(Status::Ok, "Kinect running");
 	else
-		ImGui::TextColored(ImVec4(1, 0, 0, 1), "Kinect not found");
+		statusText(Status::Error, "Kinect not found");
 
 	if (ROIcalibrated)
-		ImGui::TextColored(ImVec4(0, 1, 0, 1), "ROI defined");
+		statusText(Status::Ok, "ROI defined");
 	else
-		ImGui::TextColored(ImVec4(1, 0, 0, 1), "ROI not defined");
+		statusText(Status::Error, "ROI not defined");
 
 	if (basePlaneComputed)
-		ImGui::TextColored(ImVec4(0, 1, 0, 1), "Baseplane found");
+		statusText(Status::Ok, "Baseplane found");
 	else
-		ImGui::TextColored(ImVec4(1, 0, 0, 1), "Baseplane not found");
+		statusText(Status::Error, "Baseplane not found");
 
 	if (projKinectCalibrated)
-		ImGui::TextColored(ImVec4(0, 1, 0, 1), "Projector/Kinect calibrated");
+		statusText(Status::Ok, "Projector/Kinect calibrated");
 	else
-		ImGui::TextColored(ImVec4(1, 0, 0, 1), "Projector/Kinect not calibrated");
+		statusText(Status::Error, "Projector/Kinect not calibrated");
 
 	ImGui::Text("Projector %.0f x %.0f", projRes.x, projRes.y);
-	ImGui::TextColored(ImVec4(0, 1, 1, 1), "Calibration Step: %s", calibrationText.c_str());
+	if (calibrationText.empty())
+		ImGui::TextDisabled("Calibration Step: %s", calibrationText.c_str());
+	else
+		statusText(calibrationStatus, "Calibration Step: %s", calibrationText.c_str());
 
 	SiltWindow::end();
 	}
@@ -348,6 +380,11 @@ void KinectProjector::drawGui(bool* sandboxOpen, bool* statusOpen) {
 	// Calibration modal popups (replaces old ofxModal dialogs)
 	drawModal(confirmModal, "confirm_modal");
 	drawModal(calibModal, "calib_modal");
+}
+
+void KinectProjector::setCalibrationText(const std::string& text, SiltStyle::Status status) {
+	calibrationText = text;
+	calibrationStatus = status;
 }
 
 void KinectProjector::drawSandboxMenuItems() {
@@ -622,7 +659,7 @@ void KinectProjector::mouseReleased(int x, int y, int button)
 			kinectROI = tempRect;
 			setNewKinectROI();
 			ROICalibState = ROI_CALIBRATION_STATE_DONE;
-			calibrationText = "Manual ROI defined";
+			setCalibrationText("Manual ROI defined", SiltStyle::Status::Ok);
 			updateStatusGUI();
 		}
 	}
@@ -935,23 +972,23 @@ void KinectProjector::updateProjKinectAutoCalibration()
         kinectgrabber.performInThread([](KinectGrabber & kg) {
             kg.setMaxOffset(0);
         });
-		calibrationText = "Stabilizing acquisition";
+		setCalibrationText("Stabilizing acquisition", SiltStyle::Status::Warning);
         autoCalibState = AUTOCALIB_STATE_INIT_POINT;
 		updateStatusGUI();
     } 
 	else if (autoCalibState == AUTOCALIB_STATE_INIT_POINT && imageStabilized)
 	{
-		calibrationText = "Acquiring sea level plane";
+		setCalibrationText("Acquiring sea level plane", SiltStyle::Status::Warning);
 		updateStatusGUI();
 		updateBasePlane(); // Find base plane
 		if (!basePlaneComputed)
 		{
 			applicationState = APPLICATION_STATE_SETUP;
-			calibrationText = "Failed to acquire sea level plane";
+			setCalibrationText("Failed to acquire sea level plane", SiltStyle::Status::Error);
 			updateStatusGUI();
 			return;
 		}
-		calibrationText = "Sea level plane estimated";
+		setCalibrationText("Sea level plane estimated", SiltStyle::Status::Warning);
 		updateStatusGUI();
 
         autoCalibPts = new ofPoint[10];
@@ -1004,7 +1041,7 @@ void KinectProjector::updateProjKinectAutoCalibration()
         });
         if (pairsKinect.size() == 0) {
             ofLogVerbose("KinectProjector") << "autoCalib(): Error: No points acquired !!" ;
-			calibrationText = "Calibration failed: No points acquired";
+			setCalibrationText("Calibration failed: No points acquired", SiltStyle::Status::Error);
 			applicationState = APPLICATION_STATE_SETUP;
 			updateStatusGUI();
         } 
@@ -1023,7 +1060,7 @@ void KinectProjector::updateProjKinectAutoCalibration()
 				projKinectCalibrated = false; 
 				projKinectCalibrationUpdated = false;
 				applicationState = APPLICATION_STATE_SETUP;
-				calibrationText = "Calibration failed - reprojection error too big";
+				setCalibrationText("Calibration failed - reprojection error too big", SiltStyle::Status::Error);
 				updateStatusGUI();
 				return;
 			}
@@ -1033,7 +1070,7 @@ void KinectProjector::updateProjKinectAutoCalibration()
             projKinectCalibrated = true; // Update states variables
             projKinectCalibrationUpdated = true;
 			applicationState = APPLICATION_STATE_SETUP;
-			calibrationText = "Calibration successful";
+			setCalibrationText("Calibration successful", SiltStyle::Status::Ok);
 
 			//saveCalibrationAndSettings(); // Already done in updateROIFromCalibration
 			if (kpt->saveCalibration("settings/calibration.xml"))
@@ -1108,12 +1145,12 @@ void KinectProjector::CalibrateNextPoint()
 	{
 		if (!upframe)
 		{
-			calibrationText = "Calibration (low) # " + std::to_string(currentCalibPts + 1) + "/5";
+			setCalibrationText("Calibration (low) # " + std::to_string(currentCalibPts + 1) + "/5", SiltStyle::Status::Warning);
 			updateStatusGUI();
 		}
 		else
 		{
-			calibrationText = "Calibration (high) #  " + std::to_string(currentCalibPts - 4) + "/5";
+			setCalibrationText("Calibration (high) #  " + std::to_string(currentCalibPts - 4) + "/5", SiltStyle::Status::Warning);
 			updateStatusGUI();
 		}
 
@@ -1257,7 +1294,7 @@ void KinectProjector::CalibrateNextPoint()
 	{
 		if (upframe)
 		{ // We are done
-			calibrationText = "Updating acquisition ceiling";
+			setCalibrationText("Updating acquisition ceiling", SiltStyle::Status::Warning);
 			updateMaxOffset(); // Find max offset
 			autoCalibState = AUTOCALIB_STATE_COMPUTE;
 			updateStatusGUI();
@@ -1784,7 +1821,7 @@ void KinectProjector::startAutomaticKinectProjectorCalibration(){
 	if (applicationState == APPLICATION_STATE_CALIBRATING)
 	{
 		applicationState = APPLICATION_STATE_SETUP;
-		calibrationText = "Terminated before completion";
+		setCalibrationText("Terminated before completion", SiltStyle::Status::Warning);
 		updateStatusGUI();
 		return;
 	}
@@ -1794,7 +1831,7 @@ void KinectProjector::startAutomaticKinectProjectorCalibration(){
 		return;
 	}
 
-	calibrationText = "Starting projector/kinect calibration";
+	setCalibrationText("Starting projector/kinect calibration", SiltStyle::Status::Warning);
 
 	applicationState = APPLICATION_STATE_CALIBRATING;
     calibrationState = CALIBRATION_STATE_PROJ_KINECT_AUTO_CALIBRATION;
@@ -1878,7 +1915,7 @@ void KinectProjector::StartManualROIDefinition()
 	ROICalibState = ROI_CALIBRATION_STATE_INIT;
 	ROIStartPoint.x = -1;
 	ROIStartPoint.y = -1;
-	calibrationText = "Manually defining sand region";
+	setCalibrationText("Manually defining sand region", SiltStyle::Status::Warning);
 	updateStatusGUI();
 }
 

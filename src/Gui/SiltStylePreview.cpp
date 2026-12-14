@@ -9,6 +9,7 @@ under the GNU General Public License, version 2 or later (see COPYING).
 #include "SiltStylePreview.h"
 
 #include "SiltMatrixEditor.h"
+#include "SiltStyle.h"
 #include "SiltWindow.h"
 #include "IconsFontAwesome5.h"
 
@@ -41,7 +42,7 @@ void SiltStylePreview::draw(bool* open)
 {
 	if (!*open) return;
 
-	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26, ImGui::GetFontSize() * 48), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26, ImGui::GetFontSize() * 60), ImGuiCond_FirstUseEver);
 	if (SiltWindow::begin(Title, open)) {
 
 		ImGui::SeparatorText("Text");
@@ -49,6 +50,11 @@ void SiltStylePreview::draw(bool* open)
 		ImGui::TextDisabled("Disabled text");
 		ImGui::TextLink("Text link");
 		ImGui::Text(ICON_FA_PLAY " " ICON_FA_PAUSE " " ICON_FA_COG " " ICON_FA_LAYER_GROUP "  icons (Font Awesome 5)");
+
+		ImGui::SeparatorText("Status");
+		SiltStyle::statusText(SiltStyle::Status::Ok, ICON_FA_CHECK "  OK (Accent)");
+		SiltStyle::statusText(SiltStyle::Status::Warning, ICON_FA_HOURGLASS_HALF "  Warning, in progress (Warning)");
+		SiltStyle::statusText(SiltStyle::Status::Error, ICON_FA_TIMES "  Error (Danger)");
 
 		ImGui::SeparatorText("Buttons");
 		ImGui::Button("Button");
@@ -126,11 +132,11 @@ void SiltStylePreview::draw(bool* open)
 		}
 
 		ImGui::SeparatorText("Matrix editor (6 x 6)");
-		ImVec2 avail = ImGui::GetContentRegionAvail();
-		float side = std::max(0.0f, avail.x - ImGui::CalcTextSize(" ? ").x - ImGui::GetStyle().ItemSpacing.x);
-		SiltMatrixEditor::draw(side, side, N, speciesColors,
+		ImGui::TextDisabled("Left click +0.1, right click -0.1, middle click 0");
+		SiltMatrixEditor::draw("preview", N, speciesColors,
 			[this](int i, int j) { return matrix[i][j]; },
-			[this](int i, int j, double v) { matrix[i][j] = v; });
+			[this](int i, int j, double v) { matrix[i][j] = v; },
+			0.1, ImVec2(ImGui::GetContentRegionAvail().x, 0));
 	}
 	SiltWindow::end();
 }

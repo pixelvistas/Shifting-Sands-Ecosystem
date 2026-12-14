@@ -293,8 +293,8 @@ built earlier with v143 should be rebuilt, because libusb's Release objects use
 - src/Games/*.cpp — ofXml port (ReferenceMapHandler, SandboxScoreTracker).
 - addons.make — dropped ofxDatGui/ofxModal/ofxParagraph; kept ofxCv, ofxImGui,
   ofxKinect, ofxOpenCv, ofxXmlSettings.
-- src/Gui/ — SILT interface (ALIEN theme and fonts, `SiltWindow`, Particle Life
-  matrix editor, Style preview); see `CLAUDE.md`, 2026-12-13.
+- src/Gui/ — SILT interface (SILT colour tokens and status colours, fonts,
+  `SiltWindow`, matrix editor, Style preview); see `CLAUDE.md`.
 - src/Settings/SiltSettings.h/.cpp, bin/data/settings/defaults/ — the shipped
   settings files (calibration.xml, kinectProjectorSettings.xml,
   sandSurfaceRendererSettings.xml) are tracked as defaults; runtime copies in

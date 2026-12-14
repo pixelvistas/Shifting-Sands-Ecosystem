@@ -1,8 +1,7 @@
 /***********************************************************************
 SiltWindow.h
-Floating, translucent tool windows in the manner of ALIEN's AlienWindow
-(github.com/chrxh/alien, source/Gui/Impl/AlienWindow.cpp): every tool window
-sets its background opacity just before ImGui::Begin.
+Floating, translucent tool windows: every tool window sets its background
+opacity (SiltStyle::WindowAlpha, 90 %) just before ImGui::Begin.
 
 Window positions and sizes persist through ImGui's own [Window] ini entries.
 Whether a window is open is not stored by ImGui; registered windows store it
