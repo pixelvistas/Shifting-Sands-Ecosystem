@@ -259,8 +259,8 @@ sources (restorable from `_libfreenect_backups/`) or section 3 apply.
 
 ## 5. Project build settings for the current openFrameworks 0.12.1 download (WINDOWS)
 
-Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits `3a8fb3e`
-and `e53ed57`). Neither modifies an addon; both follow from the prebuilt libraries
+Two changes to `Magic-Sand-Ecosystem.vcxproj`, made on Windows (commits `6ceeae9`
+and `847241c`). Neither modifies an addon; both follow from the prebuilt libraries
 the openFrameworks 0.12.1 download now ships.
 
 | Change | Reason |
