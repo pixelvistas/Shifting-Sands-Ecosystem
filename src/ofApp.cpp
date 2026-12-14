@@ -35,6 +35,13 @@ void ofApp::setup() {
 	ofSetLogLevel("ofShader", OF_LOG_ERROR);
 	ofSetLogLevel("ofxKinect", OF_LOG_WARNING);
 
+	// OpenGL context (4.3 core, programmable renderer: main.cpp)
+	ofLogNotice("ofApp") << "OpenGL " << (const char*)glGetString(GL_VERSION)
+		<< " | GLSL " << (const char*)glGetString(GL_SHADING_LANGUAGE_VERSION)
+		<< " | vendor " << (const char*)glGetString(GL_VENDOR)
+		<< " | renderer " << (const char*)glGetString(GL_RENDERER)
+		<< " | programmable renderer " << (ofIsGLProgrammableRenderer() ? "yes" : "no");
+
 	// Runtime settings files (gitignored) are created from the shipped defaults on first run
 	SiltSettings::installDefaults();
 

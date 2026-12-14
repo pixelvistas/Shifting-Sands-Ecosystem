@@ -64,6 +64,9 @@ bool setWindowDimensions(ofGLFWWindowSettings& settings, int windowsNum) {
 //========================================================================
 int main() {
 	ofGLFWWindowSettings settings;
+	// OpenGL 4.3 core profile (programmable renderer): compute shaders for the microworlds.
+	// The projector window shares this context (shareContextWith below) and so has the same version.
+	settings.setGLVersion(4, 3);
 //	setFirstWindowDimensions(settings);
 	settings.setSize(1600, 800);
     settings.setPosition(ofVec2f(0, 0));

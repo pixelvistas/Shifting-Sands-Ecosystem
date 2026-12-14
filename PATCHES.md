@@ -275,6 +275,34 @@ built earlier with v143 should be rebuilt, because libusb's Release objects use
 
 ---
 
+## 6. OpenGL 4.3 core context (CROSS-PLATFORM)
+
+`src/main.cpp` requests OpenGL 4.3 (`settings.setGLVersion(4, 3)`) for the main
+window; the projector window shares its context (`shareContextWith`). Reason: the
+microworlds run their particle engines as compute shaders, which need OpenGL 4.3.
+Before this change no version was requested, so openFrameworks created a legacy
+2.1 context and the fixed-function renderer.
+
+What changes with it:
+
+- openFrameworks uses its programmable renderer (`ofIsGLProgrammableRenderer()`),
+  so `SandSurfaceRenderer` loads `shaders/shadersGL3/` instead of `shadersGL2/`.
+  The GL3 shaders are Magic Sand's own and compute the same values as the GL2 ones
+  (only the GLSL dialect differs: `in`/`out`, `texture()`, an explicit output
+  colour, oF's `modelViewProjectionMatrix`); none needed changes.
+- ofxImGui selects its OpenGL 3 renderer (`ImGui_ImplOpenGL3_Init` with oF's GLSL
+  version string) when the renderer is programmable; no change was needed.
+- For any GL version of 3 or above, openFrameworks 0.12.1 requests a core profile
+  and a forward-compatible context (`ofAppGLFWWindow.cpp`, `GLFW_OPENGL_FORWARD_COMPAT`).
+  In a forward-compatible context `glLineWidth` above 1 is an error
+  (`GL_INVALID_VALUE`, verified on Mesa 25.2), so `ofSetLineWidth(w > 1)` has no
+  effect and lines are drawn 1 px wide. Affected (running mode and games only):
+  the ROI outline on the projector (4 px), the boid game's centre line (3 px), the
+  map game's contour (5 px), and outlines drawn while a game has set 2 px (fish
+  stomach circles). OPEN: not yet resolved (see `CLAUDE.md`, concept 0).
+
+---
+
 ## In-project changes (already tracked in this repo, listed for completeness)
 
 - src/main.cpp — ofWindowSettings width/height → setSize()/getWidth()/getHeight()
