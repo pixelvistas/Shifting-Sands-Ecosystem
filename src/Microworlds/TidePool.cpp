@@ -12,6 +12,7 @@ under the GNU General Public License, version 2 or later (see COPYING).
 #include "imgui.h"
 
 #include <algorithm>
+#include <chrono>
 #include <numeric>
 
 namespace
@@ -44,7 +45,7 @@ void TidePool::setup(const ofRectangle& domainMm)
 	particlesB.allocate(MaxParticles * sizeof(Particle), nullptr, GL_DYNAMIC_DRAW);
 	cellRank.allocate(MaxParticles * 2 * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	sortedIndex.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
-	uint32_t zero[6] = {0, 0, 0, 0, 0, 0};
+	uint32_t zero[7] = {0, 0, 0, 0, 0, 0, 0};
 	stats.allocate(sizeof(zero), zero, GL_DYNAMIC_READ);
 	speciesBuffer.allocate(MaxSpecies * sizeof(Species), nullptr, GL_DYNAMIC_DRAW);
 	life.allocate((2 + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_READ);
@@ -383,12 +384,15 @@ void TidePool::simulateFrame()
 		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 		std::vector<uint32_t> zeros(2 + speciesCount(), 0u);
 		life.updateData(0, zeros.size() * sizeof(uint32_t), zeros.data());
+		beginPassTiming();
 		for (int s = 0; s < substeps; s++) simulateSubstep((float)dt);
 		census.begin();
 		setCommonUniforms(census);
 		census.dispatchCompute(groups(numParticles), 1, 1);
 		census.end();
 		barrier();
+		markPass(6);
+		endPassTiming();
 	}
 	glEndQuery(GL_TIME_ELAPSED);
 	timerFrame++;
@@ -403,8 +407,10 @@ void TidePool::simulateFrame()
 		}
 	}
 	simTime += dt * substeps;
+	auto const waitStart = std::chrono::steady_clock::now();
 	readStats();
 	if (simulated) readLife();
+	readbackMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
 }
 
 void TidePool::setCommonUniforms(const ofShader& s) const
@@ -446,43 +452,97 @@ void TidePool::simulateSubstep(float dt)
 	run(scatter, groups(numParticles), nullptr);
 	run(sortCells, groups(numCells), cellUniform(sortCells));
 	run(gather, groups(numParticles), nullptr);
+	markPass(0);
 
 	// SPH
 	run(density, groups(numParticles), [&]() {
 		density.setUniform1f("restDensity", params.restDensity);
 		density.setUniform1f("stiffness", params.stiffness);
 	});
-	run(integrate, groups(numParticles), [&]() {
-		integrate.setUniform1f("stiffness", params.stiffness);
-		integrate.setUniform1f("viscosity", params.viscosity);
-		integrate.setUniform1f("gravity", params.gravity);
-		integrate.setUniform1f("bedFriction", params.bedFriction);
-		integrate.setUniform1f("dt", dt);
-		integrate.setUniformTexture("heightTex", *terrain, 0);
-		integrate.setUniform2f("texelMm", terrainTexelMm.x, terrainTexelMm.y);
-		integrate.setUniform1f("depositionSpeed", params.depositionSpeed);
-		integrate.setUniform1f("erosionSpeed", params.erosionSpeed);
-		integrate.setUniform1f("settlingTime", params.settlingTime);
-		integrate.setUniform1f("responseTime", params.responseTime);
-		integrate.setUniform1f("diffusion", params.diffusion);
-		integrate.setUniform1f("driftTime", params.driftTime);
-		integrate.setUniform1f("driftFloorSpeed", params.driftFloorSpeed);
-		integrate.setUniform1f("cohesion", params.cohesion);
-		integrate.setUniform1f("contactDistance", params.contactDistance);
-		setUniform1ui(integrate, "stepIndex", stepIndex);
-		integrate.setUniform1f("cellResponseTime", params.cellResponseTime);
-		integrate.setUniform1f("contactTime", params.contactTime);
-		integrate.setUniform1f("affinityAccel", params.affinityAccel);
-		integrate.setUniform1f("bandWidth", params.bandWidth);
-		integrate.setUniform1f("lightFlux", params.lightFlux);
-	});
+	markPass(1);
+	// Integration, one dispatch per element present (each is timed on its own)
+	auto integrateElement = [&](uint32_t element) {
+		run(integrate, groups(numParticles), [&]() {
+			integrate.setUniform1f("stiffness", params.stiffness);
+			integrate.setUniform1f("viscosity", params.viscosity);
+			integrate.setUniform1f("gravity", params.gravity);
+			integrate.setUniform1f("bedFriction", params.bedFriction);
+			integrate.setUniform1f("dt", dt);
+			integrate.setUniformTexture("heightTex", *terrain, 0);
+			integrate.setUniform2f("texelMm", terrainTexelMm.x, terrainTexelMm.y);
+			integrate.setUniform1f("depositionSpeed", params.depositionSpeed);
+			integrate.setUniform1f("erosionSpeed", params.erosionSpeed);
+			integrate.setUniform1f("settlingTime", params.settlingTime);
+			integrate.setUniform1f("responseTime", params.responseTime);
+			integrate.setUniform1f("diffusion", params.diffusion);
+			integrate.setUniform1f("driftTime", params.driftTime);
+			integrate.setUniform1f("driftFloorSpeed", params.driftFloorSpeed);
+			integrate.setUniform1f("cohesion", params.cohesion);
+			integrate.setUniform1f("contactDistance", params.contactDistance);
+			setUniform1ui(integrate, "stepIndex", stepIndex);
+			integrate.setUniform1f("cellResponseTime", params.cellResponseTime);
+			integrate.setUniform1f("contactTime", params.contactTime);
+			integrate.setUniform1f("affinityAccel", params.affinityAccel);
+			integrate.setUniform1f("bandWidth", params.bandWidth);
+			integrate.setUniform1f("lightFlux", params.lightFlux);
+			setUniform1ui(integrate, "elementPass", element);
+		});
+	};
+	if (numWater > 0) integrateElement(ElementWater);
+	markPass(2);
+	if (numSilt > 0) integrateElement(ElementSilt);
+	markPass(3);
+	if (numLiving > 0) integrateElement(ElementCell);
+	markPass(4);
 	if (numLiving > 0) {
 		run(divide, groups(numParticles), [&]() {
 			setUniform1ui(divide, "stepIndex", stepIndex);
 			divide.setUniform1f("reachRadii", params.divisionReach);
 		});
 	}
+	markPass(5);
 	stepIndex++;
+}
+
+void TidePool::beginPassTiming()
+{
+	PassTimes& t = passTimes;
+	int const slot = t.frame % PassTimes::Frames;
+	if (!t.queries[slot][0]) glGenQueries(PassTimes::MaxMarks, t.queries[slot]);
+	// Results of this slot's previous frame (Frames frames ago)
+	if (t.frame >= PassTimes::Frames && t.used[slot] > 1) {
+		GLint available = 0;
+		glGetQueryObjectiv(t.queries[slot][t.used[slot] - 1], GL_QUERY_RESULT_AVAILABLE, &available);
+		if (available) {
+			double sum[NumPasses] = {};
+			GLuint64 previous = 0;
+			glGetQueryObjectui64v(t.queries[slot][0], GL_QUERY_RESULT, &previous);
+			for (int m = 1; m < t.used[slot]; m++) {
+				GLuint64 stamp = 0;
+				glGetQueryObjectui64v(t.queries[slot][m], GL_QUERY_RESULT, &stamp);
+				sum[t.names[slot][m]] += (stamp - previous) * 1e-6;
+				previous = stamp;
+			}
+			std::copy(sum, sum + NumPasses, passMs);
+		}
+	}
+	t.names[slot].assign(1, -1);
+	t.used[slot] = 1;
+	glQueryCounter(t.queries[slot][0], GL_TIMESTAMP);
+}
+
+void TidePool::markPass(int pass)
+{
+	PassTimes& t = passTimes;
+	int const slot = t.frame % PassTimes::Frames;
+	if (t.used[slot] == 0 || t.used[slot] >= PassTimes::MaxMarks) return;
+	t.names[slot].push_back(pass);
+	glQueryCounter(t.queries[slot][t.used[slot]++], GL_TIMESTAMP);
+}
+
+void TidePool::endPassTiming()
+{
+	passTimes.frame++;
 }
 
 void TidePool::readLife()
@@ -528,6 +588,7 @@ void TidePool::readStats()
 		std::memcpy(&maxSlope, &s[3], sizeof(float));
 		suspendedSilt = (int)s[4];
 		depositedSilt = (int)s[5];
+		maxCellCount = (int)s[6];
 		stats.unmap();
 	}
 }
@@ -614,6 +675,16 @@ void TidePool::drawGui()
 	ImGui::Text("Particles: water %d / %d, silt %d / %d, cells %d", numWater, params.particleCap, numSilt, params.siltCap, numLiving);
 	ImGui::Text("Frame interval: %.2f ms (CPU, held at the refresh rate by vsync)", ofGetLastFrameTime() * 1000.0);
 	ImGui::Text("GPU simulation: %.2f ms", gpuMs);
+	{
+		std::string line;
+		char buf[48];
+		for (int k = 0; k < NumPasses; k++) {
+			snprintf(buf, sizeof(buf), "%s%s %.2f", k ? ", " : "", PassNames[k], passMs[k]);
+			line += buf;
+		}
+		ImGui::TextWrapped("  passes (ms): %s", line.c_str());
+		ImGui::Text("CPU wait on readback: %.2f ms; fullest grid cell: %d particles", readbackMs, maxCellCount);
+	}
 	ImGui::Text("Timestep: %.3f ms, %d substeps per frame", lastSubstep * 1000.0, lastSubsteps);
 	if (capped) {
 		double const realTime = lastSubstep * lastSubsteps / FrameStepSeconds;

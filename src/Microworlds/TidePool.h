@@ -215,6 +215,24 @@ private:
 	int birthsLastFrame = 0, deathsLastFrame = 0;
 	double birthRate = 0.0, deathRate = 0.0;  // per simulated second, smoothed
 	void readLife();
+
+	// Per-pass GPU time of the simulation (timestamps, summed over the frame's
+	// substeps, read a few frames late) and the CPU time spent waiting on the
+	// per-frame readbacks.
+	struct PassTimes {
+		static constexpr int Frames = 4, MaxMarks = 512;
+		GLuint queries[Frames][MaxMarks] = {};
+		std::vector<int> names[Frames];  // pass index of each mark (mark 0: start)
+		int used[Frames] = {};
+		int frame = 0;
+	} passTimes;
+	static constexpr const char* PassNames[] = {"grid", "water density", "water forces", "silt", "cells", "division", "census"};
+	static constexpr int NumPasses = 7;
+	double passMs[NumPasses] = {};
+	double readbackMs = 0.0;  // CPU wait in the frame's readbacks
+	void beginPassTiming();
+	void markPass(int pass);
+	void endPassTiming();
 	// Point rendering reads the particle buffer as vertex attributes. The main
 	// and projector windows share buffers but not vertex array objects, so each
 	// window has its own VAO. A buffer written in the main context is guaranteed
@@ -249,6 +267,7 @@ private:
 	float maxSlope = 0.0f;     // steepest |grad H| under a water particle
 	int suspendedSilt = 0;
 	int depositedSilt = 0;
+	int maxCellCount = 0;      // particles in the fullest grid cell (last substep)
 	std::vector<Particle> stratified(int n, uint32_t flags);
 	double simTime = 0.0;
 	double lastSubstep = 0.0;

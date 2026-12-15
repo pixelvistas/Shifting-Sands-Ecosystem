@@ -80,6 +80,7 @@ uniform float contactTime;      // tau_c of the cell contact repulsion, s
 uniform float affinityAccel;    // A, mm/s^2
 uniform float bandWidth;        // w, mm (limited so that d + w <= h)
 uniform float lightFlux;        // Phi, energy per mm^2 per s
+uniform uint elementPass;       // the element this dispatch integrates (one dispatch per element)
 
 // A grain is under water when at least half of its kernel support is covered
 // by water (the Shepard sum is 1 inside water and about 0.5 at its edge).
@@ -350,6 +351,7 @@ void main()
 	uint i = gl_GlobalInvocationID.x;
 	if (i >= numParticles) return;
 	uint element = elementOf(pb[i]);
+	if (element != elementPass) return;
 	if (element == ElementWater) integrateWater(i);
 	else if (element == ElementSilt) integrateSilt(i);
 	else integrateCell(i);

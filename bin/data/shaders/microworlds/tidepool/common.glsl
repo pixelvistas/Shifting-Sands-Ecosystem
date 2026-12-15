@@ -52,6 +52,7 @@ layout(std430, binding = 5) buffer SortedIndex { uint sortedIndex[]; };
 layout(std430, binding = 6) buffer Stats {
 	uint maxSpeedBits; uint maxDensityBits; uint speedSum; uint maxSlopeBits;
 	uint suspendedCount; uint depositedCount;
+	uint maxCellCount;  // particles in the fullest grid cell
 };
 // Per grid cell, after sorting: the slot of its first silt grain and of its
 // first cell. A grid cell's range [cellStart[c], cellStart[c + 1]) holds its
