@@ -18,9 +18,9 @@
 //     step. Turbulent dispersion is a drift velocity w added to the motion
 //     (dx/dt = v + w), an Ornstein-Uhlenbeck process with correlation time T:
 //       dw = -w/T dt + sigma sqrt(2/T) dW,  sigma^2 = K/T  (per component)
-//     with eddy diffusivity K = diffusion max(|u|, floor speed) h. Over times
-//     much longer than T the grain spreads with diffusivity K, as uncorrelated
-//     kicks would, but its path is smooth. w is advanced with the exact
+//     with eddy diffusivity K = diffusion max(|u|, floor speed) h. Taylor:
+//     <x^2> = 2 sigma^2 T (t - T (1 - e^(-t/T))), i.e. 2 K t for t >> T and
+//     sigma^2 t^2 for t << T (continuous velocity). w is advanced with the exact
 //     update w <- w e^(-dt/T) + sigma sqrt(1 - e^(-2 dt/T)) xi.
 //     The free surface is a no-flux boundary of the dispersion: in the
 //     surface layer (phi < SurfaceLayer) the outward component of w (along
