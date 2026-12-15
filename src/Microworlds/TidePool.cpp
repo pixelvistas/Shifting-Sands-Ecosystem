@@ -40,7 +40,7 @@ void TidePool::setup(const ofRectangle& domainMm)
 	particlesB.allocate(MaxParticles * sizeof(Particle), nullptr, GL_DYNAMIC_DRAW);
 	cellRank.allocate(MaxParticles * 2 * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	sortedIndex.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
-	uint32_t zero[4] = {0, 0, 0, 0};
+	uint32_t zero[6] = {0, 0, 0, 0, 0, 0};
 	stats.allocate(sizeof(zero), zero, GL_DYNAMIC_READ);
 	allocateGrid();
 	loadShaders();
@@ -65,8 +65,10 @@ void TidePool::bindPointAttributes()
 	glBindBuffer(GL_ARRAY_BUFFER, particlesA.getId());
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, pos));
 	glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, density));
+	glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, flags));
 	glEnableVertexAttribArray(0);
 	glEnableVertexAttribArray(4);
+	glEnableVertexAttribArray(5);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
@@ -95,6 +97,7 @@ void TidePool::loadShaders()
 	loadCompute(density, "density.comp");
 	loadCompute(integrate, "integrate.comp");
 	pointShader.load(ShaderDir + "particles.vert", ShaderDir + "particles.frag");
+	siltShader.load(ShaderDir + "silt.vert", ShaderDir + "silt.frag");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -112,9 +115,15 @@ void TidePool::setEmitter(const glm::vec2& positionMm, const glm::vec2& directio
 void TidePool::reset()
 {
 	numParticles = 0;
+	numWater = 0;
+	numSilt = 0;
+	suspendedSilt = 0;
+	depositedSilt = 0;
 	nextId = 0;
+	stepIndex = 0;
 	rng.seed(params.seed);
 	emitterCarry = 0.0;
+	siltCarry = 0.0;
 	simTime = 0.0;
 	maxSpeed = 0.0f;
 	maxDensity = 0.0f;
@@ -125,7 +134,25 @@ void TidePool::reset()
 
 void TidePool::drain()
 {
+	// Remove the water and keep the silt: read the particles back and write the
+	// grains back in their current order. A rare user action, so a read-back is
+	// simpler than a GPU compaction pass.
+	std::vector<Particle> kept;
+	if (numSilt > 0) {
+		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+		kept.reserve(numSilt);
+		const Particle* p = particlesA.map<Particle>(GL_READ_ONLY);
+		if (p) {
+			for (int k = 0; k < numParticles; k++) {
+				if ((p[k].flags & 0xffu) == ElementSilt) kept.push_back(p[k]);
+			}
+			particlesA.unmap();
+		}
+	}
 	numParticles = 0;
+	numWater = 0;
+	numSilt = 0;
+	append(kept);
 	maxSpeed = 0.0f;
 	maxDensity = 0.0f;
 	maxSlope = 0.0f;
@@ -143,7 +170,11 @@ void TidePool::append(const std::vector<Particle>& added)
 	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 	particlesA.updateData(numParticles * sizeof(Particle), added.size() * sizeof(Particle), added.data());
 	numParticles += (int)added.size();
-	fenceWrites();  // rain is added from the interface, after update()
+	for (const auto& p : added) {
+		if ((p.flags & 0xffu) == ElementSilt) numSilt++;
+		else numWater++;
+	}
+	fenceWrites();  // rain and silt are added from the interface, after update()
 }
 
 void TidePool::fenceWrites()
@@ -157,40 +188,50 @@ void TidePool::fenceWrites()
 void TidePool::emit(double simSeconds)
 {
 	if (!params.emitterOn) return;
-	int const room = std::min(params.particleCap, MaxParticles) - numParticles;
-	emitterCarry += params.emitterRate * simSeconds;
-	int n = (int)emitterCarry;
-	emitterCarry -= n;
-	n = std::min(n, std::max(room, 0));
-	if (n <= 0) return;
+	// The emitter rate counts all emitted particles; the silt fraction of them are
+	// silt grains, carried in suspension, the rest water.
+	float const f = ofClamp(params.siltFraction, 0.0f, 1.0f);
+	float const waterRate = params.emitterRate * (1.0f - f);
+	emitterCarry += waterRate * simSeconds;
+	siltCarry += params.emitterRate * f * simSeconds;
+	int nWater = (int)emitterCarry;
+	int nSilt = (int)siltCarry;
+	emitterCarry -= nWater;
+	siltCarry -= nSilt;
+	nWater = std::min(nWater, std::max(std::min(params.particleCap, MaxPerElement) - numWater, 0));
+	nSilt = std::min(nSilt, std::max(std::min(params.siltCap, MaxPerElement) - numSilt, 0));
+	if (nWater + nSilt <= 0) return;
 
-	// Inflow speed chosen so that the emitted strip has the rest density:
+	// Inflow speed chosen so that the emitted water has the rest density:
 	// rate = rho0 / m * width * speed.
-	float const speed = ofClamp(params.emitterRate / (params.restDensity * emitterWidthMm), 50.0f, 1000.0f);
+	float const speed = ofClamp(waterRate / (params.restDensity * emitterWidthMm), 50.0f, 1000.0f);
 	float const depth = speed * (float)simSeconds;  // strip length covered in this step
 	glm::vec2 const across(-emitterDir.y, emitterDir.x);
 
-	std::vector<Particle> added(n);
-	for (auto& p : added) {
+	std::vector<Particle> added(nWater + nSilt);
+	for (int k = 0; k < (int)added.size(); k++) {
+		Particle& p = added[k];
 		float const a = (uniform01() - 0.5f) * emitterWidthMm;
 		float const b = uniform01() * depth;
+		p = Particle{};
 		p.pos = emitterPos + across * a + emitterDir * b;
 		p.pos = glm::clamp(p.pos, glm::vec2(domain.getMinX(), domain.getMinY()) + 1.0f,
 		                   glm::vec2(domain.getMaxX(), domain.getMaxY()) - 1.0f);
 		p.vel = emitterDir * speed;
 		p.mass = 1.0f;
-		p.density = params.restDensity;
-		p.pressure = 0.0f;
 		p.id = nextId++;
+		if (k < nWater) {
+			p.flags = ElementWater;
+			p.density = params.restDensity;
+		} else {
+			p.flags = ElementSilt;  // suspended
+		}
 	}
 	append(added);
 }
 
-void TidePool::rain()
+std::vector<TidePool::Particle> TidePool::stratified(int n, uint32_t flags)
 {
-	int const n = std::min(params.rainCount, std::min(params.particleCap, MaxParticles) - numParticles);
-	if (n <= 0) return;
-
 	// Jittered stratified sampling: a grid of at least n cells with the domain's
 	// aspect ratio, n of them chosen by a seeded shuffle, one particle per cell.
 	int const nx = (int)std::ceil(std::sqrt(n * domain.width / domain.height));
@@ -207,14 +248,28 @@ void TidePool::rain()
 	for (int k = 0; k < n; k++) {
 		int const c = cells[k];
 		Particle& p = added[k];
+		p = Particle{};
 		p.pos = glm::vec2(domain.x + (c % nx + uniform01()) * cw, domain.y + (c / nx + uniform01()) * ch);
-		p.vel = glm::vec2(0.0f);
 		p.mass = 1.0f;
-		p.density = params.restDensity;
-		p.pressure = 0.0f;
+		p.flags = flags;
+		if ((flags & 0xffu) == ElementWater) p.density = params.restDensity;
 		p.id = nextId++;
 	}
-	append(added);
+	return added;
+}
+
+void TidePool::scatterSilt()
+{
+	int const n = std::min(params.scatterCount, std::min(params.siltCap, MaxPerElement) - numSilt);
+	if (n <= 0) return;
+	append(stratified(n, ElementSilt | StateDeposited));
+}
+
+void TidePool::rain()
+{
+	int const n = std::min(params.rainCount, std::min(params.particleCap, MaxPerElement) - numWater);
+	if (n <= 0) return;
+	append(stratified(n, ElementWater));
 }
 
 double TidePool::cflSubstep() const
@@ -335,7 +390,18 @@ void TidePool::simulateSubstep(float dt)
 		integrate.setUniform1f("dt", dt);
 		integrate.setUniformTexture("heightTex", *terrain, 0);
 		integrate.setUniform2f("texelMm", terrainTexelMm.x, terrainTexelMm.y);
+		integrate.setUniform1f("depositionSpeed", params.depositionSpeed);
+		integrate.setUniform1f("erosionSpeed", params.erosionSpeed);
+		integrate.setUniform1f("settlingTime", params.settlingTime);
+		integrate.setUniform1f("responseTime", params.responseTime);
+		integrate.setUniform1f("diffusion", params.diffusion);
+		integrate.setUniform1f("driftTime", params.driftTime);
+		integrate.setUniform1f("driftFloorSpeed", params.driftFloorSpeed);
+		integrate.setUniform1f("cohesion", params.cohesion);
+		integrate.setUniform1f("contactDistance", params.contactDistance);
+		setUniform1ui(integrate, "stepIndex", stepIndex);
 	});
+	stepIndex++;
 }
 
 void TidePool::readStats()
@@ -352,8 +418,10 @@ void TidePool::readStats()
 	if (s) {
 		std::memcpy(&maxSpeed, &s[0], sizeof(float));
 		std::memcpy(&maxDensity, &s[1], sizeof(float));
-		meanSpeed = (float)s[2] / numParticles;
+		meanSpeed = numWater > 0 ? (float)s[2] / numWater : 0.0f;
 		std::memcpy(&maxSlope, &s[3], sizeof(float));
+		suspendedSilt = (int)s[4];
+		depositedSilt = (int)s[5];
 		stats.unmap();
 	}
 }
@@ -388,6 +456,19 @@ void TidePool::draw(const ofRectangle& targetPx)
 	glBindVertexArray(0);
 	pointShader.end();
 	glBlendEquation(GL_FUNC_ADD);
+
+	// Silt over the water: small grey points, alpha-blended
+	if (numSilt > 0) {
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		siltShader.begin();
+		siltShader.setUniform1f("pointSizePx", std::max(2.0f, 1.3f * params.contactDistance * pxPerMm));
+		siltShader.setUniform1f("suspendedGrey", 0.75f);
+		siltShader.setUniform1f("depositedGrey", 0.5f);
+		bindPointAttributes();
+		glDrawArrays(GL_POINTS, 0, numParticles);
+		glBindVertexArray(0);
+		siltShader.end();
+	}
 	glDisable(GL_PROGRAM_POINT_SIZE);
 
 	ofPopMatrix();
@@ -417,7 +498,7 @@ void TidePool::drawGui()
 	params.rainCount = ofClamp(params.rainCount, 1, MaxParticles);
 	ImGui::SameLine();
 	if (ImGui::Button(ICON_FA_TINT_SLASH " Drain")) drain();
-	ImGui::SliderInt("Particle cap", &params.particleCap, 1000, MaxParticles);
+	ImGui::SliderInt("Water cap", &params.particleCap, 1000, MaxPerElement);
 
 	ImGui::SeparatorText("Physics");
 	ImGui::SliderFloat("h (mm)", &params.smoothingLength, 4.0f, 20.0f, "%.1f");
@@ -427,8 +508,28 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("g (mm/s\xc2\xb2)", &params.gravity, 0.0f, 20000.0f, "%.0f");
 	ImGui::SliderFloat("Bed friction (1/s)", &params.bedFriction, 0.0f, 20.0f, "%.2f");
 
+	ImGui::SeparatorText("Silt");
+	ImGui::SliderFloat("Silt fraction of emitter", &params.siltFraction, 0.0f, 1.0f, "%.2f");
+	if (ImGui::Button(ICON_FA_BRAILLE " Scatter silt")) scatterSilt();
+	ImGui::SameLine();
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+	ImGui::InputInt("##scatterCount", &params.scatterCount, 1000, 5000);
+	params.scatterCount = ofClamp(params.scatterCount, 1, MaxPerElement);
+	ImGui::SliderInt("Silt cap", &params.siltCap, 1000, MaxPerElement);
+	// u_e is kept above u_d (hysteresis of the threshold of motion)
+	ImGui::SliderFloat("Deposition speed u_d (mm/s)", &params.depositionSpeed, 0.0f, 200.0f, "%.1f");
+	ImGui::SliderFloat("Erosion speed u_e (mm/s)", &params.erosionSpeed, 1.0f, 500.0f, "%.1f");
+	params.erosionSpeed = std::max(params.erosionSpeed, params.depositionSpeed + 1.0f);
+	ImGui::SliderFloat("Settling time (s)", &params.settlingTime, 0.0f, 5.0f, "%.2f");
+	ImGui::SliderFloat("Response time tau (s)", &params.responseTime, 0.005f, 1.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
+	ImGui::SliderFloat("Diffusion", &params.diffusion, 0.0f, 0.5f, "%.3f");
+	ImGui::SliderFloat("Drift correlation time (s)", &params.driftTime, 0.05f, 5.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+	ImGui::SliderFloat("Drift floor speed (mm/s)", &params.driftFloorSpeed, 0.0f, 20.0f, "%.1f");
+	ImGui::SliderFloat("Cohesion (mm/s per contact)", &params.cohesion, 0.0f, 50.0f, "%.1f");
+	ImGui::Text("Silt: %d suspended, %d deposited", suspendedSilt, depositedSilt);
+
 	ImGui::SeparatorText("Performance");
-	ImGui::Text("Particles: %d / %d", numParticles, params.particleCap);
+	ImGui::Text("Particles: water %d / %d, silt %d / %d", numWater, params.particleCap, numSilt, params.siltCap);
 	ImGui::Text("Frame interval: %.2f ms (CPU, held at the refresh rate by vsync)", ofGetLastFrameTime() * 1000.0);
 	ImGui::Text("GPU simulation: %.2f ms", gpuMs);
 	ImGui::Text("Timestep: %.3f ms, %d substeps per frame", lastSubstep * 1000.0, lastSubsteps);

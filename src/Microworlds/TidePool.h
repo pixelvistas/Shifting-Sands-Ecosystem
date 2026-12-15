@@ -44,7 +44,21 @@ public:
 		bool emitterOn = true;
 		float emitterRate = 2000.0f;      // particles per second
 		int rainCount = 5000;             // particles per rain burst
-		int particleCap = 50000;
+		int particleCap = 50000;          // water particles
+
+		// Silt (concept 2)
+		float siltFraction = 0.10f;       // share of the emitted particles that are silt
+		int siltCap = 50000;
+		int scatterCount = 5000;          // grains per "scatter silt"
+		float depositionSpeed = 15.0f;    // u_d, mm/s
+		float erosionSpeed = 60.0f;       // u_e, mm/s; kept above u_d
+		float settlingTime = 0.5f;        // s below u_d before a grain deposits
+		float responseTime = 0.05f;       // tau, s (drag towards the water velocity)
+		float diffusion = 0.05f;          // eddy diffusivity K = diffusion max(|u|, floor) h
+		float driftTime = 0.5f;           // T, s: correlation time of the turbulent drift
+		float driftFloorSpeed = 2.0f;     // mm/s: water speed the drift amplitude never falls below
+		float cohesion = 5.0f;            // mm/s added to u_e per deposited grain in contact
+		float contactDistance = 1.5f;     // d_c, mm (grain-cluster diameter)
 		int maxSubsteps = 40;             // per frame
 		uint32_t seed = 1;                // emission random seed
 	};
@@ -57,10 +71,19 @@ public:
 		float density;
 		float pressure;
 		uint32_t id;
+		uint32_t flags;       // element (bits 0-7) and state
+		float stillTime;      // silt: time below the deposition speed, s
+		float waterFraction;  // silt: Shepard sum of the water
+		float waterSpeed;     // silt: local water speed, mm/s
+		glm::vec2 drift;      // silt: turbulent drift velocity, mm/s
 	};
-	static_assert(sizeof(Particle) == 32, "Particle must match the std430 layout");
+	static_assert(sizeof(Particle) == 56, "Particle must match the std430 layout");
+	static constexpr uint32_t ElementWater = 0u;
+	static constexpr uint32_t ElementSilt = 1u;
+	static constexpr uint32_t StateDeposited = 0x100u;
 
-	static constexpr int MaxParticles = 200000;   // storage capacity; the cap may not exceed it
+	static constexpr int MaxParticles = 200000;   // storage capacity
+	static constexpr int MaxPerElement = MaxParticles / 2;  // upper limit of each cap
 	static constexpr double FrameStepSeconds = 1.0 / 60.0;  // simulated time per update()
 	static constexpr float CflNumber = 0.4f;
 
@@ -77,7 +100,8 @@ public:
 	void setEmitter(const glm::vec2& positionMm, const glm::vec2& direction);
 
 	void rain();
-	void drain();
+	void scatterSilt();  // deposited silt sprinkled evenly over the domain
+	void drain();        // removes all water; silt stays
 	void setPaused(bool p) { paused = p; }
 	void stepOnce() { stepRequested = true; }
 
@@ -107,11 +131,12 @@ private:
 	glm::vec2 emitterPos{50.0f, 470.0f};
 	glm::vec2 emitterDir{1.0f, 0.0f};
 	float emitterWidthMm = 30.0f;
-	double emitterCarry = 0.0;  // fractional particles owed by the emitter
+	double emitterCarry = 0.0;  // fractional water particles owed by the emitter
+	double siltCarry = 0.0;     // fractional silt grains owed by the emitter
 
 	ofBufferObject particlesA, particlesB, cellCount, cellStart, cellRank, sortedIndex, stats;
 	ofShader clearCells, count, scan, scatter, sortCells, gather, density, integrate;
-	ofShader pointShader;
+	ofShader pointShader, siltShader;
 	// Point rendering reads the particle buffer as vertex attributes. The main
 	// and projector windows share buffers but not vertex array objects, so each
 	// window has its own VAO. A buffer written in the main context is guaranteed
@@ -127,8 +152,11 @@ private:
 	int numCells = 0;
 	float gridSmoothingLength = 0.0f;  // h the grid was allocated for
 
-	int numParticles = 0;
+	int numParticles = 0;      // all elements
+	int numWater = 0;
+	int numSilt = 0;
 	uint32_t nextId = 0;
+	uint32_t stepIndex = 0;    // substeps since reset (GPU random-number stream)
 	std::mt19937 rng;
 
 	bool paused = false;
@@ -136,7 +164,10 @@ private:
 	float maxSpeed = 0.0f;     // mm/s, from the previous step
 	float maxDensity = 0.0f;
 	float meanSpeed = 0.0f;    // mm/s
-	float maxSlope = 0.0f;     // steepest |grad H| under a particle
+	float maxSlope = 0.0f;     // steepest |grad H| under a water particle
+	int suspendedSilt = 0;
+	int depositedSilt = 0;
+	std::vector<Particle> stratified(int n, uint32_t flags);
 	double simTime = 0.0;
 	double lastSubstep = 0.0;
 	int lastSubsteps = 0;

@@ -3,15 +3,29 @@
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
 // GNU General Public License, version 2 or later (see COPYING).
 
-// One water particle (std430, 32 bytes). Mirrors TidePool::Particle.
+// One particle of any element (std430, 56 bytes). Mirrors TidePool::Particle.
 struct Particle {
-	vec2 pos;        // mm, domain coordinates
-	vec2 vel;        // mm/s
-	float mass;      // particle-mass units
-	float density;   // mass per mm^2 (2D number density times mass)
-	float pressure;  // stiffness * max(0, density - restDensity)
-	uint id;         // emission index (stable across sorting)
+	vec2 pos;            // mm, domain coordinates
+	vec2 vel;            // mm/s
+	float mass;          // particle-mass units
+	float density;       // water: mass per mm^2 (2D number density times mass)
+	float pressure;      // water: stiffness * max(0, density - restDensity)
+	uint id;             // emission index (stable across sorting)
+	uint flags;          // element (bits 0-7) and state bits
+	float stillTime;     // silt: time the local water has been slower than the deposition speed, s
+	float waterFraction; // silt: share of the kernel support covered by water (Shepard sum)
+	float waterSpeed;    // silt: speed of the interpolated local water velocity, mm/s
+	vec2 drift;          // silt: turbulent drift velocity (Ornstein-Uhlenbeck), mm/s
 };
+
+const uint ElementMask = 0xffu;
+const uint ElementWater = 0u;
+const uint ElementSilt = 1u;
+const uint StateDeposited = 0x100u;  // silt: resting on the bed
+
+uint elementOf(Particle p) { return p.flags & ElementMask; }
+bool isWater(Particle p) { return elementOf(p) == ElementWater; }
+bool isDeposited(Particle p) { return (p.flags & StateDeposited) != 0u; }
 
 // Unsorted particle state (input of the grid build; output of integration)
 layout(std430, binding = 0) buffer ParticlesA { Particle pa[]; };
@@ -25,10 +39,14 @@ layout(std430, binding = 3) buffer CellStart { uint cellStart[]; };
 layout(std430, binding = 4) buffer CellRank { uvec2 cellRank[]; };
 // Per sorted slot: index of the unsorted particle that occupies it
 layout(std430, binding = 5) buffer SortedIndex { uint sortedIndex[]; };
-// Per-step statistics: maxima as float bits (non-negative floats order as
-// uints), the sum of particle speeds rounded to whole mm/s, and the steepest
-// terrain slope |grad H| under any particle
-layout(std430, binding = 6) buffer Stats { uint maxSpeedBits; uint maxDensityBits; uint speedSum; uint maxSlopeBits; };
+// Per-step statistics of the water: maxima as float bits (non-negative floats
+// order as uints), the sum of particle speeds rounded to whole mm/s, and the
+// steepest terrain slope |grad H| under any water particle; and the numbers of
+// suspended and deposited silt grains
+layout(std430, binding = 6) buffer Stats {
+	uint maxSpeedBits; uint maxDensityBits; uint speedSum; uint maxSlopeBits;
+	uint suspendedCount; uint depositedCount;
+};
 
 uniform uint numParticles;
 uniform vec4 domainMm;     // x, y, width, height
@@ -56,9 +74,30 @@ float poly6(float r2, float h)
 	return d > 0.0 ? 4.0 / (PI * pow(h, 8.0)) * d * d * d : 0.0;
 }
 
+// Poly6 gradient: grad W = -24 / (pi h^8) (h^2 - r^2)^2 r
+vec2 poly6Gradient(vec2 r, float r2, float h)
+{
+	float d = h * h - r2;
+	return d > 0.0 ? (-24.0 / (PI * pow(h, 8.0)) * d * d) * r : vec2(0.0);
+}
+
 // Spiky: W(r) = 10 / (pi h^5) (h - r)^3;  grad W = -30 / (pi h^5) (h - r)^2 r/|r|
 vec2 spikyGradient(vec2 r, float dist, float h)
 {
 	float d = h - dist;
 	return (-30.0 / (PI * pow(h, 5.0)) * d * d / dist) * r;
+}
+
+// Counter-based random numbers (PCG hash): a function of a particle's id and
+// the step index, so a run is reproducible and independent of particle order.
+uint pcgHash(uint v)
+{
+	uint state = v * 747796405u + 2891336453u;
+	uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+	return (word >> 22u) ^ word;
+}
+
+float random01(uint a, uint b, uint stream)
+{
+	return float(pcgHash(a ^ pcgHash(b ^ pcgHash(stream))) >> 8) * (1.0 / 16777216.0);
 }

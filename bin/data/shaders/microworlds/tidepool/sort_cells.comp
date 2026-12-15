@@ -1,11 +1,16 @@
-// Tide pool grid build, pass 5: order the indices inside each cell ascending.
-// The ranks from pass 2 depend on the order in which atomic increments were
+// Tide pool grid build, pass 5: order the indices inside each cell by
+// (element, index): water first, then silt, each ascending. Water-first
+// order lets the water passes stop at the first non-water particle of a cell
+// instead of scanning past every silt grain. The ranks from pass 2 depend on the order in which atomic increments were
 // served; sorting each cell's (short) slot range makes the particle order, and
 // therefore every floating-point summation order, reproducible from run to run.
 #version 430
 layout(local_size_x = 256) in;
 #pragma include "common.glsl"
 uniform uint numCells;
+
+// Element in the high byte; particle indices stay below 2^24 (MaxParticles).
+uint sortKey(uint index) { return (elementOf(pa[index]) << 24) | index; }
 
 void main()
 {
@@ -15,8 +20,9 @@ void main()
 	uint end = cellStart[c + 1u];
 	for (uint k = begin + 1u; k < end; k++) {
 		uint v = sortedIndex[k];
+		uint key = sortKey(v);
 		uint j = k;
-		while (j > begin && sortedIndex[j - 1u] > v) {
+		while (j > begin && sortKey(sortedIndex[j - 1u]) > key) {
 			sortedIndex[j] = sortedIndex[j - 1u];
 			j--;
 		}

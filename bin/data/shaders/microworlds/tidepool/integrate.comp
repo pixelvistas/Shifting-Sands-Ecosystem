@@ -1,32 +1,87 @@
-// Tide pool SPH, pass 8: accelerations and semi-implicit Euler integration.
+// Tide pool, pass 8: accelerations and integration, by element.
+//
+// Water (SPH):
 //   pressure:   a_i = -sum_j m_j (p_i/rho_i^2 + p_j/rho_j^2) grad W_ij        (symmetric; Spiky)
 //   viscosity:  a_i += sum_j m_j nu (1/rho_i + 1/rho_j) (r_ij . grad W_ij) / (r_ij^2 + 0.01 h^2) v_ij
 //   terrain:    a_i += -g grad(H)   (shallow-water bed-slope term; conservative)
 //   bed:        a_i += -bedFriction v_i
 //   walls:      a_i += n (c^2 / h) (1 - d/h)^2 for wall distance d < h, c^2 = stiffness
-// then v += a dt, x += v dt; positions are finally confined to the domain box.
+//   then v += a dt, x += v dt (semi-implicit Euler). Silt neighbours are
+//   ignored: silt does not act on the water (one-way coupling).
+//
+// Silt (a cluster of grains, suspended or deposited):
+//   local water, interpolated with the Poly6 kernel and normalised (Shepard):
+//     phi = sum_water (m_j/rho_j) W_ij,  u = sum_water (m_j/rho_j) W_ij v_j / phi
+//     the grain is under water when phi > WetFraction, and the local water
+//     speed is |u| there (0 on dry sand)
+//   suspended:  dv/dt = (u - v)/tau + a_contact, integrated exactly over the
+//     step. Turbulent dispersion is a drift velocity w added to the motion
+//     (dx/dt = v + w), an Ornstein-Uhlenbeck process with correlation time T:
+//       dw = -w/T dt + sigma sqrt(2/T) dW,  sigma^2 = K/T  (per component)
+//     with eddy diffusivity K = diffusion max(|u|, floor speed) h. Over times
+//     much longer than T the grain spreads with diffusivity K, as uncorrelated
+//     kicks would, but its path is smooth. w is advanced with the exact
+//     update w <- w e^(-dt/T) + sigma sqrt(1 - e^(-2 dt/T)) xi.
+//     The free surface is a no-flux boundary of the dispersion: in the
+//     surface layer (phi < SurfaceLayer) the outward component of w (along
+//     -grad phi) is reflected.
+//     Deposits when on dry sand, or when
+//     |u| has stayed below the deposition speed for the settling time
+//   deposited:  does not move; is picked up (suspended) when under water and
+//     |u| > erosion speed + cohesion * (deposited grains in contact)
+//   contacts:   a suspended grain is pushed out of overlap with any grain
+//     within the contact distance d_c: a = (d_c - r)/tau^2 r/|r|
+//
 // Reads the cell-ordered particles (pb) and writes the new state in the same
 // order to pa.
 #version 430
 layout(local_size_x = 256) in;
 #pragma include "common.glsl"
 uniform float stiffness;
-uniform float viscosity;     // kinematic, mm^2/s
-uniform float gravity;       // mm/s^2
-uniform float bedFriction;   // 1/s
-uniform float dt;            // s
-uniform sampler2D heightTex; // terrain height, mm, covering domainMm
-uniform vec2 texelMm;        // terrain texel size, mm
+uniform float viscosity;      // kinematic, mm^2/s
+uniform float gravity;        // mm/s^2
+uniform float bedFriction;    // 1/s
+uniform float dt;             // s
+uniform sampler2D heightTex;  // terrain height, mm, covering domainMm
+uniform vec2 texelMm;         // terrain texel size, mm
+
+uniform float depositionSpeed;  // u_d, mm/s
+uniform float erosionSpeed;     // u_e, mm/s (> u_d)
+uniform float settlingTime;     // s
+uniform float responseTime;     // tau, s
+uniform float diffusion;        // dimensionless; eddy diffusivity K = diffusion max(|u|, floor) h
+uniform float driftTime;        // T, s: correlation time of the drift
+uniform float driftFloorSpeed;  // mm/s: lower bound of the speed scaling K
+uniform float cohesion;         // mm/s added to the erosion speed per deposited grain in contact
+uniform float contactDistance;  // d_c, mm
+uniform uint stepIndex;         // substeps since reset (random-number stream)
+
+// A grain is under water when at least half of its kernel support is covered
+// by water (the Shepard sum is 1 inside water and about 0.5 at its edge).
+const float WetFraction = 0.5;
+// Below this Shepard sum the kernel support is not fully covered: the grain is
+// within one smoothing length of the free surface.
+const float SurfaceLayer = 0.9;
 
 float terrainHeight(vec2 pos)
 {
 	return texture(heightTex, (pos - domainMm.xy) / domainMm.zw).r;
 }
 
-void main()
+// Impermeable box: a particle that crossed a wall within the step is placed
+// back inside and loses its outward velocity component.
+void confine(inout Particle p)
 {
-	uint i = gl_GlobalInvocationID.x;
-	if (i >= numParticles) return;
+	vec2 lo = domainMm.xy, hi = domainMm.xy + domainMm.zw;
+	float margin = 0.01 * smoothingLength;
+	if (p.pos.x < lo.x + margin) { p.pos.x = lo.x + margin; p.vel.x = max(p.vel.x, 0.0); }
+	if (p.pos.x > hi.x - margin) { p.pos.x = hi.x - margin; p.vel.x = min(p.vel.x, 0.0); }
+	if (p.pos.y < lo.y + margin) { p.pos.y = lo.y + margin; p.vel.y = max(p.vel.y, 0.0); }
+	if (p.pos.y > hi.y - margin) { p.pos.y = hi.y - margin; p.vel.y = min(p.vel.y, 0.0); }
+}
+
+void integrateWater(uint i)
+{
 	Particle pi = pb[i];
 	float h = smoothingLength;
 	ivec2 ci = cellCoord(pi.pos);
@@ -40,6 +95,7 @@ void main()
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
 			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
+				if (!isWater(pb[j])) break;      // cells hold water first (sort_cells.comp)
 				if (j == i) continue;
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
@@ -79,17 +135,107 @@ void main()
 	// Semi-implicit Euler
 	pi.vel += a * dt;
 	pi.pos += pi.vel * dt;
-
-	// Impermeable box: a particle that the wall force did not stop within the
-	// step is placed back inside and loses its outward velocity component.
-	float margin = 0.01 * h;
-	if (pi.pos.x < lo.x + margin) { pi.pos.x = lo.x + margin; pi.vel.x = max(pi.vel.x, 0.0); }
-	if (pi.pos.x > hi.x - margin) { pi.pos.x = hi.x - margin; pi.vel.x = min(pi.vel.x, 0.0); }
-	if (pi.pos.y < lo.y + margin) { pi.pos.y = lo.y + margin; pi.vel.y = max(pi.vel.y, 0.0); }
-	if (pi.pos.y > hi.y - margin) { pi.pos.y = hi.y - margin; pi.vel.y = min(pi.vel.y, 0.0); }
+	confine(pi);
 
 	pa[i] = pi;
 	float speed = length(pi.vel);
 	atomicMax(maxSpeedBits, floatBitsToUint(speed));
 	atomicAdd(speedSum, uint(speed + 0.5));
+}
+
+void integrateSilt(uint i)
+{
+	Particle pi = pb[i];
+	float h = smoothingLength;
+	ivec2 ci = cellCoord(pi.pos);
+
+	float phi = 0.0;              // Shepard sum of the water
+	vec2 gradPhi = vec2(0.0);     // its gradient (points into the water)
+	vec2 uSum = vec2(0.0);
+	vec2 aContact = vec2(0.0);
+	uint contacts = 0u;           // deposited grains within the contact distance
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 cj = ci + ivec2(dx, dy);
+			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
+			uint c = cellIndex(cj);
+			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
+				if (j == i) continue;
+				vec2 r = pi.pos - pb[j].pos;
+				float dist2 = dot(r, r);
+				if (isWater(pb[j])) {
+					if (dist2 >= h * h) continue;
+					float volume = pb[j].mass / pb[j].density;
+					float w = volume * poly6(dist2, h);
+					phi += w;
+					gradPhi += volume * poly6Gradient(r, dist2, h);
+					uSum += w * pb[j].vel;
+				} else if (dist2 < contactDistance * contactDistance) {
+					if (isDeposited(pb[j])) contacts++;
+					if (dist2 > 0.0) {
+						float dist = sqrt(dist2);
+						aContact += (contactDistance - dist) / (responseTime * responseTime) * (r / dist);
+					}
+				}
+			}
+		}
+	}
+
+	bool wet = phi > WetFraction;
+	vec2 u = wet ? uSum / phi : vec2(0.0);
+	float uSpeed = length(u);
+
+	if (isDeposited(pi)) {
+		// Threshold of motion with cohesion: grains with fewer deposited
+		// neighbours (the edges of a deposit) are picked up first.
+		if (wet && uSpeed > erosionSpeed + cohesion * float(contacts)) {
+			pi.flags &= ~StateDeposited;
+			pi.stillTime = 0.0;
+		}
+		pi.vel = vec2(0.0);
+		pi.drift = vec2(0.0);
+	} else {
+		pi.stillTime = (wet && uSpeed < depositionSpeed) ? pi.stillTime + dt : 0.0;
+		if (!wet || pi.stillTime >= settlingTime) {
+			pi.flags |= StateDeposited;
+			pi.stillTime = 0.0;
+			pi.vel = vec2(0.0);
+			pi.drift = vec2(0.0);
+		} else {
+			// Response-time drag towards the water velocity, with the contact
+			// force: dv/dt = (u - v)/tau + a  ->  v relaxes to u + tau a.
+			vec2 target = u + responseTime * aContact;
+			pi.vel = target + (pi.vel - target) * exp(-dt / responseTime);
+			// Turbulent drift (Ornstein-Uhlenbeck) with eddy diffusivity K
+			float K = diffusion * max(uSpeed, driftFloorSpeed) * h;
+			float sigma = sqrt(K / driftTime);
+			float decay = exp(-dt / driftTime);
+			float r1 = max(random01(pi.id, stepIndex, 1u), 1e-7);
+			float r2 = random01(pi.id, stepIndex, 2u);
+			vec2 xi = sqrt(-2.0 * log(r1)) * vec2(cos(2.0 * PI * r2), sin(2.0 * PI * r2));
+			pi.drift = pi.drift * decay + sigma * sqrt(1.0 - decay * decay) * xi;
+			float gradLength = length(gradPhi);
+			if (phi < SurfaceLayer && gradLength > 0.0) {
+				vec2 inward = gradPhi / gradLength;
+				float outward = dot(pi.drift, inward);
+				if (outward < 0.0) pi.drift -= 2.0 * outward * inward;  // reflect into the water
+			}
+			pi.pos += (pi.vel + pi.drift) * dt;
+		}
+	}
+	confine(pi);
+	pi.waterFraction = phi;
+	pi.waterSpeed = uSpeed;
+
+	pa[i] = pi;
+	if (isDeposited(pi)) atomicAdd(depositedCount, 1u);
+	else atomicAdd(suspendedCount, 1u);
+}
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	if (isWater(pb[i])) integrateWater(i);
+	else integrateSilt(i);
 }
