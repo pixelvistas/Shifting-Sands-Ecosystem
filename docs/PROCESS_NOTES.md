@@ -201,6 +201,17 @@ Built on the ofxImGui pin of step 1 (jvcleave/ofxImGui `develop` `45935a4`, Dear
 - Affinities. The founders' surface and receptor vectors were independent random vectors, so affinities had zero mean: about half of all pairs, and several species with themselves (lime -1.00), repelled. The founders now descend from one common ancestor: each vector is the ancestor's vector a (a random direction with |a|^2 = 0.4) plus the species' own deviation (components N(0, 0.2^2)), so affinities are positive on average with differences that sort species within mixed patches. This is genetics, not placement.
 - Crowding. Upkeep was 0.8 of an isolated cell's gross gain, so a crowd stopped growing at a cover of 0.45; touching cells (cover about 0.9) starved, and a scatter of 30000 cells thinned to 14000 in 18 s. Upkeep is now 0.5 of the gross gain (crowd limit at a cover of about 1.6), with a division energy of 5 E (R / 1 mm)^2, so a patch of touching cells sustains itself and silt limits the population.
 
+## 2026-12-15: lit area and cell rendering calibration
+
+- Lit area. Silt limits the population, so the founder silt sets the lit area: 35300 cells in dense patches light 21.7 to 22.0 % of the projector image (41900 cells lit 25.7 %). `founderSilt` is now 35000 (target 22 %).
+- Cell rendering (`TidePoolLook::Params`). Swept on one paused state (35300 cells, settled water) with "Measure look". The disc gain sets the median lightness; the speck's size raises the 90th and 99th percentiles; mixing the speck toward white raises them further but lowers the chroma of the brightest pixels, and the tone curve's shoulder limits how bright a saturated speck can become. A new parameter, speck whiteness (`speckWhite`, previously a fixed 0.5), exposes that trade-off. Defaults: disc 0.42 (was 0.8), rim 0.6 (0.35), speck 2.8 (0.9), speck size 0.30 (0.22), speck whiteness 0.3. Measured with these values (same state): lit 21.7 %, L median 0.641, p90 0.793, p99 0.876, chroma median 0.090, chroma of the brightest 10 % 0.097, background 0.
+- Sweep results (L median / p90 / p99 / chroma median / chroma of the brightest 10 %; targets 0.61 / 0.80 / 0.87 / 0.09 / 0.11):
+  - previous defaults (0.8, 0.35, 0.9, 0.22, 0.5): 0.735 / 0.821 / 0.879 / 0.105 / 0.110
+  - (0.45, 0.6, 2.5, 0.25, 0.5): 0.645 / 0.797 / 0.877 / 0.086 / 0.078
+  - (0.45, 0.6, 2.5, 0.25, 0.15): 0.634 / 0.756 / 0.836 / 0.098 / 0.116
+  - (0.4, 0.6, 2.5, 0.30, 0.15): 0.620 / 0.745 / 0.827 / 0.095 / 0.114
+  No set meets the highlights and the highlight chroma together with the current tone curve; whiteness 0.3 is the compromise.
+
 ## Techniques Used (2026-12-15)
 
 The techniques SILT uses for its matter and its darkfield look, in SILT's own terms. Each is a general method of physics, optics or image processing; SILT's implementation is its own. Tidemote (GPL-3.0, read at commit 4bf7f71) was consulted as a reference for which techniques suit a real-time darkfield view; its code is not followed.

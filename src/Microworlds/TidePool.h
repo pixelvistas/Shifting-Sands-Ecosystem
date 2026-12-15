@@ -79,8 +79,9 @@ public:
 		float contactDistance = 1.5f;     // d_c, mm (grain-cluster diameter)
 		// Cells (concept 3)
 		int founderCells = 300;           // cells scattered at reset
-		int founderSilt = 40000;          // deposited silt scattered at reset (the material of growth;
-		                                  // 40000 cells of the founders' radii cover about 22 % of the domain)
+		int founderSilt = 35000;          // deposited silt scattered at reset (the material of growth). Silt
+		                                  // limits the population, so this sets the lit area: 35300 cells in
+		                                  // dense patches light about 21.6 % of the projector image (target 22 %)
 		float lightFlux = 1.0f;           // Phi, energy per mm^2 per s (uniform over the sandbox)
 		float divisionReach = 4.0f;       // a dividing cell finds its grain within this many radii
 		float cellResponseTime = 0.1f;    // tau, s (drag towards the water velocity)

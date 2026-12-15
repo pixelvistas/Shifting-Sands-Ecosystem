@@ -32,10 +32,11 @@ class TidePoolLook
 {
 public:
 	struct Params {
-		float cellGain = 0.8f;        // scene light of a cell disc (1: its genome colour); from the calibration
-		float rimGain = 0.35f;        // extra light at the rim (outer 40 % of the radius)
-		float speckGain = 0.9f;       // peak of the off-centre speck, added to the disc
-		float speckSize = 0.22f;      // speck sigma, share of the radius
+		float cellGain = 0.42f;       // scene light of a cell disc (1: its genome colour); from the calibration
+		float rimGain = 0.6f;         // extra light at the rim (outer 40 % of the radius)
+		float speckGain = 2.8f;       // peak of the off-centre speck, added to the disc
+		float speckSize = 0.30f;      // speck sigma, share of the radius
+		float speckWhite = 0.3f;      // how far the speck's colour is mixed toward white
 		bool showWater = false;       // debug
 		bool showSilt = false;        // debug
 		bool showTerrain = true;      // terrain shading behind the image (main window only)

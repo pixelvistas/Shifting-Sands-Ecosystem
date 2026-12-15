@@ -2,7 +2,8 @@
 // with rho = |p| / R:
 //   inside the disc (rho < 1):  colour (1 + rim smoothstep(0.6, 1, rho))
 //   speck:  speckGain exp(-|p - 0.4 R e|^2 / (2 sigma^2)) times the colour
-//           half-way to white, e a per-cell direction, sigma = speckSize R
+//           mixed toward white by speckWhite, e a per-cell direction,
+//           sigma = speckSize R
 //           (at least 0.35 px)
 // averaged over a 3 x 3 grid of samples in the pixel, so a disc a few
 // pixels across is drawn with its area-weighted light (no flicker as it moves).
@@ -14,6 +15,7 @@ uniform float cellGain;
 uniform float rimGain;
 uniform float speckGain;
 uniform float speckSize;
+uniform float speckWhite;
 
 flat in vec3 colour;
 flat in float radiusPx;
@@ -40,6 +42,6 @@ void main()
 	body /= 9.0;
 	speck /= 9.0;
 	if (body <= 0.0) discard;
-	vec3 light = cellGain * (body * colour + speckGain * speck * mix(colour, vec3(1.0), 0.5));
+	vec3 light = cellGain * (body * colour + speckGain * speck * mix(colour, vec3(1.0), speckWhite));
 	outputColor = vec4(light, 1.0);
 }
