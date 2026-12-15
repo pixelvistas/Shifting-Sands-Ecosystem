@@ -1,15 +1,16 @@
 /***********************************************************************
-Darkfield.h - the optical stage of SILT's darkfield look
+Darkfield.h - SILT's dark field: from a scene to the displayed image
 
-A microworld draws what scatters light into a floating-point scene buffer;
-this stage turns that scene into the displayed image, the same way whatever
-the scene contains (silt now, organic matter later):
+A microworld draws what gives off light into a floating-point (HDR) scene
+buffer in linear sRGB; this stage turns that scene into the displayed
+image on a black field, the same way whatever the scene contains:
 
-  1. glow:   the bright parts at a quarter of the resolution, blurred
-             (halation and veiling flare);
-  2. optics: rims from the positive high-pass, the point-or-edge test, the
-             achromat's colour fringes, the glow, SILT's AgX tone curve and
-             the grade, written to the window.
+  1. halo:    the bright parts at a quarter of the resolution, blurred;
+  2. present: scene plus a faint share of the halo, exposure, a
+              hue-preserving shoulder (above the knee the brightest channel
+              rolls off towards 1, all three channels scaled alike, so a
+              colour keeps its hue and saturation), black held at 0, and
+              display encoding (2.2 exponent), written to the window.
 
 Framebuffer objects and vertex array objects are not shared between the
 main and projector contexts, so each window keeps its own targets. Every
@@ -31,16 +32,12 @@ class Darkfield
 {
 public:
 	struct Optics {
-		float tapMm = 0.8f;          // high-pass tap distance (clamped to 1..2 px)
-		float rimGain = 1.2f;        // rims on the bright side of edges
-		float fringeGain = 0.25f;    // achromat fringes (purple outside, yellow-green inside)
-		float glowThreshold = 0.6f;  // scene level above which light spreads into the glow
-		float glowRadiusMm = 3.0f;   // Gaussian sigma of the glow
-		float halation = 0.12f;      // warm halation from the glow
-		float veil = 0.05f;          // neutral veiling flare from the glow
-		float exposure = 1.0f;       // scene multiplier before the tone curve
-		float contrast = 1.05f;      // grade: power about display mid-grey
-		float blackLevel = 0.004f;   // grade: display level pressed to true black
+		float glowThreshold = 0.5f;  // scene level (brightest channel) above which light spreads into the halo
+		float glowRadiusMm = 2.5f;   // Gaussian sigma of the halo
+		float glowGain = 0.06f;      // share of the halo added to the image
+		float exposure = 1.0f;       // scene multiplier
+		float knee = 0.8f;           // start of the shoulder (linear light)
+		float blackLevel = 0.003f;   // linear light pressed to true black (the halo's far tail; Oklab L 0.14)
 	};
 
 	// Pass timing of one window, in milliseconds (read a few frames late).
@@ -88,7 +85,7 @@ private:
 	void allocate(Target& t, const glm::ivec2& size);
 	void readTiming(Target& t, int frame);
 
-	ofShader brightShader, blurShader, opticsShader;
+	ofShader brightShader, blurShader, presentShader;
 	std::map<const ofAppBaseWindow*, Target> targets;
 	Timing noTiming;
 };

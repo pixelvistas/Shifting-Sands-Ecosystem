@@ -3,7 +3,7 @@
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
 // GNU General Public License, version 2 or later (see COPYING).
 
-// One particle of any element (std430, 56 bytes). Mirrors TidePool::Particle.
+// One particle of any element (std430, 72 bytes). Mirrors TidePool::Particle.
 struct Particle {
 	vec2 pos;            // mm, domain coordinates
 	vec2 vel;            // mm/s
@@ -16,16 +16,22 @@ struct Particle {
 	float waterFraction; // silt: share of the kernel support covered by water (Shepard sum)
 	float waterSpeed;    // silt: speed of the interpolated local water velocity, mm/s
 	vec2 drift;          // silt: turbulent drift velocity (Ornstein-Uhlenbeck), mm/s
+	uint species;        // cell: slot in the species table
+	float energy;        // cell: stored energy (step 3b)
+	float age;           // cell: s
+	float heading;       // cell: direction of self-propulsion, radians
 };
 
 const uint ElementMask = 0xffu;
 const uint ElementWater = 0u;
 const uint ElementSilt = 1u;
+const uint ElementCell = 2u;
 const uint StateDeposited = 0x100u;  // silt: resting on the bed
 
 uint elementOf(Particle p) { return p.flags & ElementMask; }
 bool isWater(Particle p) { return elementOf(p) == ElementWater; }
 bool isDeposited(Particle p) { return (p.flags & StateDeposited) != 0u; }
+bool isCell(Particle p) { return elementOf(p) == ElementCell; }
 
 // Unsorted particle state (input of the grid build; output of integration)
 layout(std430, binding = 0) buffer ParticlesA { Particle pa[]; };
@@ -47,6 +53,10 @@ layout(std430, binding = 6) buffer Stats {
 	uint maxSpeedBits; uint maxDensityBits; uint speedSum; uint maxSlopeBits;
 	uint suspendedCount; uint depositedCount;
 };
+// Per grid cell, after sorting: the slot of its first silt grain and of its
+// first cell. A grid cell's range [cellStart[c], cellStart[c + 1]) holds its
+// water, then its silt, then its cells.
+layout(std430, binding = 7) buffer CellSplit { uvec2 cellSplit[]; };
 
 uniform uint numParticles;
 uniform vec4 domainMm;     // x, y, width, height

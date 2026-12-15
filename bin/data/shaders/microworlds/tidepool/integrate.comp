@@ -32,11 +32,23 @@
 //   contacts:   a suspended grain is pushed out of overlap with any grain
 //     within the contact distance d_c: a = (d_c - r)/tau^2 r/|r|
 //
+// Cells (living particles; see TidePool.h for the model):
+//   local water as for silt (phi, u); water drag weight chi = wetness in [0, 1]
+//   contact:   for r < d = R_i + R_j:  a = (d - r)/tau_c^2 r/|r|  (repulsion)
+//   affinity:  for d <= r < d + w:  a = -A alpha_ij B((r - d)/w) r/|r|,
+//              alpha_ij = clamp(receptor_i . surface_j, -1, 1),
+//              B(x) = 16 x^2 (1 - x)^2 (vanishes, with its slope, at both ends)
+//   motility:  a persistent random heading theta, d theta = sqrt(2/T_p) dW;
+//              propulsion chosen so the free-swimming speed is s
+//   dv/dt = chi (u - v)/tau + (chi/tau + mu) s e(theta) - mu v + a,
+//   integrated implicitly in the damping terms, then x += v dt.
+//
 // Reads the cell-ordered particles (pb) and writes the new state in the same
 // order to pa.
 #version 430
 layout(local_size_x = 256) in;
 #pragma include "common.glsl"
+#pragma include "species.glsl"
 uniform float stiffness;
 uniform float viscosity;      // kinematic, mm^2/s
 uniform float gravity;        // mm/s^2
@@ -55,6 +67,10 @@ uniform float driftFloorSpeed;  // mm/s: lower bound of the speed scaling K
 uniform float cohesion;         // mm/s added to the erosion speed per deposited grain in contact
 uniform float contactDistance;  // d_c, mm
 uniform uint stepIndex;         // substeps since reset (random-number stream)
+uniform float cellResponseTime; // tau of a cell's drag towards the water, s
+uniform float contactTime;      // tau_c of the cell contact repulsion, s
+uniform float affinityAccel;    // A, mm/s^2
+uniform float bandWidth;        // w, mm (limited so that d + w <= h)
 
 // A grain is under water when at least half of its kernel support is covered
 // by water (the Shepard sum is 1 inside water and about 0.5 at its edge).
@@ -94,8 +110,7 @@ void integrateWater(uint i)
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
-				if (!isWater(pb[j])) break;      // cells hold water first (sort_cells.comp)
+			for (uint j = cellStart[c]; j < cellSplit[c].x; j++) {  // water only
 				if (j == i) continue;
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
@@ -159,7 +174,7 @@ void integrateSilt(uint i)
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
+			for (uint j = cellStart[c]; j < cellSplit[c].y; j++) {  // water and silt
 				if (j == i) continue;
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
@@ -232,10 +247,85 @@ void integrateSilt(uint i)
 	else atomicAdd(suspendedCount, 1u);
 }
 
+float gaussian(uint id, uint stream)
+{
+	float r1 = max(random01(id, stepIndex, stream), 1e-7);
+	float r2 = random01(id, stepIndex, stream + 1u);
+	return sqrt(-2.0 * log(r1)) * cos(2.0 * PI * r2);
+}
+
+void integrateCell(uint i)
+{
+	Particle pi = pb[i];
+	float h = smoothingLength;
+	ivec2 ci = cellCoord(pi.pos);
+	uint si = pi.species;
+	float ri = speciesRadius(si);
+
+	float phi = 0.0;
+	vec2 uSum = vec2(0.0);
+	vec2 a = vec2(0.0);
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 cj = ci + ivec2(dx, dy);
+			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
+			uint c = cellIndex(cj);
+			uvec2 split = cellSplit[c];
+			for (uint j = cellStart[c]; j < split.x; j++) {  // water
+				vec2 r = pi.pos - pb[j].pos;
+				float dist2 = dot(r, r);
+				if (dist2 >= h * h) continue;
+				float w = pb[j].mass / pb[j].density * poly6(dist2, h);
+				phi += w;
+				uSum += w * pb[j].vel;
+			}
+			for (uint j = split.y; j < cellStart[c + 1u]; j++) {  // cells
+				if (j == i) continue;
+				vec2 r = pi.pos - pb[j].pos;
+				float dist2 = dot(r, r);
+				uint sj = pb[j].species;
+				float d = ri + speciesRadius(sj);
+				float w = min(bandWidth, h - d);
+				float reach = d + max(w, 0.0);
+				if (dist2 >= reach * reach || dist2 == 0.0) continue;
+				float dist = sqrt(dist2);
+				vec2 away = r / dist;
+				if (dist < d) {
+					a += (d - dist) / (contactTime * contactTime) * away;
+				} else {
+					float x = (dist - d) / w;
+					float band = 16.0 * x * x * (1.0 - x) * (1.0 - x);
+					a -= affinityAccel * affinity(si, sj) * band * away;
+				}
+			}
+		}
+	}
+
+	float chi = smoothstep(0.3, 0.7, phi);         // wetness: 0 on dry sand, 1 under water
+	vec2 u = phi > 0.0 ? uSum / phi : vec2(0.0);
+
+	// Persistent random heading (rotational diffusion with persistence time T_p)
+	vec4 motion = speciesTable[si].motion;
+	float persistence = max(motion.y, 1e-3);
+	pi.heading += sqrt(2.0 * dt / persistence) * gaussian(pi.id, 3u);
+	vec2 e = vec2(cos(pi.heading), sin(pi.heading));
+
+	float damping = chi / cellResponseTime + bedFriction;
+	vec2 drive = chi / cellResponseTime * u + damping * motion.x * e + a;
+	pi.vel = (pi.vel + dt * drive) / (1.0 + dt * damping);
+	pi.pos += pi.vel * dt;
+	pi.age += dt;
+	confine(pi);
+	pi.waterFraction = phi;
+	pa[i] = pi;
+}
+
 void main()
 {
 	uint i = gl_GlobalInvocationID.x;
 	if (i >= numParticles) return;
-	if (isWater(pb[i])) integrateWater(i);
-	else integrateSilt(i);
+	uint element = elementOf(pb[i]);
+	if (element == ElementWater) integrateWater(i);
+	else if (element == ElementSilt) integrateSilt(i);
+	else integrateCell(i);
 }

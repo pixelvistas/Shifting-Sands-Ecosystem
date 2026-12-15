@@ -8,7 +8,11 @@ under the GNU General Public License, version 2 or later (see COPYING).
 #include "TidePool.h"
 #include "Gui/SiltStyle.h"
 #include "Gui/IconsFontAwesome5.h"
+#include "Gui/SiltMatrixEditor.h"
 #include "imgui.h"
+
+#include <algorithm>
+#include <numeric>
 
 namespace
 {
@@ -42,6 +46,13 @@ void TidePool::setup(const ofRectangle& domainMm)
 	sortedIndex.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	uint32_t zero[6] = {0, 0, 0, 0, 0, 0};
 	stats.allocate(sizeof(zero), zero, GL_DYNAMIC_READ);
+	speciesBuffer.allocate(MaxSpecies * sizeof(Species), nullptr, GL_DYNAMIC_DRAW);
+	glGenTextures(1, &speciesTex);
+	glBindTexture(GL_TEXTURE_2D, speciesTex);
+	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, MaxSpecies, 1);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glBindTexture(GL_TEXTURE_2D, 0);
 	allocateGrid();
 	loadShaders();
 
@@ -57,6 +68,7 @@ TidePool::~TidePool()
 	// now; only the shared objects are released here.
 	if (simulationDone) glDeleteSync(simulationDone);
 	if (timerQueries[0]) glDeleteQueries(4, timerQueries);
+	if (speciesTex) glDeleteTextures(1, &speciesTex);
 }
 
 void TidePool::bindPointAttributes()
@@ -70,7 +82,8 @@ void TidePool::bindPointAttributes()
 	glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, density));
 	glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, flags));
 	glVertexAttribIPointer(6, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, id));
-	for (GLuint location : {0u, 1u, 4u, 5u, 6u}) glEnableVertexAttribArray(location);
+	glVertexAttribIPointer(7, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, species));
+	for (GLuint location : {0u, 1u, 4u, 5u, 6u, 7u}) glEnableVertexAttribArray(location);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
@@ -81,6 +94,7 @@ void TidePool::allocateGrid()
 	numCells = gridSize.x * gridSize.y;
 	cellCount.allocate(numCells * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	cellStart.allocate((numCells + 1) * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
+	cellSplit.allocate(numCells * 2 * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	gridSmoothingLength = h;
 }
 
@@ -117,11 +131,14 @@ void TidePool::reset()
 	numParticles = 0;
 	numWater = 0;
 	numSilt = 0;
+	numLiving = 0;
 	suspendedSilt = 0;
 	depositedSilt = 0;
 	nextId = 0;
 	stepIndex = 0;
 	rng.seed(params.seed);
+	foundSpecies();
+	scatterCells(params.founderCells);
 	emitterCarry = 0.0;
 	siltCarry = 0.0;
 	simTime = 0.0;
@@ -134,17 +151,17 @@ void TidePool::reset()
 
 void TidePool::drain()
 {
-	// Remove the water and keep the silt: read the particles back and write the
-	// grains back in their current order. A rare user action, so a read-back is
+	// Remove the water and keep silt and cells: read the particles back and write
+	// the rest back in their current order. A rare user action, so a read-back is
 	// simpler than a GPU compaction pass.
 	std::vector<Particle> kept;
-	if (numSilt > 0) {
+	if (numSilt + numLiving > 0) {
 		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-		kept.reserve(numSilt);
+		kept.reserve(numSilt + numLiving);
 		const Particle* p = particlesA.map<Particle>(GL_READ_ONLY);
 		if (p) {
 			for (int k = 0; k < numParticles; k++) {
-				if ((p[k].flags & 0xffu) == ElementSilt) kept.push_back(p[k]);
+				if ((p[k].flags & 0xffu) != ElementWater) kept.push_back(p[k]);
 			}
 			particlesA.unmap();
 		}
@@ -152,6 +169,8 @@ void TidePool::drain()
 	numParticles = 0;
 	numWater = 0;
 	numSilt = 0;
+	numLiving = 0;
+	std::fill(population.begin(), population.end(), 0);
 	append(kept);
 	maxSpeed = 0.0f;
 	maxDensity = 0.0f;
@@ -167,11 +186,20 @@ float TidePool::uniform01()
 void TidePool::append(const std::vector<Particle>& added)
 {
 	if (added.empty()) return;
+	if (numParticles + (int)added.size() > MaxParticles) {
+		ofLogWarning("TidePool") << "storage full: " << added.size() << " particles not added";
+		return;
+	}
 	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 	particlesA.updateData(numParticles * sizeof(Particle), added.size() * sizeof(Particle), added.data());
 	numParticles += (int)added.size();
 	for (const auto& p : added) {
-		if ((p.flags & 0xffu) == ElementSilt) numSilt++;
+		uint32_t const element = p.flags & 0xffu;
+		if (element == ElementSilt) numSilt++;
+		else if (element == ElementCell) {
+			numLiving++;
+			if (p.species < population.size()) population[p.species]++;
+		}
 		else numWater++;
 	}
 	fenceWrites();  // rain and silt are added from the interface, after update()
@@ -198,8 +226,8 @@ void TidePool::emit(double simSeconds)
 	int nSilt = (int)siltCarry;
 	emitterCarry -= nWater;
 	siltCarry -= nSilt;
-	nWater = std::min(nWater, std::max(std::min(params.particleCap, MaxPerElement) - numWater, 0));
-	nSilt = std::min(nSilt, std::max(std::min(params.siltCap, MaxPerElement) - numSilt, 0));
+	nWater = std::min(nWater, std::max(std::min(params.particleCap, MaxWater) - numWater, 0));
+	nSilt = std::min(nSilt, std::max(std::min(params.siltCap, MaxSilt) - numSilt, 0));
 	if (nWater + nSilt <= 0) return;
 
 	// Inflow speed chosen so that the emitted water has the rest density:
@@ -260,14 +288,14 @@ std::vector<TidePool::Particle> TidePool::stratified(int n, uint32_t flags)
 
 void TidePool::scatterSilt()
 {
-	int const n = std::min(params.scatterCount, std::min(params.siltCap, MaxPerElement) - numSilt);
+	int const n = std::min(params.scatterCount, std::min(params.siltCap, MaxSilt) - numSilt);
 	if (n <= 0) return;
 	append(stratified(n, ElementSilt | StateDeposited));
 }
 
 void TidePool::rain()
 {
-	int const n = std::min(params.rainCount, std::min(params.particleCap, MaxPerElement) - numWater);
+	int const n = std::min(params.rainCount, std::min(params.particleCap, MaxWater) - numWater);
 	if (n <= 0) return;
 	append(stratified(n, ElementWater));
 }
@@ -296,10 +324,7 @@ void TidePool::update(double /*dtSeconds*/)
 	// simulated time (slow motion) rather than becoming unstable.
 	if (params.smoothingLength != gridSmoothingLength) allocateGrid();
 	if (!paused || stepRequested) simulateFrame();
-	// The look's fields are rebuilt every frame, paused or not (the water's
-	// surface keeps moving); the fence then covers the simulation and fields.
-	look.updateFields(lookFrame());
-	fenceWrites();
+	fenceWrites();  // the projector's context waits for the simulation's writes
 }
 
 TidePoolLook::Frame TidePool::lookFrame()
@@ -310,6 +335,7 @@ TidePoolLook::Frame TidePool::lookFrame()
 	f.smoothingLength = params.smoothingLength;
 	f.restDensity = params.restDensity;
 	f.grainMm = params.contactDistance;
+	f.speciesTex = speciesTex;
 	f.bindParticles = [this]() { bindPointAttributes(); };
 	return f;
 }
@@ -377,6 +403,8 @@ void TidePool::simulateSubstep(float dt)
 	cellRank.bindBase(GL_SHADER_STORAGE_BUFFER, 4);
 	sortedIndex.bindBase(GL_SHADER_STORAGE_BUFFER, 5);
 	stats.bindBase(GL_SHADER_STORAGE_BUFFER, 6);
+	cellSplit.bindBase(GL_SHADER_STORAGE_BUFFER, 7);
+	speciesBuffer.bindBase(GL_SHADER_STORAGE_BUFFER, 8);
 
 	auto run = [&](ofShader& s, GLuint numGroups, const std::function<void()>& uniforms) {
 		s.begin();
@@ -419,6 +447,10 @@ void TidePool::simulateSubstep(float dt)
 		integrate.setUniform1f("cohesion", params.cohesion);
 		integrate.setUniform1f("contactDistance", params.contactDistance);
 		setUniform1ui(integrate, "stepIndex", stepIndex);
+		integrate.setUniform1f("cellResponseTime", params.cellResponseTime);
+		integrate.setUniform1f("contactTime", params.contactTime);
+		integrate.setUniform1f("affinityAccel", params.affinityAccel);
+		integrate.setUniform1f("bandWidth", params.bandWidth);
 	});
 	stepIndex++;
 }
@@ -447,8 +479,8 @@ void TidePool::readStats()
 
 void TidePool::draw(const ofRectangle& targetPx)
 {
-	// The simulation and the look's fields are written in the main context;
-	// another window's context waits for them before reading.
+	// The simulation writes in the main context; another window's context
+	// waits for those writes before reading.
 	glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
 	if (simulationDone) glWaitSync(simulationDone, 0, GL_TIMEOUT_IGNORED);
 	look.draw(targetPx, lookFrame(), ofGetCurrentWindow().get() == mainWindow);
@@ -477,7 +509,7 @@ void TidePool::drawGui()
 	params.rainCount = ofClamp(params.rainCount, 1, MaxParticles);
 	ImGui::SameLine();
 	if (ImGui::Button(ICON_FA_TINT_SLASH " Drain")) drain();
-	ImGui::SliderInt("Water cap", &params.particleCap, 1000, MaxPerElement);
+	ImGui::SliderInt("Water cap", &params.particleCap, 1000, MaxWater);
 
 	ImGui::SeparatorText("Physics");
 	ImGui::SliderFloat("h (mm)", &params.smoothingLength, 4.0f, 20.0f, "%.1f");
@@ -493,8 +525,8 @@ void TidePool::drawGui()
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
 	ImGui::InputInt("##scatterCount", &params.scatterCount, 1000, 5000);
-	params.scatterCount = ofClamp(params.scatterCount, 1, MaxPerElement);
-	ImGui::SliderInt("Silt cap", &params.siltCap, 1000, MaxPerElement);
+	params.scatterCount = ofClamp(params.scatterCount, 1, MaxSilt);
+	ImGui::SliderInt("Silt cap", &params.siltCap, 1000, MaxSilt);
 	// u_e is kept above u_d (hysteresis of the threshold of motion)
 	ImGui::SliderFloat("Deposition speed u_d (mm/s)", &params.depositionSpeed, 0.0f, 200.0f, "%.1f");
 	ImGui::SliderFloat("Erosion speed u_e (mm/s)", &params.erosionSpeed, 1.0f, 500.0f, "%.1f");
@@ -507,10 +539,22 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Cohesion (mm/s per contact)", &params.cohesion, 0.0f, 50.0f, "%.1f");
 	ImGui::Text("Silt: %d suspended, %d deposited", suspendedSilt, depositedSilt);
 
+	ImGui::SeparatorText("Cells");
+	if (ImGui::Button(ICON_FA_BRAILLE " Scatter cells")) scatterCells(params.founderCells);
+	ImGui::SameLine();
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+	ImGui::InputInt("##cellCount", &params.founderCells, 1000, 10000);
+	params.founderCells = ofClamp(params.founderCells, 1, MaxCells);
+	ImGui::SliderFloat("Affinity A (mm/s\xc2\xb2)", &params.affinityAccel, 0.0f, 500.0f, "%.0f");
+	ImGui::SliderFloat("Affinity band w (mm)", &params.bandWidth, 0.5f, 6.0f, "%.1f");
+	ImGui::SliderFloat("Contact time tau_c (s)", &params.contactTime, 0.01f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
+	ImGui::SliderFloat("Cell response time tau (s)", &params.cellResponseTime, 0.01f, 2.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
+	ImGui::Text("Cells: %d of %d species", numLiving, speciesCount());
+
 	look.drawGui(mainWindow, projectorWindow);
 
 	ImGui::SeparatorText("Performance");
-	ImGui::Text("Particles: water %d / %d, silt %d / %d", numWater, params.particleCap, numSilt, params.siltCap);
+	ImGui::Text("Particles: water %d / %d, silt %d / %d, cells %d", numWater, params.particleCap, numSilt, params.siltCap, numLiving);
 	ImGui::Text("Frame interval: %.2f ms (CPU, held at the refresh rate by vsync)", ofGetLastFrameTime() * 1000.0);
 	ImGui::Text("GPU simulation: %.2f ms", gpuMs);
 	ImGui::Text("Timestep: %.3f ms, %d substeps per frame", lastSubstep * 1000.0, lastSubsteps);
@@ -522,4 +566,180 @@ void TidePool::drawGui()
 	ImGui::Text("Speed: mean %.1f mm/s, max %.0f mm/s", meanSpeed, maxSpeed);
 	ImGui::Text("Max density: %.2f rho0", maxDensity / params.restDensity);
 	ImGui::Text("Simulated time: %.2f s", simTime);
+}
+
+// ---------------------------------------------------------------- cells
+
+float TidePool::gaussian01()
+{
+	// Box-Muller from the seeded generator (platform-independent)
+	float const r1 = std::max(uniform01(), 1e-7f);
+	float const r2 = uniform01();
+	return std::sqrt(-2.0f * std::log(r1)) * std::cos(2.0f * (float)PI * r2);
+}
+
+glm::vec3 TidePool::oklabToLinearSrgb(float L, float C, float hue)
+{
+	// Bjoern Ottosson's published Oklab -> linear sRGB matrices
+	float const a = C * std::cos(hue), b = C * std::sin(hue);
+	float const l_ = L + 0.3963377774f * a + 0.2158037573f * b;
+	float const m_ = L - 0.1055613458f * a - 0.0638541728f * b;
+	float const s_ = L - 0.0894841775f * a - 1.2914855480f * b;
+	float const l = l_ * l_ * l_, m = m_ * m_ * m_, s = s_ * s_ * s_;
+	glm::vec3 const rgb(4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s,
+	                    -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s,
+	                    -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s);
+	return glm::clamp(rgb, glm::vec3(0.0f), glm::vec3(1.0f));
+}
+
+void TidePool::foundSpecies()
+{
+	// Six founders. Their colours follow the dominant hues of the target image
+	// (lime, magenta, lavender, sky blue, gold, pink), stored as Oklab
+	// lightness, chroma and hue; all six lie inside the sRGB gamut. Surface and
+	// receptor vectors are random (components N(0, 0.4^2)), so the affinity of
+	// two species, a sum of 8 products, has a spread of about 0.45. Radii lie at
+	// the low end of the 1 to 2 mm range: 50000 discs of these radii cover about
+	// 27 % of the domain, the least lit area this population can show (the
+	// target is 22 %); lime and magenta, the target's dominant hues, are largest.
+	struct Founder { float L, C, hueDeg, radiusMm; };
+	const Founder founders[] = {
+		{0.80f, 0.17f, 128.0f, 1.15f},  // lime
+		{0.62f, 0.22f, 335.0f, 1.10f},  // magenta
+		{0.72f, 0.10f, 300.0f, 1.00f},  // lavender
+		{0.75f, 0.11f, 235.0f, 1.00f},  // sky blue
+		{0.80f, 0.14f, 85.0f, 1.00f},   // gold
+		{0.75f, 0.12f, 0.0f, 1.00f},    // pink
+	};
+	species.clear();
+	for (const Founder& f : founders) {
+		Species s{};
+		s.look = glm::vec4(f.L, f.C, glm::radians(f.hueDeg), f.radiusMm);
+		for (int k = 0; k < 2; k++) {
+			for (int c = 0; c < 4; c++) s.surface[k][c] = 0.4f * gaussian01();
+			for (int c = 0; c < 4; c++) s.receptor[k][c] = 0.4f * gaussian01();
+		}
+		s.motion = glm::vec4(1.5f, 3.0f, 0.0f, 0.0f);
+		s.metabolism = glm::vec4(0.0f);  // step 3b
+		s.traits = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+		species.push_back(s);
+	}
+	population.assign(species.size(), 0);
+	uploadSpecies();
+}
+
+void TidePool::uploadSpecies()
+{
+	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+	speciesBuffer.updateData(0, species.size() * sizeof(Species), species.data());
+	std::vector<glm::vec4> texels(species.size());
+	for (size_t k = 0; k < species.size(); k++) {
+		const glm::vec4& look = species[k].look;
+		texels[k] = glm::vec4(oklabToLinearSrgb(look.x, look.y, look.z), look.w);
+	}
+	glBindTexture(GL_TEXTURE_2D, speciesTex);
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)texels.size(), 1, GL_RGBA, GL_FLOAT, texels.data());
+	glBindTexture(GL_TEXTURE_2D, 0);
+	fenceWrites();
+}
+
+void TidePool::scatterCells(int n)
+{
+	n = std::min(n, std::max(MaxCells - numLiving, 0));
+	if (n <= 0 || species.empty()) return;
+	std::vector<Particle> added = stratified(n, ElementCell);
+	for (Particle& p : added) {
+		p.species = (uint32_t)(rng() % species.size());
+		p.heading = 2.0f * (float)PI * uniform01();
+		p.energy = 0.0f;
+		p.age = 0.0f;
+	}
+	append(added);
+}
+
+float TidePool::affinity(int a, int b) const
+{
+	const Species& A = species[a];
+	const Species& B = species[b];
+	float const d = glm::dot(A.receptor[0], B.surface[0]) + glm::dot(A.receptor[1], B.surface[1]);
+	return ofClamp(d, -1.0f, 1.0f);
+}
+
+void TidePool::setAffinity(int a, int b, float value)
+{
+	// Changes receptor_a along surface_b and surface_b along receptor_a by equal
+	// amounts t (r' = r + t s/|s|^2, s' = s + t r/|r|^2), the smallest joint change
+	// of this form. The new product is d + 2t + c t^2 with c = d/(|r|^2 |s|^2), so
+	// t = (v - d)/(1 + sqrt(1 + c (v - d))). If that root does not exist, only the
+	// receptor changes: r' = r + (v - d) s/|s|^2. Other affinities of a's receptor
+	// and b's surface change with them; that is what a genome-based table implies.
+	Species& A = species[a];
+	Species& B = species[b];
+	auto dot8 = [](const glm::vec4* x, const glm::vec4* y) { return glm::dot(x[0], y[0]) + glm::dot(x[1], y[1]); };
+	glm::vec4 r[2] = {A.receptor[0], A.receptor[1]};
+	glm::vec4 s[2] = {B.surface[0], B.surface[1]};
+	float const d = dot8(r, s);
+	float const rr = dot8(r, r), ss = dot8(s, s);
+	float const delta = value - d;
+	if (ss < 1e-8f) return;
+	float const c = rr > 1e-8f ? d / (rr * ss) : 0.0f;
+	float const disc = 1.0f + c * delta;
+	if (rr > 1e-8f && disc >= 0.0f) {
+		float const t = delta / (1.0f + std::sqrt(disc));
+		for (int k = 0; k < 2; k++) {
+			A.receptor[k] = r[k] + (t / ss) * s[k];
+			B.surface[k] = s[k] + (t / rr) * r[k];
+		}
+	} else {
+		for (int k = 0; k < 2; k++) A.receptor[k] = r[k] + (delta / ss) * s[k];
+	}
+	uploadSpecies();
+}
+
+void TidePool::drawSpeciesGui()
+{
+	int const n = speciesCount();
+	std::vector<ImVec4> colors(n);
+	for (int k = 0; k < n; k++) {
+		const glm::vec4& look = species[k].look;
+		glm::vec3 const lin = oklabToLinearSrgb(look.x, look.y, look.z);
+		colors[k] = ImVec4(std::pow(lin.x, 1.0f / 2.2f), std::pow(lin.y, 1.0f / 2.2f), std::pow(lin.z, 1.0f / 2.2f), 1.0f);
+	}
+	std::vector<int> order(n);
+	std::iota(order.begin(), order.end(), 0);
+	std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return speciesPopulation(x) > speciesPopulation(y); });
+
+	ImGui::Text("%d species, %d cells", n, numLiving);
+	if (ImGui::BeginTable("species", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+		ImGui::TableSetupColumn("");
+		ImGui::TableSetupColumn("Species");
+		ImGui::TableSetupColumn("Cells");
+		ImGui::TableSetupColumn("Radius");
+		ImGui::TableHeadersRow();
+		for (int k : order) {
+			ImGui::TableNextRow();
+			ImGui::TableNextColumn();
+			ImGui::ColorButton(("##sw" + std::to_string(k)).c_str(), colors[k], ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder,
+			                   ImVec2(ImGui::GetFontSize(), ImGui::GetFontSize()));
+			ImGui::TableNextColumn();
+			ImGui::Text("#%d", k);
+			ImGui::TableNextColumn();
+			ImGui::Text("%d", speciesPopulation(k));
+			ImGui::TableNextColumn();
+			ImGui::Text("%.2f mm", species[k].look.w);
+		}
+		ImGui::EndTable();
+	}
+
+	// Affinity among the listed species: row = the species that is drawn (its
+	// receptor), column = the species it is drawn to (its surface).
+	int const m = std::min(n, 10);
+	ImGui::SeparatorText("Affinity (row drawn to column)");
+	std::vector<ImVec4> shown(m);
+	for (int k = 0; k < m; k++) shown[k] = colors[order[k]];
+	float const side = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 18.0f);
+	SiltMatrixEditor::draw("affinity", m, shown,
+		[&](int row, int col) { return (double)affinity(order[row], order[col]); },
+		[&](int row, int col, double v) { setAffinity(order[row], order[col], (float)v); },
+		0.1, ImVec2(side, side));
 }

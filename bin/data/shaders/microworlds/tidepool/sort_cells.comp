@@ -1,7 +1,7 @@
-// Tide pool grid build, pass 5: order the indices inside each cell by
-// (element, index): water first, then silt, each ascending. Water-first
-// order lets the water passes stop at the first non-water particle of a cell
-// instead of scanning past every silt grain. The ranks from pass 2 depend on the order in which atomic increments were
+// Tide pool grid build, pass 5: order the indices inside each grid cell by
+// (element, index): water, then silt, then cells, each ascending, and record
+// where the silt and the cells begin (cellSplit), so each pass reads only the
+// elements it needs. The ranks from pass 2 depend on the order in which atomic increments were
 // served; sorting each cell's (short) slot range makes the particle order, and
 // therefore every floating-point summation order, reproducible from run to run.
 #version 430
@@ -28,4 +28,9 @@ void main()
 		}
 		sortedIndex[j] = v;
 	}
+	uint siltBegin = begin;
+	while (siltBegin < end && elementOf(pa[sortedIndex[siltBegin]]) == ElementWater) siltBegin++;
+	uint cellBegin = siltBegin;
+	while (cellBegin < end && elementOf(pa[sortedIndex[cellBegin]]) == ElementSilt) cellBegin++;
+	cellSplit[c] = uvec2(siltBegin, cellBegin);
 }

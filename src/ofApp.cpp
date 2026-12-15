@@ -84,6 +84,7 @@ void ofApp::setup() {
 	SiltWindow::registerWindow("Status", &showStatusWindow);
 	SiltWindow::registerWindow(SiltStylePreview::Title, &showStylePreview);
 	SiltWindow::registerWindow("Microworld", &showMicroworldWindow);
+	SiltWindow::registerWindow("Species", &showSpeciesWindow);
 	SiltWindow::setup();
 
 	// Tide-pool microworld on the test terrain (development without the Kinect)
@@ -173,6 +174,7 @@ void ofApp::draw()
 		}
 		stylePreview.draw(&showStylePreview);
 		drawMicroworldWindow();
+		drawSpeciesWindow();
 		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
@@ -225,6 +227,7 @@ void ofApp::drawMenuBar()
 		changed |= ImGui::MenuItem("Sandbox", nullptr, &showSandboxWindow);
 		changed |= ImGui::MenuItem("Status", nullptr, &showStatusWindow);
 		changed |= ImGui::MenuItem("Microworld", nullptr, &showMicroworldWindow);
+		changed |= ImGui::MenuItem("Species", nullptr, &showSpeciesWindow);
 		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
 		if (changed) {
 			SiltWindow::markDirty();
@@ -302,6 +305,28 @@ void ofApp::drawMicroworldWindow()
 				ImGui::TextDisabled("GPU frame: measuring...");
 				ImGui::TextDisabled("  main window (simulation included), projector");
 			}
+		} else {
+			SiltStyle::statusText(SiltStyle::Status::Warning,
+				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",
+				tidePool.name().c_str());
+		}
+	}
+	SiltWindow::end();
+}
+
+void ofApp::drawSpeciesWindow()
+{
+	if (!showSpeciesWindow) {
+		return;
+	}
+	float const width = ImGui::GetFontSize() * 22;
+	ImGui::SetNextWindowSize(ImVec2(width, ImGui::GetFontSize() * 34), ImGuiCond_FirstUseEver);
+	// First use: at the right edge, clear of the Microworld window
+	ImGui::SetNextWindowPos(ImVec2(ofGetWidth() - width - ImGui::GetFontSize(), ImGui::GetFrameHeight() * 2.0f),
+	                        ImGuiCond_FirstUseEver);
+	if (SiltWindow::begin("Species", &showSpeciesWindow)) {
+		if (microworldActive()) {
+			tidePool.drawSpeciesGui();
 		} else {
 			SiltStyle::statusText(SiltStyle::Status::Warning,
 				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",

@@ -2,8 +2,8 @@
 // included) and pressure from the equation of state
 //   p = stiffness * max(0, rho - rho0),
 // clamped at zero so that pressure never pulls particles together.
-// Water only: silt does not act on the water (one-way coupling), so silt
-// neighbours are skipped and silt particles get no density or pressure.
+// Water only: silt and cells do not act on the water (one-way coupling), so
+// they are skipped as neighbours and get no density or pressure.
 #version 430
 layout(local_size_x = 256) in;
 #pragma include "common.glsl"
@@ -29,8 +29,7 @@ void main()
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			for (uint j = cellStart[c]; j < cellStart[c + 1u]; j++) {
-				if (!isWater(pb[j])) break;      // cells hold water first (sort_cells.comp)
+			for (uint j = cellStart[c]; j < cellSplit[c].x; j++) {  // water only
 				vec2 r = xi - pb[j].pos;
 				rho += pb[j].mass * poly6(dot(r, r), h);
 			}

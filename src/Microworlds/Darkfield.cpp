@@ -45,7 +45,7 @@ void Darkfield::setup()
 {
 	brightShader.load(ShaderDir + "fullscreen.vert", ShaderDir + "bright.frag");
 	blurShader.load(ShaderDir + "fullscreen.vert", ShaderDir + "blur.frag");
-	opticsShader.load(ShaderDir + "fullscreen.vert", ShaderDir + "optics.frag");
+	presentShader.load(ShaderDir + "fullscreen.vert", ShaderDir + "present.frag");
 }
 
 Darkfield::Target& Darkfield::current()
@@ -130,9 +130,9 @@ void Darkfield::present(const ofRectangle& targetPx, float pxPerMm, const Optics
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 	}
 	blurShader.end();
-	markPass("glow");
+	markPass("halo");
 
-	// 2. Optics, added to the window inside targetPx (GL's origin is bottom left)
+	// 2. Present, added to the window inside targetPx (GL's origin is bottom left)
 	glBindFramebuffer(GL_FRAMEBUFFER, saved);
 	int const winH = ofGetHeight();
 	glm::ivec2 const origin((int)std::round(targetPx.x), winH - (int)std::round(targetPx.y) - t.size.y);
@@ -140,28 +140,20 @@ void Darkfield::present(const ofRectangle& targetPx, float pxPerMm, const Optics
 	glEnable(GL_BLEND);
 	glBlendEquation(GL_FUNC_ADD);
 	glBlendFunc(GL_ONE, GL_ONE);
-	opticsShader.begin();
+	presentShader.begin();
 	bindTexture(0, t.sceneTex);
 	bindTexture(1, t.glowTex[0]);
-	opticsShader.setUniform1i("scene", 0);
-	opticsShader.setUniform1i("glow", 1);
-	opticsShader.setUniform2f("origin", origin.x, origin.y);
-	opticsShader.setUniform2f("size", t.size.x, t.size.y);
-	opticsShader.setUniform1f("tapPx", ofClamp(optics.tapMm * pxPerMm, 1.0f, 2.0f));
-	// Edge effects fade where the image holds less than about 3 px per mm:
-	// the features they act on (a 1 mm shoreline, 1.5 mm grains) are then
-	// only a pixel or two across and would shimmer.
-	opticsShader.setUniform1f("edgeFade", ofClamp((pxPerMm - 1.5f) / 1.5f, 0.0f, 1.0f));
-	opticsShader.setUniform1f("rimGain", optics.rimGain);
-	opticsShader.setUniform1f("fringeGain", optics.fringeGain);
-	opticsShader.setUniform1f("halation", optics.halation);
-	opticsShader.setUniform1f("veil", optics.veil);
-	opticsShader.setUniform1f("exposure", optics.exposure);
-	opticsShader.setUniform1f("contrast", optics.contrast);
-	opticsShader.setUniform1f("blackLevel", optics.blackLevel);
+	presentShader.setUniform1i("scene", 0);
+	presentShader.setUniform1i("glow", 1);
+	presentShader.setUniform2f("origin", origin.x, origin.y);
+	presentShader.setUniform2f("size", t.size.x, t.size.y);
+	presentShader.setUniform1f("glowGain", optics.glowGain);
+	presentShader.setUniform1f("exposure", optics.exposure);
+	presentShader.setUniform1f("knee", optics.knee);
+	presentShader.setUniform1f("blackLevel", optics.blackLevel);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
-	opticsShader.end();
-	markPass("optics");
+	presentShader.end();
+	markPass("present");
 
 	bindTexture(1, 0);
 	bindTexture(0, 0);

@@ -1,5 +1,6 @@
 /***********************************************************************
-TidePool.h - the tide-pool microworld (concept 1: water on a terrain)
+TidePool.h - the tide-pool microworld: water, silt and cells in one
+particle engine
 
 Water is a two-dimensional SPH fluid in the plane of the sandbox. A
 particle's position is the footprint of a parcel of water; where water is
@@ -15,6 +16,17 @@ below. Only the physics is explicit.
                         - g grad(H)                               (H: terrain height)
                         - bedFriction v_i
                         + wall repulsion
+Silt (concept 2) is carried by the water, deposited and eroded by speed
+thresholds. Cells (concept 3) are the third element: each belongs to a
+species, a genome in a GPU species table. Between cells i and j, with
+contact distance d = R_i + R_j and band width w:
+  contact     a_i += (d - r)/tau_c^2 r_hat                    (r < d)
+  affinity    a_i -= A alpha_ij B((r - d)/w) r_hat            (d <= r < d + w)
+              alpha_ij = clamp(receptor_i . surface_j, -1, 1)
+              B(x) = 16 x^2 (1 - x)^2
+and each cell is dragged towards the local water velocity, damped by the
+bed, and propelled along a persistent random heading. Nothing places or
+draws a group of cells: patches form from these forces alone.
 All of it runs as compute shaders on particles held in shader storage
 buffers, with a uniform grid (cell size h) rebuilt on the GPU every substep.
 The formulation, constants and references are recorded in docs/PROCESS_NOTES.md.
@@ -60,6 +72,12 @@ public:
 		float driftFloorSpeed = 2.0f;     // mm/s: water speed the drift amplitude never falls below
 		float cohesion = 5.0f;            // mm/s added to u_e per deposited grain in contact
 		float contactDistance = 1.5f;     // d_c, mm (grain-cluster diameter)
+		// Cells (concept 3)
+		int founderCells = 50000;         // cells scattered at reset
+		float cellResponseTime = 0.1f;    // tau, s (drag towards the water velocity)
+		float contactTime = 0.02f;        // tau_c, s (contact repulsion stiffness 1/tau_c^2)
+		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
+		float bandWidth = 4.0f;           // w, mm (limited to h - d)
 		int maxSubsteps = 40;             // per frame
 		uint32_t seed = 1;                // emission random seed
 	};
@@ -77,14 +95,34 @@ public:
 		float waterFraction;  // silt: Shepard sum of the water
 		float waterSpeed;     // silt: local water speed, mm/s
 		glm::vec2 drift;      // silt: turbulent drift velocity, mm/s
+		uint32_t species;     // cell: species slot
+		float energy;         // cell: stored energy (step 3b)
+		float age;            // cell: s
+		float heading;        // cell: direction of self-propulsion, radians
 	};
-	static_assert(sizeof(Particle) == 56, "Particle must match the std430 layout");
+	static_assert(sizeof(Particle) == 72, "Particle must match the std430 layout");
 	static constexpr uint32_t ElementWater = 0u;
 	static constexpr uint32_t ElementSilt = 1u;
+	static constexpr uint32_t ElementCell = 2u;
 	static constexpr uint32_t StateDeposited = 0x100u;
 
-	static constexpr int MaxParticles = 200000;   // storage capacity
-	static constexpr int MaxPerElement = MaxParticles / 2;  // upper limit of each cap
+	// A species: a genome in the GPU species table. Mirrors species.glsl.
+	static constexpr int GenomeVectorLength = 8;
+	struct Species {
+		glm::vec4 look;         // Oklab L, C, hue (radians); radius, mm
+		glm::vec4 surface[2];
+		glm::vec4 receptor[2];
+		glm::vec4 motion;       // speed mm/s, heading persistence s, -, -
+		glm::vec4 metabolism;   // photosynthesis, upkeep 1/s, division energy, lifespan s
+		glm::vec4 traits;       // adhesion, mutation probability, -, alive
+	};
+	static_assert(sizeof(Species) == 128, "Species must match the std430 layout");
+	static constexpr int MaxSpecies = 1024;
+
+	static constexpr int MaxParticles = 400000;  // storage capacity, all elements
+	static constexpr int MaxWater = 100000;      // upper limits of the caps
+	static constexpr int MaxSilt = 250000;
+	static constexpr int MaxCells = 250000;
 	static constexpr double FrameStepSeconds = 1.0 / 60.0;  // simulated time per update()
 	static constexpr float CflNumber = 0.4f;
 
@@ -102,7 +140,17 @@ public:
 
 	void rain();
 	void scatterSilt();  // deposited silt sprinkled evenly over the domain
-	void drain();        // removes all water; silt stays
+	void drain();        // removes all water; silt and cells stay
+	void scatterCells(int n);  // cells of the living species, spread evenly
+
+	// Species (the Species window)
+	int speciesCount() const { return (int)species.size(); }
+	const Species& speciesAt(int s) const { return species[s]; }
+	int speciesPopulation(int s) const { return s < (int)population.size() ? population[s] : 0; }
+	float affinity(int a, int b) const;          // clamp(receptor_a . surface_b, -1, 1)
+	void setAffinity(int a, int b, float value); // adjusts receptor_a and surface_b
+	static glm::vec3 oklabToLinearSrgb(float L, float C, float hue);
+	void drawSpeciesGui();
 	void setPaused(bool p) { paused = p; }
 	void stepOnce() { stepRequested = true; }
 
@@ -145,7 +193,14 @@ private:
 	double emitterCarry = 0.0;  // fractional water particles owed by the emitter
 	double siltCarry = 0.0;     // fractional silt grains owed by the emitter
 
-	ofBufferObject particlesA, particlesB, cellCount, cellStart, cellRank, sortedIndex, stats;
+	ofBufferObject particlesA, particlesB, cellCount, cellStart, cellRank, sortedIndex, stats, cellSplit;
+	ofBufferObject speciesBuffer;
+	GLuint speciesTex = 0;  // per species: linear sRGB colour and radius (for drawing)
+	std::vector<Species> species;  // the table, authoritative on the CPU in step 3a
+	std::vector<int> population;   // cells per species
+	void foundSpecies();
+	void uploadSpecies();
+	float gaussian01();
 	ofShader clearCells, count, scan, scatter, sortCells, gather, density, integrate;
 	// Point rendering reads the particle buffer as vertex attributes. The main
 	// and projector windows share buffers but not vertex array objects, so each
@@ -168,6 +223,7 @@ private:
 	int numParticles = 0;      // all elements
 	int numWater = 0;
 	int numSilt = 0;
+	int numLiving = 0;         // cells
 	uint32_t nextId = 0;
 	uint32_t stepIndex = 0;    // substeps since reset (GPU random-number stream)
 	std::mt19937 rng;
