@@ -88,6 +88,7 @@ void ofApp::setup() {
 
 	// Tide-pool microworld on the test terrain (development without the Kinect)
 	testTerrain.setup(Microworlds::DefaultDomainMm);
+	tidePool.setWindows(ofGetCurrentWindow().get(), projWindow.get());
 	tidePool.setup(Microworlds::DefaultDomainMm);
 	tidePool.setTerrain(testTerrain.texture());
 	tidePool.setEmitter(testTerrain.channelHead(), testTerrain.channelDirection());
@@ -157,9 +158,10 @@ void ofApp::draw()
 	ofPopMatrix();
 
 	if (microworldActive()) {
-		// Development view: water over a dim grey shading of the terrain height
+		// Development view: the darkfield image, optionally over a dim grey
+		// shading of the terrain height (the projector never shows the terrain)
 		ofRectangle target = fitDomain(Microworlds::DefaultDomainMm, ofRectangle(0, 0, ofGetWidth(), ofGetHeight()));
-		testTerrain.draw(target);
+		if (tidePool.look.params.showTerrain) testTerrain.draw(target);
 		tidePool.draw(target);
 	}
 
@@ -273,7 +275,7 @@ void ofApp::drawProjectorContent()
 		boidGameController.drawProjectorWindow();
 	}
 	if (microworldActive()) {
-		// The sand itself is the terrain on the installation: water only, on black
+		// The sand itself is the terrain on the installation: the darkfield image on black
 		ofClear(0, 0, 0, 255);
 		tidePool.draw(fitDomain(Microworlds::DefaultDomainMm, ofRectangle(0, 0, ofGetWidth(), ofGetHeight())));
 		return;

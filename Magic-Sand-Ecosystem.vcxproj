@@ -253,6 +253,8 @@
     <ClCompile Include="src\Diagnostics\GpuFrameTimer.cpp" />
     <ClCompile Include="src\Microworlds\TestTerrain.cpp" />
     <ClCompile Include="src\Microworlds\TidePool.cpp" />
+    <ClCompile Include="src\Microworlds\TidePoolLook.cpp" />
+    <ClCompile Include="src\Microworlds\Darkfield.cpp" />
     <ClCompile Include="src\Gui\SiltWindow.cpp" />
     <ClCompile Include="src\Settings\SiltSettings.cpp" />
     <ClCompile Include="src\Games\BoidGameController.cpp" />
@@ -335,6 +337,8 @@
     <ClInclude Include="src\Microworlds\Microworld.h" />
     <ClInclude Include="src\Microworlds\TestTerrain.h" />
     <ClInclude Include="src\Microworlds\TidePool.h" />
+    <ClInclude Include="src\Microworlds\TidePoolLook.h" />
+    <ClInclude Include="src\Microworlds\Darkfield.h" />
     <ClInclude Include="src\Gui\SiltWindow.h" />
     <ClInclude Include="src\Settings\SiltSettings.h" />
     <ClInclude Include="src\Games\BoidGameController.h" />

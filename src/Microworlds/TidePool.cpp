@@ -46,6 +46,8 @@ void TidePool::setup(const ofRectangle& domainMm)
 	loadShaders();
 
 	glGenQueries(4, timerQueries);
+	look.setup(domain);
+	if (!mainWindow) mainWindow = ofGetCurrentWindow().get();
 	reset();
 }
 
@@ -64,11 +66,11 @@ void TidePool::bindPointAttributes()
 	glBindVertexArray(vao);
 	glBindBuffer(GL_ARRAY_BUFFER, particlesA.getId());
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, pos));
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, vel));
 	glVertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, density));
 	glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, flags));
-	glEnableVertexAttribArray(0);
-	glEnableVertexAttribArray(4);
-	glEnableVertexAttribArray(5);
+	glVertexAttribIPointer(6, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, id));
+	for (GLuint location : {0u, 1u, 4u, 5u, 6u}) glEnableVertexAttribArray(location);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
@@ -96,8 +98,6 @@ void TidePool::loadShaders()
 	loadCompute(gather, "gather.comp");
 	loadCompute(density, "density.comp");
 	loadCompute(integrate, "integrate.comp");
-	pointShader.load(ShaderDir + "particles.vert", ShaderDir + "particles.frag");
-	siltShader.load(ShaderDir + "silt.vert", ShaderDir + "silt.frag");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -295,7 +295,27 @@ void TidePool::update(double /*dtSeconds*/)
 	// exceeded, the substep stays at the CFL limit and the frame covers less
 	// simulated time (slow motion) rather than becoming unstable.
 	if (params.smoothingLength != gridSmoothingLength) allocateGrid();
-	if (paused && !stepRequested) return;
+	if (!paused || stepRequested) simulateFrame();
+	// The look's fields are rebuilt every frame, paused or not (the water's
+	// surface keeps moving); the fence then covers the simulation and fields.
+	look.updateFields(lookFrame());
+	fenceWrites();
+}
+
+TidePoolLook::Frame TidePool::lookFrame()
+{
+	TidePoolLook::Frame f;
+	f.domain = &domain;
+	f.numParticles = numParticles;
+	f.smoothingLength = params.smoothingLength;
+	f.restDensity = params.restDensity;
+	f.grainMm = params.contactDistance;
+	f.bindParticles = [this]() { bindPointAttributes(); };
+	return f;
+}
+
+void TidePool::simulateFrame()
+{
 
 	double const dtLimit = cflSubstep();
 	int substeps = (int)std::ceil(FrameStepSeconds / dtLimit);
@@ -338,7 +358,6 @@ void TidePool::update(double /*dtSeconds*/)
 	}
 	simTime += dt * substeps;
 	readStats();
-	fenceWrites();
 }
 
 void TidePool::setCommonUniforms(const ofShader& s) const
@@ -428,51 +447,11 @@ void TidePool::readStats()
 
 void TidePool::draw(const ofRectangle& targetPx)
 {
-	if (numParticles == 0) return;
-	glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+	// The simulation and the look's fields are written in the main context;
+	// another window's context waits for them before reading.
+	glMemoryBarrier(GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
 	if (simulationDone) glWaitSync(simulationDone, 0, GL_TIMEOUT_IGNORED);
-
-	float const pxPerMm = targetPx.width / domain.width;
-	float const spacing = 1.0f / std::sqrt(params.restDensity);  // mm between particles at rest
-	ImVec4 const accent = SiltStyle::color(SiltStyle::Token::Accent);
-
-	ofPushStyle();
-	ofPushMatrix();
-	ofTranslate(targetPx.x, targetPx.y);
-	ofScale(pxPerMm, targetPx.height / domain.height);
-	ofTranslate(-domain.x, -domain.y);
-
-	glEnable(GL_PROGRAM_POINT_SIZE);
-	glEnable(GL_BLEND);
-	glBlendEquation(GL_MAX);  // a pixel shows the brightest particle covering it
-	glBlendFunc(GL_ONE, GL_ONE);
-	pointShader.begin();
-	pointShader.setUniform1f("pointSizePx", std::max(2.0f, 2.0f * spacing * pxPerMm));
-	pointShader.setUniform1f("restDensity", params.restDensity);
-	pointShader.setUniform3f("colour", accent.x, accent.y, accent.z);
-	pointShader.setUniform1f("intensity", 0.6f);
-	bindPointAttributes();
-	glDrawArrays(GL_POINTS, 0, numParticles);
-	glBindVertexArray(0);
-	pointShader.end();
-	glBlendEquation(GL_FUNC_ADD);
-
-	// Silt over the water: small grey points, alpha-blended
-	if (numSilt > 0) {
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-		siltShader.begin();
-		siltShader.setUniform1f("pointSizePx", std::max(2.0f, 1.3f * params.contactDistance * pxPerMm));
-		siltShader.setUniform1f("suspendedGrey", 0.75f);
-		siltShader.setUniform1f("depositedGrey", 0.5f);
-		bindPointAttributes();
-		glDrawArrays(GL_POINTS, 0, numParticles);
-		glBindVertexArray(0);
-		siltShader.end();
-	}
-	glDisable(GL_PROGRAM_POINT_SIZE);
-
-	ofPopMatrix();
-	ofPopStyle();
+	look.draw(targetPx, lookFrame(), ofGetCurrentWindow().get() == mainWindow);
 }
 
 void TidePool::drawGui()
@@ -527,6 +506,8 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Drift floor speed (mm/s)", &params.driftFloorSpeed, 0.0f, 20.0f, "%.1f");
 	ImGui::SliderFloat("Cohesion (mm/s per contact)", &params.cohesion, 0.0f, 50.0f, "%.1f");
 	ImGui::Text("Silt: %d suspended, %d deposited", suspendedSilt, depositedSilt);
+
+	look.drawGui(mainWindow, projectorWindow);
 
 	ImGui::SeparatorText("Performance");
 	ImGui::Text("Particles: water %d / %d, silt %d / %d", numWater, params.particleCap, numSilt, params.siltCap);

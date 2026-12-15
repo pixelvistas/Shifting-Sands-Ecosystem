@@ -26,6 +26,7 @@ under the GNU General Public License, version 2 or later (see COPYING).
 #pragma once
 
 #include "Microworld.h"
+#include "TidePoolLook.h"
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -106,6 +107,15 @@ public:
 	void stepOnce() { stepRequested = true; }
 
 	Parameters params;
+	TidePoolLook look;
+
+	// The windows the microworld draws in: the main window (with the
+	// interface) and the projector window. Set once by the application.
+	void setWindows(const ofAppBaseWindow* main, const ofAppBaseWindow* projector)
+	{
+		mainWindow = main;
+		projectorWindow = projector;
+	}
 
 	int particleCount() const { return numParticles; }
 	double substepSeconds() const { return lastSubstep; }
@@ -117,6 +127,7 @@ private:
 	void loadShaders();
 	void emit(double simSeconds);
 	void append(const std::vector<Particle>& added);
+	void simulateFrame();
 	void simulateSubstep(float dt);
 	void setCommonUniforms(const ofShader& s) const;
 	double cflSubstep() const;
@@ -136,7 +147,6 @@ private:
 
 	ofBufferObject particlesA, particlesB, cellCount, cellStart, cellRank, sortedIndex, stats;
 	ofShader clearCells, count, scan, scatter, sortCells, gather, density, integrate;
-	ofShader pointShader, siltShader;
 	// Point rendering reads the particle buffer as vertex attributes. The main
 	// and projector windows share buffers but not vertex array objects, so each
 	// window has its own VAO. A buffer written in the main context is guaranteed
@@ -147,6 +157,9 @@ private:
 	GLsync simulationDone = nullptr;
 	void bindPointAttributes();
 	void fenceWrites();
+	TidePoolLook::Frame lookFrame();
+	const ofAppBaseWindow* mainWindow = nullptr;
+	const ofAppBaseWindow* projectorWindow = nullptr;
 
 	glm::ivec2 gridSize{0, 0};
 	int numCells = 0;

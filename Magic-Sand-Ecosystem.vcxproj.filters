@@ -19,6 +19,12 @@
 		<ClCompile Include="src\Microworlds\TidePool.cpp">
 			<Filter>src\Microworlds</Filter>
 		</ClCompile>
+		<ClCompile Include="src\Microworlds\TidePoolLook.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Microworlds\Darkfield.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
 		<ClCompile Include="src\Gui\SiltWindow.cpp">
 			<Filter>src\Gui</Filter>
 		</ClCompile>
@@ -822,6 +828,12 @@
 			<Filter>src\Microworlds</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Microworlds\TidePool.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\TidePoolLook.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\Darkfield.h">
 			<Filter>src\Microworlds</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Gui\SiltWindow.h">
