@@ -109,6 +109,7 @@ ofRectangle ofApp::fitDomain(const ofRectangle& domain, const ofRectangle& area)
 
 
 void ofApp::update() {
+	frameTimer.beginMain();
     // Call kinectProjector->update() first during the update function()
 	kinectProjector->update();
    	sandSurfaceRenderer->update();
@@ -173,6 +174,7 @@ void ofApp::draw()
 		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
+	frameTimer.endMain();
 }
 
 void ofApp::updateMainWindowROI()
@@ -257,6 +259,13 @@ void ofApp::drawAboutPopup()
 
 void ofApp::drawProjWindow(ofEventArgs &args) 
 {
+	frameTimer.beginProjector();
+	drawProjectorContent();
+	frameTimer.endProjector();
+}
+
+void ofApp::drawProjectorContent()
+{
 	if (kinectProjector->GetApplicationState() == KinectProjector::APPLICATION_STATE_RUNNING)
 	{
 		sandSurfaceRenderer->drawProjectorWindow();
@@ -281,6 +290,16 @@ void ofApp::drawMicroworldWindow()
 	if (SiltWindow::begin("Microworld", &showMicroworldWindow)) {
 		if (microworldActive()) {
 			tidePool.drawGui();
+			// Appended to the Performance section that ends the microworld's controls
+			// (two lines in both cases, so the window's first-use size fits them)
+			if (frameTimer.valid()) {
+				ImGui::Text("GPU frame: %.2f ms, both windows", frameTimer.totalMs());
+				ImGui::Text("  main window %.2f ms (simulation included), projector %.2f ms",
+				            frameTimer.mainMs(), frameTimer.projectorMs());
+			} else {
+				ImGui::TextDisabled("GPU frame: measuring...");
+				ImGui::TextDisabled("  main window (simulation included), projector");
+			}
 		} else {
 			SiltStyle::statusText(SiltStyle::Status::Warning,
 				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",

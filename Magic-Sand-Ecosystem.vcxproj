@@ -250,6 +250,7 @@
     <ClCompile Include="src\Gui\SiltMatrixEditor.cpp" />
     <ClCompile Include="src\Gui\SiltStyle.cpp" />
     <ClCompile Include="src\Gui\SiltStylePreview.cpp" />
+    <ClCompile Include="src\Diagnostics\GpuFrameTimer.cpp" />
     <ClCompile Include="src\Microworlds\TestTerrain.cpp" />
     <ClCompile Include="src\Microworlds\TidePool.cpp" />
     <ClCompile Include="src\Gui\SiltWindow.cpp" />
@@ -330,6 +331,7 @@
     <ClInclude Include="src\Gui\SiltMatrixEditor.h" />
     <ClInclude Include="src\Gui\SiltStyle.h" />
     <ClInclude Include="src\Gui\SiltStylePreview.h" />
+    <ClInclude Include="src\Diagnostics\GpuFrameTimer.h" />
     <ClInclude Include="src\Microworlds\Microworld.h" />
     <ClInclude Include="src\Microworlds\TestTerrain.h" />
     <ClInclude Include="src\Microworlds\TidePool.h" />

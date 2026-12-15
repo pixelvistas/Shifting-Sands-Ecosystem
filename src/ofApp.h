@@ -30,6 +30,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Gui/SiltStylePreview.h"
 #include "Microworlds/TestTerrain.h"
 #include "Microworlds/TidePool.h"
+#include "Diagnostics/GpuFrameTimer.h"
 
 // SILT version (main.cpp)
 extern const std::string SiltVersion;
@@ -69,6 +70,9 @@ private:
 	// the empty sandbox view, while no Kinect is connected and the app is in setup.
 	TestTerrain testTerrain;
 	TidePool tidePool;
+	// GPU time of each frame, both windows (shown in the Microworld window)
+	GpuFrameTimer frameTimer;
+	void drawProjectorContent();
 	bool microworldActive() const;
 	bool showMicroworldWindow = true;
 	void drawMicroworldWindow();

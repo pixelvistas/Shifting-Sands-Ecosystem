@@ -429,7 +429,8 @@ void TidePool::drawGui()
 
 	ImGui::SeparatorText("Performance");
 	ImGui::Text("Particles: %d / %d", numParticles, params.particleCap);
-	ImGui::Text("Frame time: %.2f ms (simulation on GPU %.2f ms)", ofGetLastFrameTime() * 1000.0, gpuMs);
+	ImGui::Text("Frame interval: %.2f ms (CPU, held at the refresh rate by vsync)", ofGetLastFrameTime() * 1000.0);
+	ImGui::Text("GPU simulation: %.2f ms", gpuMs);
 	ImGui::Text("Timestep: %.3f ms, %d substeps per frame", lastSubstep * 1000.0, lastSubsteps);
 	if (capped) {
 		double const realTime = lastSubstep * lastSubsteps / FrameStepSeconds;

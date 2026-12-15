@@ -10,6 +10,9 @@
 		<ClCompile Include="src\Gui\SiltStylePreview.cpp">
 			<Filter>src\Gui</Filter>
 		</ClCompile>
+		<ClCompile Include="src\Diagnostics\GpuFrameTimer.cpp">
+			<Filter>src\Diagnostics</Filter>
+		</ClCompile>
 		<ClCompile Include="src\Microworlds\TestTerrain.cpp">
 			<Filter>src\Microworlds</Filter>
 		</ClCompile>
@@ -242,6 +245,9 @@
 		</Filter>
 		<Filter Include="src\Gui">
 			<UniqueIdentifier>{78B8DF1D-4810-5237-B68A-0DD79590EDF3}</UniqueIdentifier>
+		</Filter>
+		<Filter Include="src\Diagnostics">
+			<UniqueIdentifier>{8C1E5B27-4A93-4F6D-B0E2-7D35A9C46F18}</UniqueIdentifier>
 		</Filter>
 		<Filter Include="src\Microworlds">
 			<UniqueIdentifier>{3F2A9C64-7E1B-4D58-9A0C-5B6E8D2F1A47}</UniqueIdentifier>
@@ -805,6 +811,9 @@
 		</ClInclude>
 		<ClInclude Include="src\Gui\SiltStylePreview.h">
 			<Filter>src\Gui</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Diagnostics\GpuFrameTimer.h">
+			<Filter>src\Diagnostics</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Microworlds\Microworld.h">
 			<Filter>src\Microworlds</Filter>
