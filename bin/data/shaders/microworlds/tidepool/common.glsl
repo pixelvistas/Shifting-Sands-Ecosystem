@@ -57,6 +57,13 @@ layout(std430, binding = 6) buffer Stats {
 // first cell. A grid cell's range [cellStart[c], cellStart[c + 1]) holds its
 // water, then its silt, then its cells.
 layout(std430, binding = 7) buffer CellSplit { uvec2 cellSplit[]; };
+// Life (step 3b): births and deaths over the frame, and the census of each
+// species, counted after the frame's last substep. Cleared by the CPU at the
+// start of each frame.
+layout(std430, binding = 9) buffer Life { uint births; uint deaths; uint population[]; };
+// Per particle slot: the slot + 1 of the cell that claimed this silt grain for
+// a division in the current substep (0: unclaimed). Cleared by count.comp.
+layout(std430, binding = 10) buffer GrainClaim { uint grainClaim[]; };
 
 uniform uint numParticles;
 uniform vec4 domainMm;     // x, y, width, height

@@ -1,0 +1,13 @@
+// Tide pool, census (step 3b): cells per species, once per frame.
+// This file is part of SILT, a fork of the Magic Sand, distributed under the
+// GNU General Public License, version 2 or later (see COPYING).
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	if (isCell(pa[i])) atomicAdd(population[pa[i].species], 1u);
+}

@@ -11,4 +11,5 @@ void main()
 	uint c = cellIndex(cellCoord(pa[i].pos));
 	uint rank = atomicAdd(cellCount[c], 1u);
 	cellRank[i] = uvec2(c, rank);
+	grainClaim[i] = 0u;
 }

@@ -42,6 +42,14 @@
 //              propulsion chosen so the free-swimming speed is s
 //   dv/dt = chi (u - v)/tau + (chi/tau + mu) s e(theta) - mu v + a,
 //   integrated implicitly in the damping terms, then x += v dt.
+//   energy (step 3b): light is a flux Phi per unit area that cells shade.
+//     Local cover (leaf-area index) L_i = sum_j pi R_j^2 W_poly6(r_ij, h),
+//     self included. A canopy of cover L absorbs the share 1 - e^(-L) of the
+//     light on its area, divided among its cells by their areas, so
+//       gain_i = p_i Phi pi R_i^2 (1 - e^(-L_i)) / L_i
+//     (-> p Phi pi R^2 for an isolated cell; a crowd can never absorb more than
+//     the light falling on its area). dE/dt = gain - upkeep.
+//   death: E <= 0 or age >= lifespan: the cell becomes a deposited silt grain.
 //
 // Reads the cell-ordered particles (pb) and writes the new state in the same
 // order to pa.
@@ -71,6 +79,7 @@ uniform float cellResponseTime; // tau of a cell's drag towards the water, s
 uniform float contactTime;      // tau_c of the cell contact repulsion, s
 uniform float affinityAccel;    // A, mm/s^2
 uniform float bandWidth;        // w, mm (limited so that d + w <= h)
+uniform float lightFlux;        // Phi, energy per mm^2 per s
 
 // A grain is under water when at least half of its kernel support is covered
 // by water (the Shepard sum is 1 inside water and about 0.5 at its edge).
@@ -265,6 +274,7 @@ void integrateCell(uint i)
 	float phi = 0.0;
 	vec2 uSum = vec2(0.0);
 	vec2 a = vec2(0.0);
+	float cover = PI * ri * ri * poly6(0.0, h);  // L, self term
 	for (int dy = -1; dy <= 1; dy++) {
 		for (int dx = -1; dx <= 1; dx++) {
 			ivec2 cj = ci + ivec2(dx, dy);
@@ -284,7 +294,9 @@ void integrateCell(uint i)
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
 				uint sj = pb[j].species;
-				float d = ri + speciesRadius(sj);
+				float rj = speciesRadius(sj);
+				if (dist2 < h * h) cover += PI * rj * rj * poly6(dist2, h);
+				float d = ri + rj;
 				float w = min(bandWidth, h - d);
 				float reach = d + max(w, 0.0);
 				if (dist2 >= reach * reach || dist2 == 0.0) continue;
@@ -314,9 +326,22 @@ void integrateCell(uint i)
 	vec2 drive = chi / cellResponseTime * u + damping * motion.x * e + a;
 	pi.vel = (pi.vel + dt * drive) / (1.0 + dt * damping);
 	pi.pos += pi.vel * dt;
-	pi.age += dt;
 	confine(pi);
 	pi.waterFraction = phi;
+
+	// Energy: shaded light minus upkeep; death returns the cell's matter as silt
+	vec4 metabolism = speciesTable[si].metabolism;
+	float gain = metabolism.x * lightFlux * PI * ri * ri * (1.0 - exp(-cover)) / cover;
+	pi.energy += (gain - metabolism.y) * dt;
+	pi.age += dt;
+	if (pi.energy <= 0.0 || pi.age >= metabolism.w) {
+		pi.flags = ElementSilt | StateDeposited;
+		pi.vel = vec2(0.0);
+		pi.drift = vec2(0.0);
+		pi.stillTime = 0.0;
+		pi.energy = 0.0;
+		atomicAdd(deaths, 1u);
+	}
 	pa[i] = pi;
 }
 

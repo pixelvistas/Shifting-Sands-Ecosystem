@@ -25,7 +25,12 @@ contact distance d = R_i + R_j and band width w:
               alpha_ij = clamp(receptor_i . surface_j, -1, 1)
               B(x) = 16 x^2 (1 - x)^2
 and each cell is dragged towards the local water velocity, damped by the
-bed, and propelled along a persistent random heading. Nothing places or
+bed, and propelled along a persistent random heading. Cells live on light
+(step 3b): a flux per unit area that crowded cells share, minus upkeep. A
+cell divides when its energy reaches its species' division energy, turning
+a nearby silt grain into its daughter; it dies when its energy runs out or
+its lifespan ends, and becomes a silt grain. Matter cycles; nothing caps a
+population directly. Nothing places or
 draws a group of cells: patches form from these forces alone.
 All of it runs as compute shaders on particles held in shader storage
 buffers, with a uniform grid (cell size h) rebuilt on the GPU every substep.
@@ -61,7 +66,7 @@ public:
 
 		// Silt (concept 2)
 		float siltFraction = 0.10f;       // share of the emitted particles that are silt
-		int siltCap = 50000;
+		int siltCap = 200000;
 		int scatterCount = 5000;          // grains per "scatter silt"
 		float depositionSpeed = 15.0f;    // u_d, mm/s
 		float erosionSpeed = 60.0f;       // u_e, mm/s; kept above u_d
@@ -73,7 +78,11 @@ public:
 		float cohesion = 5.0f;            // mm/s added to u_e per deposited grain in contact
 		float contactDistance = 1.5f;     // d_c, mm (grain-cluster diameter)
 		// Cells (concept 3)
-		int founderCells = 50000;         // cells scattered at reset
+		int founderCells = 300;           // cells scattered at reset
+		int founderSilt = 40000;          // deposited silt scattered at reset (the material of growth;
+		                                  // 40000 cells of the founders' radii cover about 22 % of the domain)
+		float lightFlux = 1.0f;           // Phi, energy per mm^2 per s (uniform over the sandbox)
+		float divisionReach = 4.0f;       // a dividing cell finds its grain within this many radii
 		float cellResponseTime = 0.1f;    // tau, s (drag towards the water velocity)
 		float contactTime = 0.02f;        // tau_c, s (contact repulsion stiffness 1/tau_c^2)
 		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
@@ -201,7 +210,11 @@ private:
 	void foundSpecies();
 	void uploadSpecies();
 	float gaussian01();
-	ofShader clearCells, count, scan, scatter, sortCells, gather, density, integrate;
+	ofShader clearCells, count, scan, scatter, sortCells, gather, density, integrate, divide, census;
+	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
+	int birthsLastFrame = 0, deathsLastFrame = 0;
+	double birthRate = 0.0, deathRate = 0.0;  // per simulated second, smoothed
+	void readLife();
 	// Point rendering reads the particle buffer as vertex attributes. The main
 	// and projector windows share buffers but not vertex array objects, so each
 	// window has its own VAO. A buffer written in the main context is guaranteed

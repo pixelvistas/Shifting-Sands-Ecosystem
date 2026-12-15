@@ -47,6 +47,8 @@ void TidePool::setup(const ofRectangle& domainMm)
 	uint32_t zero[6] = {0, 0, 0, 0, 0, 0};
 	stats.allocate(sizeof(zero), zero, GL_DYNAMIC_READ);
 	speciesBuffer.allocate(MaxSpecies * sizeof(Species), nullptr, GL_DYNAMIC_DRAW);
+	life.allocate((2 + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_READ);
+	grainClaim.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	glGenTextures(1, &speciesTex);
 	glBindTexture(GL_TEXTURE_2D, speciesTex);
 	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, MaxSpecies, 1);
@@ -112,6 +114,8 @@ void TidePool::loadShaders()
 	loadCompute(gather, "gather.comp");
 	loadCompute(density, "density.comp");
 	loadCompute(integrate, "integrate.comp");
+	loadCompute(divide, "divide.comp");
+	loadCompute(census, "census.comp");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -137,7 +141,13 @@ void TidePool::reset()
 	nextId = 0;
 	stepIndex = 0;
 	rng.seed(params.seed);
+	birthRate = deathRate = 0.0;
+	birthsLastFrame = deathsLastFrame = 0;
 	foundSpecies();
+	{
+		int const n = std::min(params.founderSilt, std::min(params.siltCap, MaxSilt));
+		if (n > 0) append(stratified(n, ElementSilt | StateDeposited));
+	}
 	scatterCells(params.founderCells);
 	emitterCarry = 0.0;
 	siltCarry = 0.0;
@@ -367,8 +377,18 @@ void TidePool::simulateFrame()
 	// GPU time of the substeps, read back a few frames later (no stall)
 	GLuint const q = timerQueries[timerFrame % 4];
 	glBeginQuery(GL_TIME_ELAPSED, q);
-	if (numParticles > 0 && terrain) {
+	bool const simulated = numParticles > 0 && terrain;
+	if (simulated) {
+		// Births, deaths and the census start from zero each frame
+		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+		std::vector<uint32_t> zeros(2 + speciesCount(), 0u);
+		life.updateData(0, zeros.size() * sizeof(uint32_t), zeros.data());
 		for (int s = 0; s < substeps; s++) simulateSubstep((float)dt);
+		census.begin();
+		setCommonUniforms(census);
+		census.dispatchCompute(groups(numParticles), 1, 1);
+		census.end();
+		barrier();
 	}
 	glEndQuery(GL_TIME_ELAPSED);
 	timerFrame++;
@@ -384,6 +404,7 @@ void TidePool::simulateFrame()
 	}
 	simTime += dt * substeps;
 	readStats();
+	if (simulated) readLife();
 }
 
 void TidePool::setCommonUniforms(const ofShader& s) const
@@ -405,6 +426,8 @@ void TidePool::simulateSubstep(float dt)
 	stats.bindBase(GL_SHADER_STORAGE_BUFFER, 6);
 	cellSplit.bindBase(GL_SHADER_STORAGE_BUFFER, 7);
 	speciesBuffer.bindBase(GL_SHADER_STORAGE_BUFFER, 8);
+	life.bindBase(GL_SHADER_STORAGE_BUFFER, 9);
+	grainClaim.bindBase(GL_SHADER_STORAGE_BUFFER, 10);
 
 	auto run = [&](ofShader& s, GLuint numGroups, const std::function<void()>& uniforms) {
 		s.begin();
@@ -451,8 +474,40 @@ void TidePool::simulateSubstep(float dt)
 		integrate.setUniform1f("contactTime", params.contactTime);
 		integrate.setUniform1f("affinityAccel", params.affinityAccel);
 		integrate.setUniform1f("bandWidth", params.bandWidth);
+		integrate.setUniform1f("lightFlux", params.lightFlux);
 	});
+	if (numLiving > 0) {
+		run(divide, groups(numParticles), [&]() {
+			setUniform1ui(divide, "stepIndex", stepIndex);
+			divide.setUniform1f("reachRadii", params.divisionReach);
+		});
+	}
 	stepIndex++;
+}
+
+void TidePool::readLife()
+{
+	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+	const uint32_t* l = life.map<uint32_t>(GL_READ_ONLY);
+	if (!l) return;
+	birthsLastFrame = (int)l[0];
+	deathsLastFrame = (int)l[1];
+	population.assign(speciesCount(), 0);
+	int living = 0;
+	for (int s = 0; s < speciesCount(); s++) {
+		population[s] = (int)l[2 + s];
+		living += population[s];
+	}
+	life.unmap();
+	// Divisions turn grains into cells and deaths turn cells into grains
+	numLiving = living;
+	numSilt = numParticles - numWater - numLiving;
+	double const frameSeconds = lastSubstep * lastSubsteps;
+	if (frameSeconds > 0.0) {
+		double const k = std::min(1.0, frameSeconds / 2.0);  // about 2 s of smoothing
+		birthRate += k * (birthsLastFrame / frameSeconds - birthRate);
+		deathRate += k * (deathsLastFrame / frameSeconds - deathRate);
+	}
 }
 
 void TidePool::readStats()
@@ -549,7 +604,9 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Affinity band w (mm)", &params.bandWidth, 0.5f, 6.0f, "%.1f");
 	ImGui::SliderFloat("Contact time tau_c (s)", &params.contactTime, 0.01f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Cell response time tau (s)", &params.cellResponseTime, 0.01f, 2.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
-	ImGui::Text("Cells: %d of %d species", numLiving, speciesCount());
+	ImGui::SliderFloat("Light \xce\xa6 (E/mm\xc2\xb2/s)", &params.lightFlux, 0.0f, 4.0f, "%.2f");
+	ImGui::SliderFloat("Division reach (radii)", &params.divisionReach, 1.0f, 8.0f, "%.1f");
+	ImGui::Text("Cells: %d of %d species; births %.0f/s, deaths %.0f/s", numLiving, speciesCount(), birthRate, deathRate);
 
 	look.drawGui(mainWindow, projectorWindow);
 
@@ -602,15 +659,25 @@ void TidePool::foundSpecies()
 	// the low end of the 1 to 2 mm range: 50000 discs of these radii cover about
 	// 27 % of the domain, the least lit area this population can show (the
 	// target is 22 %); lime and magenta, the target's dominant hues, are largest.
-	struct Founder { float L, C, hueDeg, radiusMm; };
+	//
+	// Metabolism (step 3b), in energy units E. The founders are evenly matched,
+	// so that no species wins by its metabolism alone: photosynthesis efficiency
+	// p = 0.5 (the share of the absorbed light kept), upkeep u = 0.8 p Phi0 pi R^2
+	// with the reference flux Phi0 = 1 E/(mm^2 s), and a division energy of
+	// 2 E (R / 1 mm)^2, so every founder needs the same time to divide. At Phi0
+	// an isolated cell nets 0.2 of its gross gain, and a crowd stops growing
+	// where (1 - e^(-L))/L = 0.8, at a cover L of about 0.45. Lifespans differ a
+	// little (60 to 80 s).
+	struct Founder { float L, C, hueDeg, radiusMm, lifespanS; };
 	const Founder founders[] = {
-		{0.80f, 0.17f, 128.0f, 1.15f},  // lime
-		{0.62f, 0.22f, 335.0f, 1.10f},  // magenta
-		{0.72f, 0.10f, 300.0f, 1.00f},  // lavender
-		{0.75f, 0.11f, 235.0f, 1.00f},  // sky blue
-		{0.80f, 0.14f, 85.0f, 1.00f},   // gold
-		{0.75f, 0.12f, 0.0f, 1.00f},    // pink
+		{0.80f, 0.17f, 128.0f, 1.15f, 70.0f},  // lime
+		{0.62f, 0.22f, 335.0f, 1.10f, 75.0f},  // magenta
+		{0.72f, 0.10f, 300.0f, 1.00f, 65.0f},  // lavender
+		{0.75f, 0.11f, 235.0f, 1.00f, 80.0f},  // sky blue
+		{0.80f, 0.14f, 85.0f, 1.00f, 60.0f},   // gold
+		{0.75f, 0.12f, 0.0f, 1.00f, 70.0f},    // pink
 	};
+	float const Photosynthesis = 0.5f;
 	species.clear();
 	for (const Founder& f : founders) {
 		Species s{};
@@ -620,7 +687,9 @@ void TidePool::foundSpecies()
 			for (int c = 0; c < 4; c++) s.receptor[k][c] = 0.4f * gaussian01();
 		}
 		s.motion = glm::vec4(1.5f, 3.0f, 0.0f, 0.0f);
-		s.metabolism = glm::vec4(0.0f);  // step 3b
+		float const area = (float)PI * f.radiusMm * f.radiusMm;
+		s.metabolism = glm::vec4(Photosynthesis, 0.8f * Photosynthesis * area,
+		                         2.0f * f.radiusMm * f.radiusMm, f.lifespanS);
 		s.traits = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
 		species.push_back(s);
 	}
@@ -651,8 +720,10 @@ void TidePool::scatterCells(int n)
 	for (Particle& p : added) {
 		p.species = (uint32_t)(rng() % species.size());
 		p.heading = 2.0f * (float)PI * uniform01();
-		p.energy = 0.0f;
-		p.age = 0.0f;
+		// Ages and energies spread, so the founders do not divide or die in step
+		const glm::vec4& m = species[p.species].metabolism;
+		p.energy = m.z * (0.25f + 0.5f * uniform01());
+		p.age = m.w * 0.5f * uniform01();
 	}
 	append(added);
 }

@@ -1,0 +1,64 @@
+// Tide pool, pass 9 (step 3b): division. Runs on the integrated particles,
+// which pass 8 wrote in grid-cell order, so the grid of this substep still
+// indexes them. A cell whose energy has reached its species' division energy
+// looks for the nearest silt grain within the reach (a few of its radii) in its
+// 3 x 3 grid neighbourhood and claims it with an atomic compare-and-swap; the
+// grain's particle becomes the daughter, beside the parent, and the energy is
+// split between them. A cell without an unclaimed grain in reach does not
+// divide (it tries again in the next substep). Particles are neither created
+// nor destroyed: silt is the material cells are built from.
+// This file is part of SILT, a fork of the Magic Sand, distributed under the
+// GNU General Public License, version 2 or later (see COPYING).
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+#pragma include "species.glsl"
+uniform uint stepIndex;
+uniform float reachRadii;   // search radius, in parent radii
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	Particle parent = pa[i];
+	if (!isCell(parent)) return;
+	uint s = parent.species;
+	if (parent.energy < speciesTable[s].metabolism.z) return;
+
+	float radius = speciesRadius(s);
+	float reach = min(reachRadii * radius, smoothingLength);
+	ivec2 ci = cellCoord(parent.pos);
+	uint best = 0xffffffffu;
+	float bestDist2 = reach * reach;
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 cj = ci + ivec2(dx, dy);
+			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
+			uint c = cellIndex(cj);
+			uvec2 split = cellSplit[c];
+			for (uint j = split.x; j < split.y; j++) {  // silt
+				if (grainClaim[j] != 0u || elementOf(pa[j]) != ElementSilt) continue;
+				vec2 r = pa[j].pos - parent.pos;
+				float dist2 = dot(r, r);
+				if (dist2 < bestDist2) { bestDist2 = dist2; best = j; }
+			}
+		}
+	}
+	if (best == 0xffffffffu) return;
+	if (atomicCompSwap(grainClaim[best], 0u, i + 1u) != 0u) return;  // taken by another cell
+
+	Particle daughter = parent;
+	float angle = 6.2831853 * random01(parent.id, stepIndex, 7u);
+	vec2 dir = vec2(cos(angle), sin(angle));
+	daughter.pos = parent.pos + radius * dir;
+	daughter.id = pa[best].id;  // the grain's identity carries on
+	daughter.energy = 0.5 * parent.energy;
+	daughter.age = 0.0;
+	daughter.heading = angle;
+	daughter.stillTime = 0.0;
+	daughter.drift = vec2(0.0);
+	parent.energy *= 0.5;
+	pa[best] = daughter;
+	pa[i] = parent;
+	atomicAdd(births, 1u);
+}
