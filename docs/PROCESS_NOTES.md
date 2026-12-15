@@ -16,6 +16,7 @@ It deliberately contains no ecosystem code: no vegetation or succession model, n
 
 - Do not create branches. At the end of each step, commit and push to ss/toolkit-app-imgui193. Never add Co-Authored-By or Claude-Session lines.
 - Fix root causes. Derive changes from the source material (upstream code, papers, reference apps), not from stacked workarounds.
+- Reference projects (2026-12-15). Tidemote (github.com/thallada/tidemote, GPL-3.0) may be read to understand its techniques for matter motion and dispersion, grain drawing and sparkle, the darkfield optical pass, the water surface and caustic light, and look calibration. It is cloned outside this repository; none of its files are committed. SILT's code is written in its own structure, names and GLSL: nothing is translated or ported line by line, and no constants or functions are copied. If a part of SILT ends up closely following Tidemote's code, stop and report before committing (the user then decides between a rewrite and relicensing SILT under GPL v3 with Tidemote's notice). Other artificial-life and particle projects (ALIEN, Particle Life implementations) stay unread.
 
 ## Kinect driver stack
 
@@ -107,3 +108,36 @@ Built on the ofxImGui pin of step 1 (jvcleave/ofxImGui `develop` `45935a4`, Dear
   - Dry sand (acceptance 4): passes. 50000 grains scattered with no water stay deposited, with bit-identical positions, from t = 3.3 s to 10 s.
   - Reproducibility: a reset reproduces the run with silt bit for bit (particle-buffer hash 100 frames after the start of a launch equals the hash 100 frames after a reset with the same settings).
   - GPU time (acceptance 5), simulation only, mean of the last 8 samples: 50000 water, 187 to 207 ms per frame; 50000 water and 50000 silt, 471 ms per frame, so silt adds about 265 to 285 ms on llvmpipe. Before cells were ordered water first, the combination took 719 ms. The remaining cost is the silt pass itself, which reads all water and silt in its 3 x 3 cells. llvmpipe runs compute shaders on the CPU; the figure on a discrete GPU must be measured on Windows ("GPU simulation" with and without "Scatter silt" at 50000).
+
+## Techniques Used (2026-12-15)
+
+The techniques SILT uses for its matter and its darkfield look, in SILT's own terms. Each is a general method of physics, optics or image processing; SILT's implementation is its own. Tidemote (GPL-3.0, read at commit 4bf7f71) was consulted as a reference for which techniques suit a real-time darkfield view; its code is not followed.
+
+Matter motion
+- Response-time drag. A grain relaxes towards the local water velocity with a single time constant, the drag law of a small particle in slow flow, integrated exactly over each step.
+- Correlated turbulent dispersion. A grain's random motion is a velocity that wanders as an Ornstein-Uhlenbeck process rather than a fresh kick each step. Its variance is set from the target eddy diffusivity and the correlation time, so the long-time spreading equals that of uncorrelated kicks while the path stays smooth. Its amplitude follows the local water speed, with a floor.
+- Free-surface no-flux boundary. Dispersion may not carry a grain out of the water: at the edge of the water the outward part of the drift is reflected.
+- Threshold hysteresis. Deposition below one water speed and erosion above a higher one, the speed form of a threshold of motion; cohesion raises the erosion threshold per deposited neighbour, so deposits wear from their edges.
+
+Water surface and caustic light
+- Fields at reduced resolution. Water particles are splatted into depth and velocity fields at a fraction of the output resolution; everything that varies slowly across the image is computed there.
+- Surface from depth. The surface height is the depth's deviation from its local mean, with a rippling term that grows with the water speed and an optional low-amplitude wave spectrum confined to wet areas.
+- Small-slope caustics. Light reaching the bed through a gently curved surface is brighter where the surface converges it and dimmer where it spreads it: intensity about 1 / (1 + k times the Laplacian of the surface height), clamped, easing to the incident light at the dry shore.
+- Light only on scatterers. In darkfield the focused light is seen only where something scatters it, so the caustic field modulates the grains and is never drawn over the water.
+
+Grains
+- Resolved grains as faceted chips. A grain several pixels across is a small irregular polygon (4 to 7 sides, edges perturbed), each facet shaded by its own normal against one scene-wide light direction, giving a lit face, a darker face and a narrow specular highlight.
+- Unresolved grains as energy-preserving points. Below about a pixel a grain is drawn as a point carrying the chip's mean brightness, with an analytic footprint so its total light does not change as it crosses the pixel grid.
+- Rocking sparkle. A share of grains rock slowly, each with its own phase and a period of a few seconds; a facet that turns into the mirror direction of the light produces a narrow specular peak. The peak is scaled by the caustic light at the grain, and suspended grains rock faster than deposited ones.
+
+Optics on the scene
+- Scene, then optics. The scatterers are drawn into a floating-point scene buffer; a full-screen pass then applies the optical rules to whatever the scene contains.
+- High-pass rims on the bright side. Each pixel is compared with the mean of four neighbours one or two pixels away; the positive part of that difference, nearly white and slightly cool, is added, so an edge brightens on its bright side and the dark water outside stays dark.
+- Granule test. A pixel brighter than all four neighbours with little lightness gradient is a point, not an edge: it gets no rim and no fringe.
+- Achromat fringes. A faint purple just outside a bright edge and a yellow-green just inside, the residual colour error of an achromatic objective.
+- Resolution fade. Edge effects fade where features approach the sampling distance, so fine distant detail does not shimmer.
+- Halation and veiling flare. A blurred, reduced-resolution copy of the bright parts is added faintly.
+- Filmic tone curve. A curve of the AgX family rolls bright colours towards white instead of clipping; the grade then sets contrast and holds the black field at true black.
+
+Look calibration
+- Oklab statistics. The projector image is converted to Oklab and summarised by the lightness of the background, the 90th and 99th percentiles of lightness among lit pixels, the median chroma of the brightest tenth, and the share of exactly black pixels; defaults are tuned until a settled, silty pool matches targets measured on darkfield micrographs.
