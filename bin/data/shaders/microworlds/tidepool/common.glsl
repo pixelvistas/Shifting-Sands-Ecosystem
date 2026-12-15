@@ -37,14 +37,19 @@ bool isCell(Particle p) { return elementOf(p) == ElementCell; }
 layout(std430, binding = 0) buffer ParticlesA { Particle pa[]; };
 // Particles in grid-cell order (input of density and forces)
 layout(std430, binding = 1) buffer ParticlesB { Particle pb[]; };
-// Particles per cell
-layout(std430, binding = 2) buffer CellCount { uint cellCount[]; };
-// Exclusive prefix sum of cellCount; cellStart[numCells] = numParticles
-layout(std430, binding = 3) buffer CellStart { uint cellStart[]; };
-// Per unsorted particle: (cell index, rank within the cell)
-layout(std430, binding = 4) buffer CellRank { uvec2 cellRank[]; };
-// Per sorted slot: index of the unsorted particle that occupies it
+// The neighbour grid (cell size h) is built as a counting sort over bins: one
+// bin per (grid cell, element), bin = 3 cell + element, so each grid cell holds
+// its water, then its silt, then its cells.
+// Particles per bin
+layout(std430, binding = 2) buffer BinCount { uint binCount[]; };
+// Exclusive prefix sum of binCount; binStart[numBins] = numParticles
+layout(std430, binding = 3) buffer BinStart { uint binStart[]; };
+// Per unsorted particle: (bin, rank of its atomic increment within the bin)
+layout(std430, binding = 4) buffer BinRank { uvec2 binRank[]; };
+// Per slot: the particle placed there by its atomic rank (order not reproducible)
 layout(std430, binding = 5) buffer SortedIndex { uint sortedIndex[]; };
+// Per slot: the particle in reproducible order, ascending index within each bin
+layout(std430, binding = 7) buffer OrderedIndex { uint orderedIndex[]; };
 // Per-step statistics of the water: maxima as float bits (non-negative floats
 // order as uints), the sum of particle speeds rounded to whole mm/s, and the
 // steepest terrain slope |grad H| under any water particle; and the numbers of
@@ -54,10 +59,6 @@ layout(std430, binding = 6) buffer Stats {
 	uint suspendedCount; uint depositedCount;
 	uint maxCellCount;  // particles in the fullest grid cell
 };
-// Per grid cell, after sorting: the slot of its first silt grain and of its
-// first cell. A grid cell's range [cellStart[c], cellStart[c + 1]) holds its
-// water, then its silt, then its cells.
-layout(std430, binding = 7) buffer CellSplit { uvec2 cellSplit[]; };
 // Life (step 3b): births and deaths over the frame, and the census of each
 // species, counted after the frame's last substep. Cleared by the CPU at the
 // start of each frame.
@@ -83,6 +84,14 @@ uint cellIndex(ivec2 c)
 {
 	return uint(c.y * gridSize.x + c.x);
 }
+
+uint binOf(uint cell, uint element) { return 3u * cell + element; }
+// Slot ranges of a grid cell c (cell-ordered particles):
+//   water [waterBegin, siltBegin), silt [siltBegin, cellsBegin), cells [cellsBegin, gridCellEnd)
+uint waterBegin(uint c) { return binStart[3u * c]; }
+uint siltBegin(uint c) { return binStart[3u * c + 1u]; }
+uint cellsBegin(uint c) { return binStart[3u * c + 2u]; }
+uint gridCellEnd(uint c) { return binStart[3u * c + 3u]; }
 
 // 2D kernels, support radius h (normalised over the disc of radius h)
 // Poly6:  W(r) = 4 / (pi h^8) (h^2 - r^2)^3

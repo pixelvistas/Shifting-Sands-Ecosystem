@@ -202,7 +202,7 @@ private:
 	double emitterCarry = 0.0;  // fractional water particles owed by the emitter
 	double siltCarry = 0.0;     // fractional silt grains owed by the emitter
 
-	ofBufferObject particlesA, particlesB, cellCount, cellStart, cellRank, sortedIndex, stats, cellSplit;
+	ofBufferObject particlesA, particlesB, binCount, binStart, binRank, sortedIndex, stats, orderedIndex;
 	ofBufferObject speciesBuffer;
 	GLuint speciesTex = 0;  // per species: linear sRGB colour and radius (for drawing)
 	std::vector<Species> species;  // the table, authoritative on the CPU in step 3a
@@ -210,7 +210,7 @@ private:
 	void foundSpecies();
 	void uploadSpecies();
 	float gaussian01();
-	ofShader clearCells, count, scan, scatter, sortCells, gather, density, integrate, divide, census;
+	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census;
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
 	int birthsLastFrame = 0, deathsLastFrame = 0;
 	double birthRate = 0.0, deathRate = 0.0;  // per simulated second, smoothed
@@ -229,7 +229,16 @@ private:
 	static constexpr const char* PassNames[] = {"grid", "water density", "water forces", "silt", "cells", "division", "census"};
 	static constexpr int NumPasses = 7;
 	double passMs[NumPasses] = {};
-	double readbackMs = 0.0;  // CPU wait in the frame's readbacks
+	double readbackMs = 0.0;  // CPU wait for the previous frame's readback
+	// The statistics and census of a frame are copied on the GPU into
+	// readback buffers behind a fence and read at the start of the next frame,
+	// so the CPU never waits for the frame it has just submitted.
+	ofBufferObject statsReadback, lifeReadback;
+	GLsync readbackReady = nullptr;
+	bool readbackHasLife = false;
+	void queueReadback(bool withLife);
+	void collectReadback();
+	void dropReadback();
 	void beginPassTiming();
 	void markPass(int pass);
 	void endPassTiming();
@@ -249,6 +258,7 @@ private:
 
 	glm::ivec2 gridSize{0, 0};
 	int numCells = 0;
+	int numBins = 0;           // grid cells x elements
 	float gridSmoothingLength = 0.0f;  // h the grid was allocated for
 
 	int numParticles = 0;      // all elements
@@ -267,7 +277,7 @@ private:
 	float maxSlope = 0.0f;     // steepest |grad H| under a water particle
 	int suspendedSilt = 0;
 	int depositedSilt = 0;
-	int maxCellCount = 0;      // particles in the fullest grid cell (last substep)
+	int maxCellCount = 0;      // particles of one element in the fullest grid cell (last substep)
 	std::vector<Particle> stratified(int n, uint32_t flags);
 	double simTime = 0.0;
 	double lastSubstep = 0.0;

@@ -35,8 +35,7 @@ void main()
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			uvec2 split = cellSplit[c];
-			for (uint j = split.x; j < split.y; j++) {  // silt
+			for (uint j = siltBegin(c); j < cellsBegin(c); j++) {  // silt
 				if (grainClaim[j] != 0u || elementOf(pa[j]) != ElementSilt) continue;
 				vec2 r = pa[j].pos - parent.pos;
 				float dist2 = dot(r, r);

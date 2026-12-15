@@ -27,6 +27,7 @@
 //     -grad phi) is reflected.
 //     Deposits when on dry sand, or when
 //     |u| has stayed below the deposition speed for the settling time
+//     and no other grain lies closer than 0.8 d_c (no deposit on top of a grain)
 //   deposited:  does not move; is picked up (suspended) when under water and
 //     |u| > erosion speed + cohesion * (deposited grains in contact)
 //   contacts:   a suspended grain is pushed out of overlap with any grain
@@ -74,6 +75,9 @@ uniform float driftTime;        // T, s: correlation time of the drift
 uniform float driftFloorSpeed;  // mm/s: lower bound of the speed scaling K
 uniform float cohesion;         // mm/s added to the erosion speed per deposited grain in contact
 uniform float contactDistance;  // d_c, mm
+// A suspended grain closer than this fraction of d_c to another grain is
+// still overlapping it and cannot deposit.
+const float OverlapFraction = 0.8;
 uniform uint stepIndex;         // substeps since reset (random-number stream)
 uniform float cellResponseTime; // tau of a cell's drag towards the water, s
 uniform float contactTime;      // tau_c of the cell contact repulsion, s
@@ -120,7 +124,7 @@ void integrateWater(uint i)
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			for (uint j = cellStart[c]; j < cellSplit[c].x; j++) {  // water only
+			for (uint j = waterBegin(c); j < siltBegin(c); j++) {  // water only
 				if (j == i) continue;
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
@@ -179,12 +183,13 @@ void integrateSilt(uint i)
 	vec2 uSum = vec2(0.0);
 	vec2 aContact = vec2(0.0);
 	uint contacts = 0u;           // deposited grains within the contact distance
+	float nearest2 = 1e30;        // squared distance to the nearest other grain
 	for (int dy = -1; dy <= 1; dy++) {
 		for (int dx = -1; dx <= 1; dx++) {
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			for (uint j = cellStart[c]; j < cellSplit[c].y; j++) {  // water and silt
+			for (uint j = waterBegin(c); j < cellsBegin(c); j++) {  // water and silt
 				if (j == i) continue;
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
@@ -196,6 +201,7 @@ void integrateSilt(uint i)
 					gradPhi += volume * poly6Gradient(r, dist2, h);
 					uSum += w * pb[j].vel;
 				} else if (dist2 < contactDistance * contactDistance) {
+					nearest2 = min(nearest2, dist2);
 					if (isDeposited(pb[j])) contacts++;
 					if (dist2 > 0.0) {
 						float dist = sqrt(dist2);
@@ -221,7 +227,11 @@ void integrateSilt(uint i)
 		pi.drift = vec2(0.0);
 	} else {
 		pi.stillTime = (wet && uSpeed < depositionSpeed) ? pi.stillTime + dt : 0.0;
-		if (!wet || pi.stillTime >= settlingTime) {
+		// A grain comes to rest only where it does not overlap another grain:
+		// grains arriving at a deposit are pushed aside by the contact force
+		// first, so a deposit grows in area instead of stacking in one place.
+		bool overlapping = nearest2 < OverlapFraction * OverlapFraction * contactDistance * contactDistance;
+		if ((!wet || pi.stillTime >= settlingTime) && !overlapping) {
 			pi.flags |= StateDeposited;
 			pi.stillTime = 0.0;
 			pi.vel = vec2(0.0);
@@ -239,6 +249,7 @@ void integrateSilt(uint i)
 			float r2 = random01(pi.id, stepIndex, 2u);
 			vec2 xi = sqrt(-2.0 * log(r1)) * vec2(cos(2.0 * PI * r2), sin(2.0 * PI * r2));
 			pi.drift = pi.drift * decay + sigma * sqrt(1.0 - decay * decay) * xi;
+			if (!wet) pi.drift = vec2(0.0);  // no turbulence on dry sand
 			float gradLength = length(gradPhi);
 			if (phi < SurfaceLayer && gradLength > 0.0) {
 				vec2 inward = gradPhi / gradLength;
@@ -281,8 +292,7 @@ void integrateCell(uint i)
 			ivec2 cj = ci + ivec2(dx, dy);
 			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
 			uint c = cellIndex(cj);
-			uvec2 split = cellSplit[c];
-			for (uint j = cellStart[c]; j < split.x; j++) {  // water
+			for (uint j = waterBegin(c); j < siltBegin(c); j++) {  // water
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);
 				if (dist2 >= h * h) continue;
@@ -290,7 +300,7 @@ void integrateCell(uint i)
 				phi += w;
 				uSum += w * pb[j].vel;
 			}
-			for (uint j = split.y; j < cellStart[c + 1u]; j++) {  // cells
+			for (uint j = cellsBegin(c); j < gridCellEnd(c); j++) {  // cells
 				if (j == i) continue;
 				vec2 r = pi.pos - pb[j].pos;
 				float dist2 = dot(r, r);

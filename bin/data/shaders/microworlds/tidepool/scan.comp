@@ -1,22 +1,22 @@
-// Tide pool grid build, pass 3: exclusive prefix sum of the cell counts.
+// Tide pool grid build, pass 3: exclusive prefix sum of the bin counts.
 // One workgroup of 1024 invocations; each scans a contiguous chunk of cells
 // serially, the 1024 chunk totals are scanned in shared memory (Hillis-Steele).
 #version 430
 layout(local_size_x = 1024) in;
 #pragma include "common.glsl"
-uniform uint numCells;
+uniform uint numBins;
 
 shared uint partial[1024];
 
 void main()
 {
 	uint t = gl_LocalInvocationID.x;
-	uint chunk = (numCells + 1023u) / 1024u;
-	uint begin = min(t * chunk, numCells);
-	uint end = min(begin + chunk, numCells);
+	uint chunk = (numBins + 1023u) / 1024u;
+	uint begin = min(t * chunk, numBins);
+	uint end = min(begin + chunk, numBins);
 
 	uint sum = 0u;
-	for (uint c = begin; c < end; c++) sum += cellCount[c];
+	for (uint c = begin; c < end; c++) sum += binCount[c];
 	partial[t] = sum;
 	barrier();
 
@@ -29,8 +29,8 @@ void main()
 
 	uint running = partial[t] - sum;  // exclusive prefix of this chunk
 	for (uint c = begin; c < end; c++) {
-		cellStart[c] = running;
-		running += cellCount[c];
+		binStart[c] = running;
+		running += binCount[c];
 	}
-	if (t == 1023u) cellStart[numCells] = partial[1023];
+	if (t == 1023u) binStart[numBins] = partial[1023];
 }

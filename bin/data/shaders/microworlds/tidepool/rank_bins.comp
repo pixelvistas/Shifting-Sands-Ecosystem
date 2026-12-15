@@ -1,0 +1,24 @@
+// Tide pool grid build, pass 5: reproducible order within each bin.
+// The ranks from pass 2 depend on the order in which atomic increments were
+// served. Each particle counts the particles of its own bin with a smaller
+// index and takes that slot, so every bin is in ascending index order and the
+// particle order (and every floating-point summation order) is reproducible.
+// Each particle reads only its own bin, in parallel: a bin of k particles
+// costs k reads per particle, spread over k threads, never a serial pass.
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	uint b = binRank[i].x;
+	uint begin = binStart[b];
+	uint end = binStart[b + 1u];
+	uint smaller = 0u;
+	for (uint k = begin; k < end; k++) {
+		if (sortedIndex[k] < i) smaller++;
+	}
+	orderedIndex[begin + smaller] = i;
+}
