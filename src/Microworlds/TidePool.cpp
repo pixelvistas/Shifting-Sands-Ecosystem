@@ -56,7 +56,6 @@ void TidePool::setup(const ofRectangle& domainMm)
 	lifeReadback.allocate((LifeHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_STREAM_READ);
 	grainClaim.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	contactVel.allocate(MaxParticles * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
-	drawContacts.allocate(MaxParticles * 6 * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	speciesSlots.allocate((SlotsHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	speciesReadback.allocate(MaxSpecies * sizeof(Species), nullptr, GL_STREAM_READ);
 	slotsReadback.allocate(SlotsHeader * sizeof(uint32_t), nullptr, GL_STREAM_READ);
@@ -128,7 +127,6 @@ void TidePool::loadShaders()
 	loadCompute(census, "census.comp");
 	loadCompute(contact, "contact.comp");
 	loadCompute(retire, "retire.comp");
-	loadCompute(cellContacts, "cell_contacts.comp");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -351,7 +349,6 @@ void TidePool::update(double /*dtSeconds*/)
 	// simulated time (slow motion) rather than becoming unstable.
 	if (params.smoothingLength != gridSmoothingLength) allocateGrid();
 	if (!frozen && (!paused || stepRequested)) simulateFrame();
-	prepareDrawing();
 	fenceWrites();  // the projector's context waits for the simulation's writes
 }
 
@@ -364,7 +361,6 @@ TidePoolLook::Frame TidePool::lookFrame()
 	f.restDensity = params.restDensity;
 	f.grainMm = params.contactDistance;
 	f.speciesBuffer = speciesBuffer.getId();
-	f.contactBuffer = drawContacts.getId();
 	f.simTime = (float)simTime;
 	f.bindParticles = [this]() { bindPointAttributes(); };
 	return f;
@@ -495,7 +491,7 @@ void TidePool::buildGrid()
 {
 	// Uniform grid, cell size h, as a counting sort over (grid cell, element)
 	// bins: count, prefix sum, scatter, reproducible order within bins, gather.
-	// Expects the simulation's buffers bound (simulateSubstep, prepareDrawing).
+	// Expects the simulation's buffers bound (simulateSubstep).
 	auto run = [&](ofShader& s, GLuint numGroups, bool bins) {
 		s.begin();
 		setCommonUniforms(s);
@@ -510,33 +506,6 @@ void TidePool::buildGrid()
 	run(scatter, groups(numParticles), false);
 	run(rankBins, groups(numParticles), false);
 	run(gather, groups(numParticles), false);
-}
-
-void TidePool::prepareDrawing()
-{
-	// Each cell's contacts for drawing (look step a), from a grid of the
-	// particles as they are now: after the last substep's moves and the
-	// division pass's births, or a loaded snapshot. The next substep builds
-	// its own grid, so this one is not kept.
-	if (numLiving == 0 || numParticles == 0) return;
-	particlesA.bindBase(GL_SHADER_STORAGE_BUFFER, 0);
-	particlesB.bindBase(GL_SHADER_STORAGE_BUFFER, 1);
-	binCount.bindBase(GL_SHADER_STORAGE_BUFFER, 2);
-	binStart.bindBase(GL_SHADER_STORAGE_BUFFER, 3);
-	binRank.bindBase(GL_SHADER_STORAGE_BUFFER, 4);
-	sortedIndex.bindBase(GL_SHADER_STORAGE_BUFFER, 5);
-	orderedIndex.bindBase(GL_SHADER_STORAGE_BUFFER, 7);
-	speciesBuffer.bindBase(GL_SHADER_STORAGE_BUFFER, 8);
-	drawContacts.bindBase(GL_SHADER_STORAGE_BUFFER, 14);
-	buildGrid();
-	cellContacts.begin();
-	setCommonUniforms(cellContacts);
-	cellContacts.setUniform1f("grownSize", look.params.grownSize);
-	cellContacts.setUniform1f("dryTime", look.params.dryTime);
-	cellContacts.dispatchCompute(groups(numParticles), 1, 1);
-	cellContacts.end();
-	// The sprites read the contacts as shader storage
-	glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
 }
 
 void TidePool::simulateSubstep(float dt)

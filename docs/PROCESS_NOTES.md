@@ -402,7 +402,7 @@ What SILT takes from this, in order (steps a to e): local squeezing at up to six
 
 ## 2026-12-16: organisms instead of a shape gene (reading, and a proposed data structure)
 
-The user stopped the work on the per-species aspect-and-taper shape gene (rods, eggs, teardrops): a stretched or tapered ellipse is not what was meant by organisms. The look-bench work stays. Look step a is paused: its contact pass (`cell_contacts.comp`, `cell_form.glsl`) runs every frame and the sprite gives way toward each pressing neighbour, but it has not been checked against the target, and the sprite still uses the aspect gene for its outline until the organism outlines replace it.
+The user stopped the work on the per-species aspect-and-taper shape gene (rods, eggs, teardrops): a stretched or tapered ellipse is not what was meant by organisms. The look-bench work stays. Look step a was paused here; its contact pass (`cell_contacts.comp`, `cell_form.glsl`) was removed in catalogue step 1 (below), because the catalogue's level-of-detail rules replace it.
 
 Read under the Tidemote rule (learn the technique, write SILT's own version): Tidemote commit e0ae5a3, the twelve outline functions in `src/shaders.js` and the switch that selects them, the plan choice, `PLANS` and `ARCHETYPES` in `src/genome.js`, `docs/growth.md`, the Cells, Bonds, Walls, Bridges, Pads and Hypha and stalk sections of `docs/look.md`, and the bond kinds and the function that picks them. Nothing below is ported; the summary is in SILT's own words.
 
@@ -504,3 +504,65 @@ The user accepted the proposed structure as a layout: the per-species block, the
 Checks (Linux, software renderer): every shader compiles with the new layout, and `organism.glsl` was compiled in a test-only include. A 3000-cell run behaves as before (bonds, births, contacts). A snapshot from the earlier layout loads, frozen, with its species colours intact.
 
 The species' existing `motion.z` and `motion.w` (aspect and taper from the stopped shape gene) still drive the sprite. They will be retired when the drawing reads the form.
+
+## Catalogue step 1: level of detail and light conservation (2026-12-16)
+
+The organism catalogue (`docs/ORGANISMS.md`, with its look-development material in `docs/lookdev/organisms/`) is the design for SILT's organisms and drawing. The Python scripts there are sketches; they are not ported, and their noise fields (section 5) are not implemented. This entry records section 6, step 1.
+
+### Design
+
+Each cell is one sprite (`cell.vert`, `cell.frag`), drawn according to its radius in output pixels, r (rule 1):
+
+- r < 2.8: a soft point, a two-dimensional Gaussian with standard deviation max(r/2, smallest spot) along each semi-axis;
+- 2.8 <= r < 6: a ring round a dark middle, with the plan's simple outline (an ellipse until the outline set is defined);
+- r >= 6: full detail. In this step the detail tier is a thinner wall and a brighter middle; interiors, hairs, spines, daughters and joints come with the organisms (step 3).
+
+Light is conserved by construction. Every cell spends a fixed budget, gain x pi A B (A, B the semi-axes in pixels), whatever its tier:
+
+- the point tier spends all of it in the Gaussian;
+- the ring and detail tiers spend a share in the ring, spread along the perimeter (Ramanujan's approximation), and the rest in the middle;
+- the tiers blend over half a pixel of radius at each threshold (2.55 to 3.05 px, 5.75 to 6.25 px), so no cell jumps in brightness as it crosses a threshold.
+
+Rule 2 follows from the same construction. A point, ring or wall narrower than the smallest drawable spot (0.35 output pixels) is drawn at that width; its light is fixed by the budget, so its brightness falls by the ratio of the widths (lines, rings) or areas (points). Each Gaussian also includes the variance of a pixel (1/12), so a spot narrower than a pixel keeps its light when it is sampled.
+
+Parameters (Microworld window, Rendering):
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| Smallest spot | 0.35 px | rule 2 |
+| Ring width | 0.08 R | the ring's sigma |
+| Ring share of light | 0.8 | ring tier |
+| Wall width | 0.025 R | detail tier |
+| Wall share of light | 0.5 | detail tier |
+
+The contact pass of look step a (`cell_contacts.comp`, `cell_form.glsl`, `TidePool::prepareDrawing`) was removed: it rebuilt the grid every frame only to squeeze sprites, which the catalogue does not ask for. The sprite no longer reads the aspect and taper genes; its elongation comes from the organism form block (default 1, round).
+
+### Measurement
+
+Measure look now also reports the catalogue's four numbers, taken as its `measure.py` takes them: sRGB decoding, Oklab, lit where L > 0.35, then the lit share, median L, median C and the 90th percentile of C over lit pixels. A numpy reimplementation of the same mathematics, run on the saved bench image, gives the same values to three decimals.
+
+On the look bench, Measure look also sums the scene's light (linear luminance, divided by detail squared, so per projector pixel area), so the level-of-detail rules can be checked: the same snapshot must give the same light at 1x, 2x and 4x.
+
+### Checks (look bench, snapshot `dense_mats_f03000`, 10,400 cells of radius 2.5 mm, frozen)
+
+The bench at 1x draws these cells at r of about 3 px (ring tier); 2x gives about 6 px (the ring-to-detail blend); 4x gives about 12 px (detail). A test-only copy of `cell.vert` with radii halved covered the point tier.
+
+| Run | Scene light at 1x | at 2x | at 4x | Largest difference |
+|---|---|---|---|---|
+| Radii as stored (ring, blend, detail) | 31,521 | 31,501 | 31,486 | 0.11 % |
+| Radii halved (point, ring, blend) | 7,873 | 7,885 | 7,878 | 0.15 % |
+
+Halving the radii quarters the light (31,500 / 4 = 7,875), as the budget requires.
+
+Measure look at 1x, against section 1's table:
+
+| | Lit area | Median L | Median C | C p90 |
+|---|---|---|---|---|
+| Reference frame | 0.21 | 0.59 | 0.085 | 0.145 |
+| Draft 10 | 0.155 | 0.54 | 0.076 | 0.110 |
+| SILT, step 1 (radii as stored) | 0.201 | 0.486 | 0.058 | 0.103 |
+| SILT, step 1 (radii halved) | 0.056 | 0.448 | 0.070 | 0.108 |
+
+Lightness and chroma are low, as expected before step 2. The renderer does not yet apply rules 3 to 8 (outline and wall colours, pigment, the brightness and chroma laws, granule tints, bloom), and the snapshot's founders still carry the old colours. The lit area is close to the reference only because the cells are larger than the catalogue's (2.5 mm against 1.0 to 1.9 mm) and the pool is densely covered. Step 2 calibrates colour; step 3 brings the catalogue's sizes.
+
+Open: the user's target image is not in the repository, so the bench's target pane is empty. The catalogue's reference frame is the target for section 1's numbers.

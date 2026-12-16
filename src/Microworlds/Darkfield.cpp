@@ -53,6 +53,21 @@ Darkfield::Target& Darkfield::current()
 	return targets[targetKey ? targetKey : (const void*)ofGetCurrentWindow().get()];
 }
 
+double Darkfield::sceneLight()
+{
+	Target& t = current();
+	if (!t.sceneTex) return 0.0;
+	std::vector<float> rgba((size_t)t.size.x * t.size.y * 4);
+	glBindTexture(GL_TEXTURE_2D, t.sceneTex);
+	glPixelStorei(GL_PACK_ALIGNMENT, 4);
+	glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_FLOAT, rgba.data());
+	glBindTexture(GL_TEXTURE_2D, 0);
+	double sum = 0.0;
+	for (size_t i = 0; i < rgba.size(); i += 4)
+		sum += 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+	return sum;
+}
+
 void Darkfield::allocate(Target& t, const glm::ivec2& size)
 {
 	if (t.sceneTex) {

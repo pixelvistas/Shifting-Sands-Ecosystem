@@ -6,11 +6,10 @@ the medium and the raw material and are hidden by default (debug toggles
 show them as plain points).
 
 Scene, per window, in the HDR scene buffer (Darkfield):
-  cells   one disc per cell, in its species' colour at its radius in
-          millimetres, with a slightly brighter rim and a small bright speck
-          off-centre, so a dense patch reads as many distinct cells. Each
-          disc is shaded by 3 x 3 supersampling of its pixels, so a disc a few
-          pixels across keeps its light as it moves across the pixel grid.
+  cells   one sprite per cell, drawn by its size on screen (the catalogue's
+          level of detail, docs/ORGANISMS.md rules 1 and 2): a soft point,
+          a ring round a dark middle, or full detail, each spending the
+          same light (cell.frag).
 Then Darkfield adds a faint halo around bright, dense areas, applies a
 hue-preserving shoulder and holds the background at black.
 
@@ -32,11 +31,13 @@ class TidePoolLook
 {
 public:
 	struct Params {
-		float cellGain = 0.39f;       // scene light of a cell disc (1: its genome colour); from the calibration
-		float rimGain = 0.6f;         // extra light at the rim (outer 40 % of the radius)
-		float speckGain = 2.8f;       // peak of the off-centre speck, added to the disc
-		float speckSize = 0.30f;      // speck sigma, share of the radius
-		float speckWhite = 0.05f;      // how far the speck's colour is mixed toward white
+		float cellGain = 0.39f;       // scene light of an evenly filled cell (1: its genome colour); from the calibration
+		// Level of detail and light conservation (docs/ORGANISMS.md, rules 1 and 2; cell.frag)
+		float minSpot = 0.35f;        // smallest drawable spot (Gaussian sigma), output pixels
+		float ringWidth = 0.08f;      // ring tier (R 2.8 to 6 px): the ring's sigma, share of R
+		float ringShare = 0.8f;       // ring tier: the ring's share of the cell's light (the rest fills the dark middle)
+		float wallWidth = 0.025f;     // detail tier (R from 6 px): the wall's sigma, share of R
+		float wallShare = 0.5f;       // detail tier: the wall's share of the cell's light
 		// Cells drawn from their state (step 4)
 		float hungryBrightness = 0.55f;  // brightness at zero energy (1 when ready to divide)
 		float pulseDepth = 0.06f;        // relative depth of the slow brightness pulse
@@ -44,9 +45,6 @@ public:
 		float birthFlash = 1.2f;         // extra brightness at birth, fading over flashTime
 		float flashTime = 0.4f;          // s
 		float grownSize = 0.2f;          // radius grows by this share from a new cell to one ready to divide
-		// Contacts (look step a): each outline gives way toward the neighbours that press on it
-		float giveWay = 0.6f;            // rounding of the outline where it meets a neighbour, per unit of press
-		float maxSwell = 1.15f;          // largest swell returning the area the contacts take
 		float dryTime = 6.0f;            // s on dry sand to look fully dried
 		float cellVariation = 0.15f;  // per-cell brightness spread (factor 1 +- this), so mats read as many cells
 		bool showWater = false;       // debug
@@ -66,7 +64,15 @@ public:
 		float litChroma = 0.0f;        // median chroma of lit pixels
 		float brightChroma = 0.0f;     // median chroma of the brightest 10 % of lit pixels
 		std::vector<std::pair<std::string, float>> hues;  // chroma-weighted hue shares of lit pixels
+		// The catalogue's measures (docs/ORGANISMS.md section 1, its measure.py):
+		// pixels decoded as sRGB, lit where Oklab L > CatalogueLitL
+		float catalogueLit = 0.0f, catalogueMedianL = 0.0f, catalogueMedianC = 0.0f, catalogueC90 = 0.0f;
+		// Bench: the scene's total light (sum of the HDR scene over its pixels,
+		// per projector pixel), which level of detail must not change
+		double sceneLight = 0.0;
+		int detail = 1;
 	};
+	static constexpr float CatalogueLitL = 0.35f;
 	static constexpr float LitL = 0.02f;
 
 	struct Frame {
@@ -77,7 +83,6 @@ public:
 		float simTime = 0.0f;                 // s, for the cells' pulse
 		float grainMm = 1.5f;                 // silt grain-cluster diameter (debug points)
 		GLuint speciesBuffer = 0;             // the species table (shader storage, bound at 8)
-		GLuint contactBuffer = 0;             // the cells' contacts in draw order (bound at 14; cell_form.glsl)
 		std::function<void()> bindParticles;  // binds this window's particle VAO
 	};
 
@@ -93,7 +98,7 @@ public:
 	// "Measure look". drawBenchGui() renders the offscreen image and shows both;
 	// it is called inside the main window's interface frame.
 	void drawBenchGui(const Frame& frame);
-	void requestBenchMeasurement() { benchMeasureRequested = true; benchDetail = 1; }
+	void requestBenchMeasurement() { benchMeasureRequested = true; }
 	void setBenchDetail(int d) { benchDetail = d; }
 	// Writes the bench image (at its current detail) to a PNG at the next bench render
 	void requestBenchImage(const std::string& path) { benchImagePath = path; }

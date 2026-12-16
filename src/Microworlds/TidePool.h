@@ -271,11 +271,7 @@ private:
 	void uploadSpecies();
 	float gaussian01();
 	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact, retire;
-	// Drawing: a fresh grid and each cell's contacts, every frame (simulated or frozen)
-	ofShader cellContacts;
-	ofBufferObject drawContacts;  // MaxContacts words per particle, draw order (cell_form.glsl)
 	void buildGrid();
-	void prepareDrawing();
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
 	ofBufferObject contactVel;        // cell velocities after the contact pass (grid order)
 	static constexpr int LifeHeader = 6;  // births, deaths, bonded cells, bond ends, organic grains, spare

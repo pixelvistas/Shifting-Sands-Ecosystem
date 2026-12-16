@@ -66,6 +66,11 @@ public:
 	void useTarget(const void* key, int outputHeight) { targetKey = key; keyOutputHeight = outputHeight; }
 	void useWindowTarget() { targetKey = nullptr; }
 
+	// The current scene's total light: the sum over its pixels of the
+	// luminance (Rec. 709 weights, linear). Reads the scene back from the
+	// GPU, so it is for measurements only, not for every frame.
+	double sceneLight();
+
 	// Per-pass timestamps of the current window: markPass() ends the pass
 	// called name; the scene's own passes are marked by the caller.
 	void beginTiming();

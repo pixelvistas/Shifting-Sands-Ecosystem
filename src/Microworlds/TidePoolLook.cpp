@@ -111,14 +111,14 @@ void TidePoolLook::drawScene(const Frame& frame, const glm::ivec2& size, float p
 		cellShader.begin();
 		// Binding points belong to each context: bind the table here
 		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, frame.speciesBuffer);
-		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 14, frame.contactBuffer);
 		cellShader.setUniform4f("domain", d.x, d.y, d.width, d.height);
 		cellShader.setUniform1f("pxPerMm", pxPerMm);
 		cellShader.setUniform1f("cellGain", params.cellGain);
-		cellShader.setUniform1f("rimGain", params.rimGain);
-		cellShader.setUniform1f("speckGain", params.speckGain);
-		cellShader.setUniform1f("speckSize", params.speckSize);
-		cellShader.setUniform1f("speckWhite", params.speckWhite);
+		cellShader.setUniform1f("minSpot", params.minSpot);
+		cellShader.setUniform1f("ringWidth", params.ringWidth);
+		cellShader.setUniform1f("ringShare", params.ringShare);
+		cellShader.setUniform1f("wallWidth", params.wallWidth);
+		cellShader.setUniform1f("wallShare", params.wallShare);
 		cellShader.setUniform1f("cellVariation", params.cellVariation);
 		cellShader.setUniform1f("simTime", frame.simTime);
 		cellShader.setUniform1f("hungryBrightness", params.hungryBrightness);
@@ -127,8 +127,6 @@ void TidePoolLook::drawScene(const Frame& frame, const glm::ivec2& size, float p
 		cellShader.setUniform1f("birthFlash", params.birthFlash);
 		cellShader.setUniform1f("flashTime", params.flashTime);
 		cellShader.setUniform1f("grownSize", params.grownSize);
-		cellShader.setUniform1f("giveWay", params.giveWay);
-		cellShader.setUniform1f("maxSwell", params.maxSwell);
 		cellShader.setUniform1f("dryTime", params.dryTime);
 		frame.bindParticles();
 		glDrawArrays(GL_POINTS, 0, frame.numParticles);
@@ -215,6 +213,24 @@ TidePoolLook::Measurement TidePoolLook::measurePixels(const unsigned char* rgba,
 		m.hues.emplace_back(HueBins[k].name, hueTotal > 0.0 ? (float)(hueWeight[k] / hueTotal) : 0.0f);
 	}
 	std::stable_sort(m.hues.begin(), m.hues.end(), [](const auto& x, const auto& y) { return x.second > y.second; });
+	// The catalogue's measures, as its measure.py takes them (sRGB decoding,
+	// lit where L > 0.35), so they compare with docs/ORGANISMS.md section 1
+	{
+		std::vector<float> catL, catC;
+		for (size_t i = 0; i < n; i++) {
+			const unsigned char* p = &rgba[i * 4];
+			float L, a, b;
+			oklab(p[0], p[1], p[2], L, a, b, true);
+			if (L <= CatalogueLitL) continue;
+			catL.push_back(L);
+			catC.push_back(std::sqrt(a * a + b * b));
+		}
+		m.catalogueLit = (float)catL.size() / (float)n;
+		m.catalogueMedianL = percentile(catL, 0.5f);
+		std::vector<float> c90 = catC;
+		m.catalogueMedianC = percentile(catC, 0.5f);
+		m.catalogueC90 = percentile(c90, 0.9f);
+	}
 	m.valid = true;
 	return m;
 }
@@ -223,6 +239,8 @@ void TidePoolLook::logMeasurement(const char* what, const Measurement& m)
 {
 	std::ostringstream hues;
 	for (const auto& hue : m.hues) hues << " " << hue.first << " " << std::round(hue.second * 1000.0f) / 10.0f << "%";
+	ofLogNotice("TidePoolLook") << "catalogue measures, " << what << ": lit " << m.catalogueLit << ", L median " << m.catalogueMedianL
+		<< ", C median " << m.catalogueMedianC << ", C p90 " << m.catalogueC90;
 	ofLogNotice("TidePoolLook") << "measure look, " << what << " " << m.width << "x" << m.height << ": lit " << m.litShare
 		<< ", L median " << m.litMedianL << ", p90 " << m.p90 << ", p99 " << m.p99
 		<< ", chroma median " << m.litChroma << ", bright chroma " << m.brightChroma
@@ -264,17 +282,26 @@ void TidePoolLook::renderBench(const Frame& frame)
 	darkfield.useTarget(&benchFbo, size.y);
 	darkfield.beginTiming();
 	drawScene(frame, size, pxPerMm);
+	double sceneLight = -1.0;
+	if (benchMeasureRequested) sceneLight = darkfield.sceneLight() / ((double)benchDetail * benchDetail);
 	darkfield.present(ofRectangle(0, 0, size.x, size.y), pxPerMm, params.optics);
 	darkfield.endTiming();
 	darkfield.useWindowTarget();
 
-	if (benchMeasureRequested && benchDetail == 1) {
+	if (benchMeasureRequested) {
 		benchMeasureRequested = false;
-		std::vector<unsigned char> rgba((size_t)size.x * size.y * 4);
-		glPixelStorei(GL_PACK_ALIGNMENT, 1);
-		glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-		benchMeasure = measurePixels(rgba.data(), size.x, size.y, false);
-		logMeasurement("bench", benchMeasure);
+		// The image's statistics belong to the projector's pixels (1x); at a
+		// higher detail only the scene's light is measured (the level-of-detail check)
+		if (benchDetail == 1) {
+			std::vector<unsigned char> rgba((size_t)size.x * size.y * 4);
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+			benchMeasure = measurePixels(rgba.data(), size.x, size.y, false);
+			logMeasurement("bench", benchMeasure);
+		}
+		benchMeasure.sceneLight = sceneLight;
+		benchMeasure.detail = benchDetail;
+		ofLogNotice("TidePoolLook") << "bench scene light at " << benchDetail << "x: " << sceneLight << " (per projector pixel area)";
 		const Darkfield::Timing& t = darkfield.timing(&benchFbo);
 		if (t.valid) {
 			std::ostringstream line;
@@ -330,6 +357,9 @@ void TidePoolLook::showMeasurement(const Measurement& m)
 		ImGui::TextDisabled("not measured");
 		return;
 	}
+	ImGui::Text("catalogue: lit %.3f, L median %.2f, C median %.3f, C p90 %.3f",
+	            m.catalogueLit, m.catalogueMedianL, m.catalogueMedianC, m.catalogueC90);
+	if (m.sceneLight > 0.0) ImGui::Text("scene light %.4g (measured at %dx)", m.sceneLight, m.detail);
 	ImGui::Text("lit %.1f %%, black %.1f %%", 100.0f * m.litShare, 100.0f * m.blackShare);
 	ImGui::Text("L median %.2f, p90 %.2f, p99 %.2f", m.litMedianL, m.p90, m.p99);
 	ImGui::Text("chroma median %.3f, brightest 10 %% %.3f", m.litChroma, m.brightChroma);
@@ -360,7 +390,8 @@ void TidePoolLook::drawBenchGui(const Frame& frame)
 	const char* details[] = {"1x", "2x", "4x"};
 	int detailIndex = benchDetail == 4 ? 2 : benchDetail - 1;
 	if (ImGui::Combo("Detail", &detailIndex, details, 3)) benchDetail = detailIndex == 2 ? 4 : detailIndex + 1;
-	ImGui::TextDisabled("Targets: lit 22 %%, L median 0.61, p90 0.80, p99 0.87, chroma median 0.09, brightest 10 %% 0.11");
+	ImGui::TextDisabled("Catalogue targets (docs/ORGANISMS.md): reference frame lit 0.21, L median 0.59, C median 0.085, C p90 0.145;"
+	                    " draft 10 lit 0.155, L 0.54, C 0.076, C p90 0.110");
 
 	// Both images at the same pixel scale: one image pixel to one screen pixel,
 	// times the shared zoom. A shared scroll region keeps them side by side.
@@ -397,10 +428,11 @@ void TidePoolLook::drawGui(const ofAppBaseWindow* mainWindow, const ofAppBaseWin
 	ImGui::SameLine();
 	ImGui::Checkbox("Show silt", &params.showSilt);
 	ImGui::SliderFloat("Cell light", &params.cellGain, 0.1f, 3.0f, "%.2f");
-	ImGui::SliderFloat("Cell rim", &params.rimGain, 0.0f, 2.0f, "%.2f");
-	ImGui::SliderFloat("Cell speck", &params.speckGain, 0.0f, 4.0f, "%.2f");
-	ImGui::SliderFloat("Speck size (of radius)", &params.speckSize, 0.05f, 0.5f, "%.2f");
-	ImGui::SliderFloat("Speck whiteness", &params.speckWhite, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat("Smallest spot (px)", &params.minSpot, 0.2f, 1.0f, "%.2f");
+	ImGui::SliderFloat("Ring width (of R)", &params.ringWidth, 0.02f, 0.3f, "%.3f");
+	ImGui::SliderFloat("Ring share of light", &params.ringShare, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat("Wall width (of R)", &params.wallWidth, 0.005f, 0.1f, "%.3f");
+	ImGui::SliderFloat("Wall share of light", &params.wallShare, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Cell brightness variation", &params.cellVariation, 0.0f, 0.5f, "%.2f");
 	ImGui::SliderFloat("Hungry brightness", &params.hungryBrightness, 0.1f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Pulse depth", &params.pulseDepth, 0.0f, 0.3f, "%.2f");
@@ -408,8 +440,6 @@ void TidePoolLook::drawGui(const ofAppBaseWindow* mainWindow, const ofAppBaseWin
 	ImGui::SliderFloat("Birth flash", &params.birthFlash, 0.0f, 3.0f, "%.2f");
 	ImGui::SliderFloat("Birth flash time (s)", &params.flashTime, 0.05f, 2.0f, "%.2f");
 	ImGui::SliderFloat("Growth in size", &params.grownSize, 0.0f, 0.5f, "%.2f");
-	ImGui::SliderFloat("Give way (rounding)", &params.giveWay, 0.0f, 2.0f, "%.2f");
-	ImGui::SliderFloat("Largest swell", &params.maxSwell, 1.0f, 1.4f, "%.2f");
 	ImGui::SliderFloat("Drying time (s)", &params.dryTime, 0.5f, 30.0f, "%.1f");
 	Darkfield::Optics& o = params.optics;
 	ImGui::SliderFloat("Halo", &o.glowGain, 0.0f, 1.0f, "%.3f");

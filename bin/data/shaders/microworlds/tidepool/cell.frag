@@ -1,89 +1,90 @@
-// Tide pool look: a cell's body. An offset p (pixels) from the centre is
-// taken to body coordinates q = toBody p / (s R) (the unit disc; cell.vert
-// gives the stretch and the area-restoring swell s), with the taper
-// narrowing the front: rho = |(q.x, q.y (1 + taper q.x))|.
-// Outline as a signed distance D (units of R, negative inside):
-//   body:     (rho - 1) s w, with w the half-width across the heading
-//             (a conservative distance scale for the stretched disc);
-//   contacts: for each neighbour that presses, the half-plane beyond its
-//             meeting line, x = (p / R) . n - meet, joined to the body by a
-//             smooth maximum of radius giveWay * press, so the outline gives
-//             way only on that side, flattest where it presses hardest;
-//   D = smooth maximum of the body and every contact's half-plane.
-// Then:
-//   inside (D < 0):  colour (1 + rim (1 - smoothstep(0, 0.4 w, -D)))
-//   speck:  speckGain exp(-|q - 0.4 e|^2 / (2 sigma^2)) times the colour
-//           mixed toward white by speckWhite, e a per-cell direction,
-//           sigma = speckSize (at least 0.35 px / R)
-// times the brightness from the cell's state (cell.vert),
-// averaged over a 3 x 3 grid of samples in the pixel, so a disc a few
-// pixels across is drawn with its area-weighted light (no flicker as it moves).
+// Tide pool look: a cell drawn by its size on screen (docs/ORGANISMS.md,
+// drawing rules 1 and 2). With R the radius in output pixels (the larger
+// semi-axis A for an elongated cell):
+//   R < 2.8        a soft point in the body colour, an elongated cell a short
+//                  streak along its length;
+//   2.8 <= R < 6   its outline as a bright ring round a dark middle;
+//   R >= 6         full detail. Until the organisms' interiors are drawn
+//                  (catalogue step 3) this is a hairline wall round a dim body.
+// The tiers cross over within half a pixel of each threshold.
+//
+// Light conservation. Every tier spends the cell's whole budget, the light of
+// its shape filled evenly (pi A B times the colour, cell.vert), so its light is
+// the same in every tier and at every size. Each part is a normalised profile
+// times its share of the budget:
+//   point:  a 2D Gaussian with the shape's second moments (sigma = half each
+//           semi-axis);
+//   ring:   a Gaussian across the outline (sigma ringWidth R, or wallWidth R
+//           in the detail tier), its light per unit length the ring's share
+//           over the outline's length;
+//   middle: the rest, spread evenly over the inside.
+// No sigma is under minSpot (the smallest drawable spot, 0.35 px). Narrower
+// points and lines are drawn at that size, and normalisation lowers their
+// brightness by the ratio of the areas or widths. Each profile is taken over
+// the whole pixel: its variance is widened by a pixel's (1/12 px^2 per axis),
+// so it is evaluated once at the pixel's centre and still sums to its share.
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
 // GNU General Public License, version 2 or later (see COPYING).
 #version 430
-#pragma include "cell_form.glsl"
 
-uniform float cellGain;
-uniform float rimGain;
-uniform float speckGain;
-uniform float speckSize;
-uniform float speckWhite;
-uniform float giveWay;     // rounding of the outline where it meets a neighbour, per unit of press
+uniform float cellGain;        // scene light of an evenly filled shape (1: its genome colour)
+uniform float minSpot;         // px
+uniform float ringWidth;       // share of R
+uniform float wallWidth;       // share of R
+uniform float ringShare;       // ring tier: the ring's share of the budget (the rest fills the middle)
+uniform float wallShare;       // detail tier: the wall's share of the budget
 
 flat in vec3 colour;
-flat in float radiusPx;
+flat in vec2 axis;
+flat in vec2 semiAxes;
 flat in float spritePx;
-flat in vec2 speckDir;
-flat in float brightness;
-flat in mat2 toBody;
-flat in float taper;
-flat in float swell;
-flat in float halfWidth;
-flat in uint contact[MaxContacts];
 out vec4 outputColor;
 
-// Smooth maximum of a and b, rounding the corner within k of it (k > 0)
-float smoothMax(float a, float b, float k)
+const float PI = 3.14159265;
+const float PixelVariance = 1.0 / 12.0;
+
+float gauss1(float x, float variance)
 {
-	float h = max(k - abs(a - b), 0.0) / k;
-	return max(a, b) + 0.25 * k * h * h;
+	return exp(-0.5 * x * x / variance) / sqrt(2.0 * PI * variance);
 }
 
 void main()
 {
-	// Unpacked once per fragment
-	vec2 dir[MaxContacts];
-	float meet[MaxContacts], soft[MaxContacts];
-	int n = 0;
-	for (uint k = 0u; k < MaxContacts; k++) {
-		if (contact[k] == 0u) continue;
-		float press;
-		bool kin;
-		unpackContact(contact[k], dir[n], meet[n], press, kin);
-		soft[n] = max(giveWay * press, 0.02);
-		n++;
-	}
+	vec2 p = (gl_PointCoord - 0.5) * spritePx;              // this pixel's centre, from the cell's centre (px)
+	vec2 u = vec2(dot(p, axis), p.x * axis.y - p.y * axis.x); // along, across the heading
+	float A = semiAxes.x, B = semiAxes.y;
+	float budget = cellGain * PI * A * B;                    // times colour
 
-	vec2 centre = (gl_PointCoord - 0.5) * spritePx;  // this pixel's centre, from the disc centre
-	vec2 speckAt = 0.4 * speckDir;                    // body coordinates
-	float sigma = max(speckSize, 0.35 / radiusPx);    // body coordinates
-	float body = 0.0, speck = 0.0;
-	for (int j = -1; j <= 1; j++) {
-		for (int i = -1; i <= 1; i++) {
-			vec2 p = (centre + vec2(float(i), float(j)) / 3.0) / radiusPx;  // units of R
-			vec2 q = toBody * p / swell;
-			float rho = length(vec2(q.x, q.y * (1.0 + taper * q.x)));
-			float D = (rho - 1.0) * swell * halfWidth;
-			for (int k = 0; k < n; k++) D = smoothMax(D, dot(p, dir[k]) - meet[k], soft[k]);
-			if (D >= 0.0) continue;
-			body += 1.0 + rimGain * (1.0 - smoothstep(0.0, 0.4 * halfWidth, -D));
-			vec2 k = q - speckAt;
-			speck += exp(-dot(k, k) / (2.0 * sigma * sigma));
-		}
+	// Tier weights: the ring comes in around R = 2.8 px, the detail around R = 6 px
+	float toRing = smoothstep(2.55, 3.05, A);
+	float toDetail = smoothstep(5.75, 6.25, A);
+
+	float light = 0.0;
+	// Point: the shape's second moments (sigma = half each semi-axis), at least minSpot
+	if (toRing < 1.0) {
+		vec2 variance = max(0.5 * vec2(A, B), vec2(minSpot));
+		variance = variance * variance + PixelVariance;
+		light += (1.0 - toRing) * budget * gauss1(u.x, variance.x) * gauss1(u.y, variance.y);
 	}
-	body /= 9.0;
-	speck /= 9.0;
-	if (body <= 0.0) discard;
-	vec3 light = cellGain * brightness * (body * colour + speckGain * speck * mix(colour, vec3(1.0), speckWhite));
-	outputColor = vec4(light, 1.0);
+	// Ring and middle, sharing the budget
+	if (toRing > 0.0) {
+		// Signed distance to the ellipse, px (first-order: (rho - 1) / |grad rho|)
+		vec2 q = u / vec2(A, B);
+		float rho = length(q);
+		vec2 grad = u / (vec2(A, B) * vec2(A, B) * max(rho, 1e-4));
+		float d = (rho - 1.0) / max(length(grad), 1e-4);
+		// The outline's length (Ramanujan's approximation)
+		float h = (A - B) * (A - B) / ((A + B) * (A + B));
+		float perimeter = PI * (A + B) * (1.0 + 3.0 * h / (10.0 + sqrt(4.0 - 3.0 * h)));
+		float share = mix(ringShare, wallShare, toDetail);
+		float sigma = max(mix(ringWidth, wallWidth, toDetail) * A, minSpot);
+		float ring = share * budget / perimeter * gauss1(d, sigma * sigma + PixelVariance);
+		// The middle: what the ring leaves, evenly over the inside (its edge
+		// taken over the pixel, so it sums to the inside's area)
+		float inside = clamp(0.5 - d, 0.0, 1.0);
+		float middle = (1.0 - share) * cellGain * inside;
+		light += toRing * (ring + middle);
+	}
+	if (light <= 1e-5) discard;
+	outputColor = vec4(light * colour, 1.0);
 }
