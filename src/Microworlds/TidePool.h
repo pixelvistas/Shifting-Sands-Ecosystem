@@ -90,6 +90,13 @@ public:
 		float overlapRelaxTime = 0.05f;   // T_o, s: overlapping cells part fast enough to undo the overlap in this time
 		float crowdViscosity = 6.0f;      // nu, 1/s: touching cells take on each other's mean motion at this rate
 		float socialCount = 12.0f;        // N_s: past this many cells within reach, affinity forces are averaged
+		// Bonds (step 3d)
+		float bondAdhesion = 0.3f;        // species with adhesion from this value bond
+		float bondStiffness = 400.0f;     // k_b, 1/s^2
+		float bondDamping = 10.0f;        // c_b, 1/s
+		float bondBreak = 1.4f;           // a bond breaks past this multiple of its rest length (at most h)
+		float bondShare = 0.5f;           // 1/s: energy flow along a bond per unit of energy difference
+		int bondMax = 6;                  // a cell takes no new bond once it has this many (kept and held)
 		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
 		float bandWidth = 4.0f;           // w, mm (limited to h - d)
 		int maxSubsteps = 40;             // per frame
@@ -97,6 +104,7 @@ public:
 	};
 
 	// Particle layout in the storage buffers (std430). Mirrors common.glsl.
+	static constexpr uint32_t NoBond = 0xffffffffu;
 	struct Particle {
 		glm::vec2 pos;
 		glm::vec2 vel;
@@ -113,8 +121,10 @@ public:
 		float energy;         // cell: stored energy (step 3b)
 		float age;            // cell: s
 		float heading;        // cell: direction of self-propulsion, radians
+		uint32_t bond0 = NoBond;  // cell: id of a cell this one keeps a bond to
+		uint32_t bond1 = NoBond;  // cell: id of a second kept bond
 	};
-	static_assert(sizeof(Particle) == 72, "Particle must match the std430 layout");
+	static_assert(sizeof(Particle) == 80, "Particle must match the std430 layout");
 	static constexpr uint32_t ElementWater = 0u;
 	static constexpr uint32_t ElementSilt = 1u;
 	static constexpr uint32_t ElementCell = 2u;
@@ -218,7 +228,9 @@ private:
 	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact;
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
 	ofBufferObject contactVel;        // cell velocities after the contact pass (grid order)
+	static constexpr int LifeHeader = 4;  // births, deaths, bonded cells, bond ends
 	int birthsLastFrame = 0, deathsLastFrame = 0;
+	int bondedCells = 0, bondCount = 0;
 	double birthRate = 0.0, deathRate = 0.0;  // per simulated second, smoothed
 	void readLife();
 

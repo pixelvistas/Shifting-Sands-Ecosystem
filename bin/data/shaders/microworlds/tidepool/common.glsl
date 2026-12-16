@@ -3,7 +3,7 @@
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
 // GNU General Public License, version 2 or later (see COPYING).
 
-// One particle of any element (std430, 72 bytes). Mirrors TidePool::Particle.
+// One particle of any element (std430, 80 bytes). Mirrors TidePool::Particle.
 struct Particle {
 	vec2 pos;            // mm, domain coordinates
 	vec2 vel;            // mm/s
@@ -20,7 +20,10 @@ struct Particle {
 	float energy;        // cell: stored energy (step 3b)
 	float age;           // cell: s
 	float heading;       // cell: direction of self-propulsion, radians
+	uint bond0;          // cell: id of a cell this one keeps a bond to (NoBond: none)
+	uint bond1;          // cell: id of a second kept bond
 };
+const uint NoBond = 0xffffffffu;
 
 const uint ElementMask = 0xffu;
 const uint ElementWater = 0u;
@@ -32,6 +35,11 @@ uint elementOf(Particle p) { return p.flags & ElementMask; }
 bool isWater(Particle p) { return elementOf(p) == ElementWater; }
 bool isDeposited(Particle p) { return (p.flags & StateDeposited) != 0u; }
 bool isCell(Particle p) { return elementOf(p) == ElementCell; }
+// cell: how many bonds it had at the end of the last step (kept and held by
+// others), in bits 16-23
+const uint BondDegreeShift = 16u;
+const uint BondDegreeMask = 0xff0000u;
+uint bondDegreeOf(Particle p) { return (p.flags & BondDegreeMask) >> BondDegreeShift; }
 
 // Unsorted particle state (input of the grid build; output of integration)
 layout(std430, binding = 0) buffer ParticlesA { Particle pa[]; };
@@ -62,7 +70,9 @@ layout(std430, binding = 6) buffer Stats {
 // Life (step 3b): births and deaths over the frame, and the census of each
 // species, counted after the frame's last substep. Cleared by the CPU at the
 // start of each frame.
-layout(std430, binding = 9) buffer Life { uint births; uint deaths; uint population[]; };
+// The census also counts the cells with at least one bond and the bond ends
+// (twice the number of bonds), from the bond degree each cell recorded.
+layout(std430, binding = 9) buffer Life { uint births; uint deaths; uint bondedCells; uint bondEnds; uint population[]; };
 // Per particle slot: the slot + 1 of the cell that claimed this silt grain for
 // a division in the current substep (0: unclaimed). Cleared by count.comp.
 layout(std430, binding = 10) buffer GrainClaim { uint grainClaim[]; };

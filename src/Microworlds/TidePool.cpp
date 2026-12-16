@@ -49,9 +49,9 @@ void TidePool::setup(const ofRectangle& domainMm)
 	uint32_t zero[7] = {0, 0, 0, 0, 0, 0, 0};
 	stats.allocate(sizeof(zero), zero, GL_DYNAMIC_READ);
 	speciesBuffer.allocate(MaxSpecies * sizeof(Species), nullptr, GL_DYNAMIC_DRAW);
-	life.allocate((2 + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_READ);
+	life.allocate((LifeHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_READ);
 	statsReadback.allocate(sizeof(zero), zero, GL_STREAM_READ);
-	lifeReadback.allocate((2 + MaxSpecies) * sizeof(uint32_t), nullptr, GL_STREAM_READ);
+	lifeReadback.allocate((LifeHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_STREAM_READ);
 	grainClaim.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	contactVel.allocate(MaxParticles * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
 	glGenTextures(1, &speciesTex);
@@ -151,6 +151,7 @@ void TidePool::reset()
 	rng.seed(params.seed);
 	birthRate = deathRate = 0.0;
 	birthsLastFrame = deathsLastFrame = 0;
+	bondedCells = bondCount = 0;
 	foundSpecies();
 	{
 		int const n = std::min(params.founderSilt, std::min(params.siltCap, MaxSilt));
@@ -392,7 +393,7 @@ void TidePool::simulateFrame()
 	if (simulated) {
 		// Births, deaths and the census start from zero each frame
 		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-		std::vector<uint32_t> zeros(2 + speciesCount(), 0u);
+		std::vector<uint32_t> zeros(LifeHeader + speciesCount(), 0u);
 		life.updateData(0, zeros.size() * sizeof(uint32_t), zeros.data());
 		beginPassTiming();
 		for (int s = 0; s < substeps; s++) simulateSubstep((float)dt);
@@ -526,6 +527,12 @@ void TidePool::simulateSubstep(float dt)
 			integrate.setUniform1f("cellResponseTime", params.cellResponseTime);
 			integrate.setUniform1f("contactTime", params.contactTime);
 			integrate.setUniform1f("socialCount", params.socialCount);
+			integrate.setUniform1f("bondAdhesion", params.bondAdhesion);
+			integrate.setUniform1f("bondStiffness", params.bondStiffness);
+			integrate.setUniform1f("bondDamping", params.bondDamping);
+			integrate.setUniform1f("bondBreak", params.bondBreak);
+			integrate.setUniform1f("bondShare", params.bondShare);
+			setUniform1ui(integrate, "bondMax", (uint32_t)params.bondMax);
 			integrate.setUniform1f("affinityAccel", params.affinityAccel);
 			integrate.setUniform1f("bandWidth", params.bandWidth);
 			integrate.setUniform1f("lightFlux", params.lightFlux);
@@ -550,6 +557,7 @@ void TidePool::simulateSubstep(float dt)
 		run(divide, groups(numParticles), [&]() {
 			setUniform1ui(divide, "stepIndex", stepIndex);
 			divide.setUniform1f("reachRadii", params.divisionReach);
+			divide.setUniform1f("bondAdhesion", params.bondAdhesion);
 		});
 	}
 	markPass(5);
@@ -603,10 +611,12 @@ void TidePool::readLife()
 	if (!l) return;
 	birthsLastFrame = (int)l[0];
 	deathsLastFrame = (int)l[1];
+	bondedCells = (int)l[2];
+	bondCount = (int)l[3] / 2;  // each bond is counted at both ends
 	population.assign(speciesCount(), 0);
 	int living = 0;
 	for (int s = 0; s < speciesCount(); s++) {
-		population[s] = (int)l[2 + s];
+		population[s] = (int)l[LifeHeader + s];
 		living += population[s];
 	}
 	lifeReadback.unmap();
@@ -717,11 +727,18 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Overlap relaxation T_o (s)", &params.overlapRelaxTime, 0.01f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Crowd viscosity (1/s)", &params.crowdViscosity, 0.0f, 30.0f, "%.1f");
 	ImGui::SliderFloat("Averaging count N_s", &params.socialCount, 1.0f, 40.0f, "%.0f");
+	ImGui::SliderFloat("Bonding adhesion", &params.bondAdhesion, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat("Bond stiffness (1/s^2)", &params.bondStiffness, 0.0f, 2000.0f, "%.0f");
+	ImGui::SliderFloat("Bond damping (1/s)", &params.bondDamping, 0.0f, 50.0f, "%.1f");
+	ImGui::SliderFloat("Bond break (x rest)", &params.bondBreak, 1.05f, 3.0f, "%.2f");
+	ImGui::SliderFloat("Bond energy share (1/s)", &params.bondShare, 0.0f, 5.0f, "%.2f");
+	ImGui::SliderInt("Bonds per cell (max)", &params.bondMax, 1, 8);
 	ImGui::SliderFloat("Cell response time tau (s)", &params.cellResponseTime, 0.01f, 2.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Light \xce\xa6 (E/mm\xc2\xb2/s)", &params.lightFlux, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Upkeep on dry sand (share)", &params.dryUpkeep, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Division reach (radii)", &params.divisionReach, 1.0f, 8.0f, "%.1f");
 	ImGui::Text("Cells: %d of %d species; births %.0f/s, deaths %.0f/s", numLiving, speciesCount(), birthRate, deathRate);
+	ImGui::Text("Bonds: %d, joining %d cells", bondCount, bondedCells);
 
 	look.drawGui(mainWindow, projectorWindow);
 
@@ -807,14 +824,17 @@ void TidePool::foundSpecies()
 	// 0.8 p Phi0 pi R^2, the first version, set that limit at a cover of 0.45:
 	// touching cells starved and patches thinned to a sparse stand.) Lifespans
 	// differ a little (60 to 80 s).
-	struct Founder { float L, C, hueDeg, radiusMm, lifespanS; };
+	// Adhesion (traits.x) decides bonding (step 3d): lime and sky blue bond
+	// tightly at the touching distance and form mats, magenta bonds loosely
+	// (rest 1.3 d) and forms strands, and the other three stay unbonded.
+	struct Founder { float L, C, hueDeg, radiusMm, lifespanS, adhesion; };
 	const Founder founders[] = {
-		{0.80f, 0.129f, 128.0f, 2.5f, 70.0f},  // lime
-		{0.62f, 0.169f, 335.0f, 2.5f, 75.0f},  // magenta
-		{0.68f, 0.115f, 300.0f, 2.5f, 65.0f},  // lavender
-		{0.72f, 0.095f, 235.0f, 2.5f, 80.0f},  // sky blue
-		{0.78f, 0.102f, 85.0f, 2.5f, 60.0f},   // gold
-		{0.70f, 0.122f, 0.0f, 2.5f, 70.0f},    // pink
+		{0.80f, 0.129f, 128.0f, 2.5f, 70.0f, 0.85f},  // lime
+		{0.62f, 0.169f, 335.0f, 2.5f, 75.0f, 0.45f},  // magenta
+		{0.68f, 0.115f, 300.0f, 2.5f, 65.0f, 0.0f},   // lavender
+		{0.72f, 0.095f, 235.0f, 2.5f, 80.0f, 0.75f},  // sky blue
+		{0.78f, 0.102f, 85.0f, 2.5f, 60.0f, 0.0f},    // gold
+		{0.70f, 0.122f, 0.0f, 2.5f, 70.0f, 0.0f},     // pink
 	};
 	float const Photosynthesis = 0.5f;
 	float const SelfRecognition = 0.8f;  // k
@@ -836,7 +856,7 @@ void TidePool::foundSpecies()
 		float const area = (float)PI * f.radiusMm * f.radiusMm;
 		s.metabolism = glm::vec4(Photosynthesis, 0.5f * Photosynthesis * area,
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
-		s.traits = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+		s.traits = glm::vec4(f.adhesion, 0.0f, 0.0f, 1.0f);
 		species.push_back(s);
 	}
 	population.assign(species.size(), 0);

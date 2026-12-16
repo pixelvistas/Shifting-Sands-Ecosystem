@@ -82,6 +82,20 @@ uniform uint stepIndex;         // substeps since reset (random-number stream)
 uniform float cellResponseTime; // tau of a cell's drag towards the water, s
 uniform float dryUpkeep;        // share of the upkeep paid on dry sand
 uniform float socialCount;      // N_s: past this many cells within reach, affinity forces are averaged
+uniform float bondStiffness;    // k_b, 1/s^2: spring of a bond per mm of stretch
+uniform float bondDamping;      // c_b, 1/s: damping of the bond's stretching speed
+uniform float bondBreak;        // a bond breaks past this multiple of its rest length (at most h)
+uniform float bondShare;        // 1/s: energy flows along a bond at this rate times the difference
+uniform float bondAdhesion;     // species with adhesion from this value bond
+uniform uint bondMax;           // a cell takes no new bond once it has this many
+
+// Rest length of a bond between two cells of one species, from its adhesion:
+// tight species (adhesion 0.8 and more) rest where the two touch, looser ones
+// up to 1.3 times the touching distance, so their bodies are open strands.
+float bondRest(float adhesion, float touching)
+{
+	return touching * mix(1.3, 1.0, smoothstep(0.5, 0.8, adhesion));
+}
 // Cell velocities after the contact pass (contact.comp), in grid order
 layout(std430, binding = 11) readonly buffer ContactVel { vec2 contactVel[]; };
 uniform float contactTime;      // tau_c of the cell contact repulsion, s
@@ -294,6 +308,24 @@ void integrateCell(uint i)
 	vec2 aSocial = vec2(0.0); // affinity, summed over the cells within reach
 	float inReach = 0.0;      // how many cells are within reach
 	float cover = PI * ri * ri * poly6(0.0, h);  // L, self term
+
+	// Bonds (step 3d). A bond is kept by one cell (bond0, bond1: the partner's
+	// id) and found among the grid neighbours by that id; it pulls both cells,
+	// because each checks both whether it keeps the other and whether the
+	// other keeps it. The force is a damped spring along the bond, toward its
+	// rest length; energy flows along it from the richer cell to the poorer.
+	float adhesion = speciesTable[si].traits.x;
+	bool adhesive = adhesion >= bondAdhesion;
+	bool kept0 = false, kept1 = false;  // the kept partners were found intact
+	uint partnersOf[4] = uint[4](NoBond, NoBond, NoBond, NoBond);  // the bonds of the cells bonded to this one
+	uint nPartnersOf = 0u;
+	uint degree = 0u;  // bonds found intact this step, either way round
+	vec2 aBond = vec2(0.0);
+	float energyFlow = 0.0;
+	// Candidates for a free slot: up to three touching cells of this species
+	// with no bond to this one (id, its two kept bonds), nearest first
+	uvec3 cand[3] = uvec3[3](uvec3(NoBond), uvec3(NoBond), uvec3(NoBond));
+	float candDist2[3] = float[3](1e30, 1e30, 1e30);
 	for (int dy = -1; dy <= 1; dy++) {
 		for (int dx = -1; dx <= 1; dx++) {
 			ivec2 cj = ci + ivec2(dx, dy);
@@ -315,6 +347,33 @@ void integrateCell(uint i)
 				float rj = speciesRadius(sj);
 				if (dist2 < h * h) cover += PI * rj * rj * poly6(dist2, h);
 				float d = ri + rj;
+				if (sj == si && dist2 > 0.0) {
+					uint idj = pb[j].id;
+					bool iKeeps = idj == pi.bond0 || idj == pi.bond1;
+					bool jKeeps = pb[j].bond0 == pi.id || pb[j].bond1 == pi.id;
+					float dist = sqrt(dist2);
+					float rest = bondRest(adhesion, d);
+					if ((iKeeps || jKeeps) && dist < min(bondBreak * rest, h)) {
+						if (idj == pi.bond0) kept0 = true;
+						if (idj == pi.bond1) kept1 = true;
+						degree++;
+						vec2 n = -r / dist;  // toward the partner
+						aBond += (bondStiffness * (dist - rest) + bondDamping * dot(pb[j].vel - pi.vel, n)) * n;
+						energyFlow += bondShare * (pb[j].energy - pi.energy);
+						if (nPartnersOf < 4u) partnersOf[nPartnersOf++] = pb[j].bond0;
+						if (nPartnersOf < 4u) partnersOf[nPartnersOf++] = pb[j].bond1;
+					} else if (!iKeeps && !jKeeps && adhesive && dist < 1.15 * d && bondDegreeOf(pb[j]) < bondMax) {
+						// keep the three nearest as candidates
+						uvec3 cj = uvec3(idj, pb[j].bond0, pb[j].bond1);
+						for (int k = 0; k < 3; k++) {
+							if (dist2 < candDist2[k]) {
+								float t = candDist2[k]; candDist2[k] = dist2; dist2 = t;
+								uvec3 u3 = cand[k]; cand[k] = cj; cj = u3;
+							}
+						}
+						dist2 = dot(r, r);
+					}
+				}
 				float w = min(bandWidth, h - d);
 				float reach = d + max(w, 0.0);
 				if (dist2 >= reach * reach || dist2 == 0.0) continue;
@@ -337,7 +396,31 @@ void integrateCell(uint i)
 	// than summed, so a cell deep in a patch is not driven many times harder
 	// than one at its edge.
 	a += aSocial * (socialCount / max(socialCount, inReach));
+	a += aBond;
 
+	// Kept bonds whose partner was not found intact (torn, dead, gone) are dropped.
+	if (!kept0) pi.bond0 = NoBond;
+	if (!kept1) pi.bond1 = NoBond;
+	// A free slot takes the nearest candidate allowed. A cell in no body may
+	// join any touching cell of its species; a cell already bonded may only
+	// close a triangle inside its body (the candidate is bonded to one of this
+	// cell's partners, either way round), so two bodies never fuse.
+	bool inBody = pi.bond0 != NoBond || pi.bond1 != NoBond || nPartnersOf > 0u;
+	if (adhesive && degree < bondMax && (pi.bond0 == NoBond || pi.bond1 == NoBond)) {
+		for (int k = 0; k < 3; k++) {
+			if (cand[k].x == NoBond) break;
+			bool closes = false;
+			if (!inBody) closes = true;
+			if (pi.bond0 != NoBond && (cand[k].y == pi.bond0 || cand[k].z == pi.bond0)) closes = true;
+			if (pi.bond1 != NoBond && (cand[k].y == pi.bond1 || cand[k].z == pi.bond1)) closes = true;
+			for (uint m = 0u; m < nPartnersOf; m++) if (partnersOf[m] == cand[k].x) closes = true;
+			if (!closes) continue;
+			if (pi.bond0 == NoBond) pi.bond0 = cand[k].x; else pi.bond1 = cand[k].x;
+			degree++;
+			break;
+		}
+	}
+	pi.flags = (pi.flags & ~BondDegreeMask) | (min(degree, 255u) << BondDegreeShift);
 	float chi = smoothstep(0.3, 0.7, phi);         // wetness: 0 on dry sand, 1 under water
 	vec2 u = phi > 0.0 ? uSum / phi : vec2(0.0);
 
@@ -361,7 +444,7 @@ void integrateCell(uint i)
 	vec4 metabolism = speciesTable[si].metabolism;
 	float gain = chi * metabolism.x * lightFlux * PI * ri * ri * (1.0 - exp(-cover)) / cover;
 	float upkeep = metabolism.y * mix(dryUpkeep, 1.0, chi);
-	pi.energy += (gain - upkeep) * dt;
+	pi.energy += (gain - upkeep + energyFlow) * dt;
 	pi.age += dt;
 	if (pi.energy <= 0.0 || pi.age >= metabolism.w) {
 		pi.flags = ElementSilt | StateDeposited;
@@ -369,6 +452,8 @@ void integrateCell(uint i)
 		pi.drift = vec2(0.0);
 		pi.stillTime = 0.0;
 		pi.energy = 0.0;
+		pi.bond0 = NoBond;
+		pi.bond1 = NoBond;
 		atomicAdd(deaths, 1u);
 	}
 	pa[i] = pi;
