@@ -258,3 +258,30 @@ Provenance of starting values (2026-12-15)
 Calibration targets (2026-12-15)
 - Source: Oklab measurements of the user's seven darkfield reference images. Measured ranges: background lightness 0 to 0.17; 90th percentile of lightness among lit pixels 0.55 to 0.79; 99th percentile 0.81 to 0.96; median chroma of the brightest 10 % of pixels 0.015 to 0.157, around 0.07.
 - SILT's targets: background lightness exactly 0 on the projector (so the sand shows through; stricter than the references, whose backgrounds reach 0.17); 90th percentile 0.55 to 0.8; 99th percentile up to 0.95; median chroma of the brightest 10 % about 0.07.
+
+## 2026-12-16: cell model step 1, crowd forces
+
+- Contact pass (`contact.comp`, before the cell integration in every substep). For each overlapping pair (r < d = R_i + R_j) the cell takes half the shortfall between the separating speed (d - r)/T_o and the pair's present separating speed, away from its neighbour; the corrections are averaged over the overlaps (sum / max(1, k/2)). Cells within 1.25 d relax toward their mean velocity at nu min(1, k/4) (exact decay over the substep). The result is written per cell (`contactVel`, binding 11) and the integration starts from it. Defaults: T_o = 0.05 s, nu = 6 /s.
+- Averaging. In the integration, the affinity forces of all cells within reach are scaled by N_s / max(N_s, count), N_s = 12. The position spring is kept as a soft push (tau_c 0.02 -> 0.05 s).
+- Test (Linux, llvmpipe; 6000 cells seeded as a random mix, 9000 rain particles settled, emitter off, 30 s): no stacking (fullest grid bin 66 particles, the water), cells packed without visible overlap, small single-species clusters forming from the mix; the population levels at about 8200 cells (births and deaths about 180/s, cells on dry sand dying back). Cell pass (contact and forces) 40 to 44 ms on llvmpipe at 8200 cells.
+
+## Techniques Used: cell model (2026-12-16)
+
+Read under the Tidemote rule (learn the technique, write SILT's own implementation): Tidemote commit e0ae5a3, `docs/tissue.md`, `docs/ecosystem.md`, the "Cells" section of `docs/look.md`, and in `src/shaders.js` the functions `contactMain`, `bondBackMain`, `spriteOfWith` and `cellColor`. Nothing below is ported; SILT's passes, names, formulas and constants are its own and are described with each step.
+
+How SILT's cell model compares (before these steps):
+- SILT summed every pair force within reach and kept cells apart with a stiff position spring. Tidemote's notes describe what that does in a crowd: a cell among many neighbours is driven many times harder than one among few, and a soft or capped core lets attracting clumps collapse and stack.
+- SILT has no bonds yet (step 3d); its species interact only through the affinity band.
+- SILT draws every cell as a disc with a rim and speck; Tidemote draws cells from their state (energy, birth, drying) and from a per-species body plan laid along the heading and squeezed against neighbours.
+- SILT's metabolism has light per area (as Tidemote's) and no crowding cost beyond shading.
+
+Techniques taken, in SILT's own words:
+1. Averaging pair forces in a crowd. Past a neighbour count, a cell's pair forces are averaged rather than summed (scaled by count limit / count), so a crowd drives a cell no harder than a neighbourhood does.
+2. Contact by velocity. A separate pass, before integration, gives each overlapping pair the separating speed that would undo its overlap within a set time, minus the speed at which it already separates, each cell taking half; the corrections are averaged over the overlaps so a cell pressed from many sides is not thrown out. Moving cells by position instead made bodies shake (Tidemote's measurement).
+3. Crowd viscosity. Touching cells take on each other's mean motion at a rate that grows with how many touch, applied as an exact decay over the step, so a packed crowd flows as a thick fluid.
+4. Two-way bonds (step 3d). A bond kept by one cell pulls both: a pass lists, for each cell, the cells that keep a bond to it, so the force acts on both ends. A free bond slot may only close a triangle with cells already in the body, so two bodies of one species never fuse. Tight species bond at the touching distance.
+5. Kin crowding cost (step 3). Upkeep rises with the number of same-species neighbours, except bond partners, so dense single-species patches pay for their crowding while bodies do not.
+6. Drawing from state (step 4). Brightness follows energy (dim when hungry, bright when fed), a slow pulse, a flash at birth; a shape gene per species laid along the cell's heading and compressed where it presses on a neighbour; size following energy and growth; drying cells shrink, dull and darken on dry sand.
+7. Food web (concept 4). Grazers, predators and scavengers as diets read from the genome, with bites large enough to eat a patch down faster than it regrows, satiety in hunters, and dung and husks for scavengers; energy enters only as light.
+
+Results for each step are recorded in the step's own section.

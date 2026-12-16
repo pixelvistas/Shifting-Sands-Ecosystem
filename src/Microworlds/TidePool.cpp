@@ -53,6 +53,7 @@ void TidePool::setup(const ofRectangle& domainMm)
 	statsReadback.allocate(sizeof(zero), zero, GL_STREAM_READ);
 	lifeReadback.allocate((2 + MaxSpecies) * sizeof(uint32_t), nullptr, GL_STREAM_READ);
 	grainClaim.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
+	contactVel.allocate(MaxParticles * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
 	glGenTextures(1, &speciesTex);
 	glBindTexture(GL_TEXTURE_2D, speciesTex);
 	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, MaxSpecies, 1);
@@ -121,6 +122,7 @@ void TidePool::loadShaders()
 	loadCompute(integrate, "integrate.comp");
 	loadCompute(divide, "divide.comp");
 	loadCompute(census, "census.comp");
+	loadCompute(contact, "contact.comp");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -473,6 +475,7 @@ void TidePool::simulateSubstep(float dt)
 	speciesBuffer.bindBase(GL_SHADER_STORAGE_BUFFER, 8);
 	life.bindBase(GL_SHADER_STORAGE_BUFFER, 9);
 	grainClaim.bindBase(GL_SHADER_STORAGE_BUFFER, 10);
+	contactVel.bindBase(GL_SHADER_STORAGE_BUFFER, 11);
 
 	auto run = [&](ofShader& s, GLuint numGroups, const std::function<void()>& uniforms) {
 		s.begin();
@@ -522,6 +525,7 @@ void TidePool::simulateSubstep(float dt)
 			setUniform1ui(integrate, "stepIndex", stepIndex);
 			integrate.setUniform1f("cellResponseTime", params.cellResponseTime);
 			integrate.setUniform1f("contactTime", params.contactTime);
+			integrate.setUniform1f("socialCount", params.socialCount);
 			integrate.setUniform1f("affinityAccel", params.affinityAccel);
 			integrate.setUniform1f("bandWidth", params.bandWidth);
 			integrate.setUniform1f("lightFlux", params.lightFlux);
@@ -533,7 +537,14 @@ void TidePool::simulateSubstep(float dt)
 	markPass(2);
 	if (numSilt > 0) integrateElement(ElementSilt);
 	markPass(3);
-	if (numLiving > 0) integrateElement(ElementCell);
+	if (numLiving > 0) {
+		run(contact, groups(numParticles), [&]() {
+			contact.setUniform1f("dt", dt);
+			contact.setUniform1f("overlapRelaxTime", params.overlapRelaxTime);
+			contact.setUniform1f("crowdViscosity", params.crowdViscosity);
+		});
+		integrateElement(ElementCell);
+	}
 	markPass(4);
 	if (numLiving > 0) {
 		run(divide, groups(numParticles), [&]() {
@@ -703,6 +714,9 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Affinity A (mm/s\xc2\xb2)", &params.affinityAccel, 0.0f, 500.0f, "%.0f");
 	ImGui::SliderFloat("Affinity band w (mm)", &params.bandWidth, 0.5f, 6.0f, "%.1f");
 	ImGui::SliderFloat("Contact time tau_c (s)", &params.contactTime, 0.01f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
+	ImGui::SliderFloat("Overlap relaxation T_o (s)", &params.overlapRelaxTime, 0.01f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
+	ImGui::SliderFloat("Crowd viscosity (1/s)", &params.crowdViscosity, 0.0f, 30.0f, "%.1f");
+	ImGui::SliderFloat("Averaging count N_s", &params.socialCount, 1.0f, 40.0f, "%.0f");
 	ImGui::SliderFloat("Cell response time tau (s)", &params.cellResponseTime, 0.01f, 2.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Light \xce\xa6 (E/mm\xc2\xb2/s)", &params.lightFlux, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Upkeep on dry sand (share)", &params.dryUpkeep, 0.0f, 1.0f, "%.2f");

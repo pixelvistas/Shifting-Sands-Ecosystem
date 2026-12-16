@@ -81,6 +81,9 @@ const float OverlapFraction = 0.8;
 uniform uint stepIndex;         // substeps since reset (random-number stream)
 uniform float cellResponseTime; // tau of a cell's drag towards the water, s
 uniform float dryUpkeep;        // share of the upkeep paid on dry sand
+uniform float socialCount;      // N_s: past this many cells within reach, affinity forces are averaged
+// Cell velocities after the contact pass (contact.comp), in grid order
+layout(std430, binding = 11) readonly buffer ContactVel { vec2 contactVel[]; };
 uniform float contactTime;      // tau_c of the cell contact repulsion, s
 uniform float affinityAccel;    // A, mm/s^2
 uniform float bandWidth;        // w, mm (limited so that d + w <= h)
@@ -279,6 +282,7 @@ float gaussian(uint id, uint stream)
 void integrateCell(uint i)
 {
 	Particle pi = pb[i];
+	pi.vel = contactVel[i];  // parted and blended by the contact pass
 	float h = smoothingLength;
 	ivec2 ci = cellCoord(pi.pos);
 	uint si = pi.species;
@@ -286,7 +290,9 @@ void integrateCell(uint i)
 
 	float phi = 0.0;
 	vec2 uSum = vec2(0.0);
-	vec2 a = vec2(0.0);
+	vec2 a = vec2(0.0);       // contact push
+	vec2 aSocial = vec2(0.0); // affinity, summed over the cells within reach
+	float inReach = 0.0;      // how many cells are within reach
 	float cover = PI * ri * ri * poly6(0.0, h);  // L, self term
 	for (int dy = -1; dy <= 1; dy++) {
 		for (int dx = -1; dx <= 1; dx++) {
@@ -314,16 +320,23 @@ void integrateCell(uint i)
 				if (dist2 >= reach * reach || dist2 == 0.0) continue;
 				float dist = sqrt(dist2);
 				vec2 away = r / dist;
+				inReach += 1.0;
 				if (dist < d) {
 					a += (d - dist) / (contactTime * contactTime) * away;
 				} else {
 					float x = (dist - d) / w;
 					float band = 16.0 * x * x * (1.0 - x) * (1.0 - x);
-					a -= affinityAccel * affinity(si, sj) * band * away;
+					aSocial -= affinityAccel * affinity(si, sj) * band * away;
 				}
 			}
 		}
 	}
+
+	// A crowd pulls no harder than a neighbourhood: past N_s cells within
+	// reach the affinity forces are averaged (scaled by N_s / count) rather
+	// than summed, so a cell deep in a patch is not driven many times harder
+	// than one at its edge.
+	a += aSocial * (socialCount / max(socialCount, inReach));
 
 	float chi = smoothstep(0.3, 0.7, phi);         // wetness: 0 on dry sand, 1 under water
 	vec2 u = phi > 0.0 ? uSum / phi : vec2(0.0);

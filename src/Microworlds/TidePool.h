@@ -86,7 +86,10 @@ public:
 		float dryUpkeep = 0.15f;          // share of the upkeep paid on dry sand (no light there)
 		float divisionReach = 4.0f;       // a dividing cell finds its grain within this many radii
 		float cellResponseTime = 0.1f;    // tau, s (drag towards the water velocity)
-		float contactTime = 0.02f;        // tau_c, s (contact repulsion stiffness 1/tau_c^2)
+		float contactTime = 0.05f;        // tau_c, s (soft contact push, stiffness 1/tau_c^2; the contact pass parts overlaps)
+		float overlapRelaxTime = 0.05f;   // T_o, s: overlapping cells part fast enough to undo the overlap in this time
+		float crowdViscosity = 6.0f;      // nu, 1/s: touching cells take on each other's mean motion at this rate
+		float socialCount = 12.0f;        // N_s: past this many cells within reach, affinity forces are averaged
 		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
 		float bandWidth = 4.0f;           // w, mm (limited to h - d)
 		int maxSubsteps = 40;             // per frame
@@ -212,8 +215,9 @@ private:
 	void foundSpecies();
 	void uploadSpecies();
 	float gaussian01();
-	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census;
+	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact;
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
+	ofBufferObject contactVel;        // cell velocities after the contact pass (grid order)
 	int birthsLastFrame = 0, deathsLastFrame = 0;
 	double birthRate = 0.0, deathRate = 0.0;  // per simulated second, smoothed
 	void readLife();
@@ -228,7 +232,7 @@ private:
 		int used[Frames] = {};
 		int frame = 0;
 	} passTimes;
-	static constexpr const char* PassNames[] = {"grid", "water density", "water forces", "silt", "cells", "division", "census"};
+	static constexpr const char* PassNames[] = {"grid", "water density", "water forces", "silt", "cells (contact, forces)", "division", "census"};
 	static constexpr int NumPasses = 7;
 	double passMs[NumPasses] = {};
 	double readbackMs = 0.0;  // CPU wait for the previous frame's readback
