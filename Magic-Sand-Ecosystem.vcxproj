@@ -339,6 +339,7 @@
     <ClInclude Include="src\Microworlds\TidePool.h" />
     <ClInclude Include="src\Microworlds\TidePoolLook.h" />
     <ClInclude Include="src\Microworlds\Darkfield.h" />
+    <ClInclude Include="src\Microworlds\OrganismForm.h" />
     <ClInclude Include="src\Gui\SiltWindow.h" />
     <ClInclude Include="src\Settings\SiltSettings.h" />
     <ClInclude Include="src\Games\BoidGameController.h" />
