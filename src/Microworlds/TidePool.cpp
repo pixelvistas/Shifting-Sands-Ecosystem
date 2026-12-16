@@ -557,6 +557,7 @@ void TidePool::simulateSubstep(float dt)
 			integrate.setUniform1f("bondShare", params.bondShare);
 			setUniform1ui(integrate, "bondMax", (uint32_t)params.bondMax);
 			integrate.setUniform1f("kinCost", params.kinCost);
+			integrate.setUniform1f("detritusLife", params.detritusLife);
 			integrate.setUniform1f("affinityAccel", params.affinityAccel);
 			integrate.setUniform1f("bandWidth", params.bandWidth);
 			integrate.setUniform1f("lightFlux", params.lightFlux);
@@ -583,6 +584,8 @@ void TidePool::simulateSubstep(float dt)
 			divide.setUniform1f("reachRadii", params.divisionReach);
 			divide.setUniform1f("bondAdhesion", params.bondAdhesion);
 			divide.setUniform1f("mutationSize", params.mutationSize);
+			divide.setUniform1f("dt", dt);
+			divide.setUniform1f("wasteDrop", params.wasteDrop);
 			divide.setUniform1f("colourDrift", params.colourDrift);
 		});
 	}
@@ -639,6 +642,7 @@ void TidePool::readLife()
 	deathsLastFrame = (int)l[1];
 	bondedCells = (int)l[2];
 	bondCount = (int)l[3] / 2;  // each bond is counted at both ends
+	organicGrains = (int)l[4];
 	population.assign(MaxSpecies, 0);
 	int living = 0;
 	livingSpecies = 0;
@@ -786,6 +790,11 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Division reach (radii)", &params.divisionReach, 1.0f, 8.0f, "%.1f");
 	ImGui::Text("Cells: %d of %d species; births %.0f/s, deaths %.0f/s", numLiving, livingSpecies, birthRate, deathRate);
 	ImGui::Text("Species founded by mutation: %d; extinct: %d", speciesFounded, speciesRetired);
+	ImGui::Text("Detritus grains: %d", organicGrains);
+	ImGui::SliderFloat("Detritus decay time (s)", &params.detritusLife, 1.0f, 300.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
+	ImGui::SliderFloat("Waste dropped at (E)", &params.wasteDrop, 0.1f, 20.0f, "%.1f");
+	ImGui::SliderFloat("Founding share of eaters", &params.consumerShare, 0.0f, 0.5f, "%.3f");
+	ImGui::SameLine(); ImGui::TextDisabled("(at reset)");
 	ImGui::SliderFloat("Mutation size", &params.mutationSize, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Colour drift (Oklab per unit)", &params.colourDrift, 0.0f, 0.02f, "%.4f");
 	ImGui::SliderFloat("Founders' mutation probability", &params.founderMutation, 0.0f, 0.05f, "%.4f");
@@ -895,6 +904,7 @@ void TidePool::foundSpecies()
 	float const Photosynthesis = 0.5f;
 	float const SelfRecognition = 0.8f;  // k
 	species.assign(MaxSpecies, Species{});
+	founderShare.fill(0.0f);
 	numFounders = 0;
 	for (const Founder& f : founders) {
 		Species s{};
@@ -914,7 +924,72 @@ void TidePool::foundSpecies()
 		s.metabolism = glm::vec4(Photosynthesis, 0.5f * Photosynthesis * area,
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
 		s.traits = glm::vec4(f.adhesion, params.founderMutation, 0.0f, 1.0f);
+		s.diet = glm::vec4(0.0f, 0.6f, 0.25f, 0.0f);  // no bite, no scavenging
+		founderShare[numFounders] = 1.0f;
 		species[numFounders++] = s;
+	}
+
+	// Concept 4: three founders that take no light and live by eating. Their
+	// diets are genes like any other (jaw vector, bite rate, assimilation,
+	// waste share, scavenging rate); what they do follows from them.
+	//  - teal: jaw along the mean of the six light users' surfaces (edibility
+	//    0 to 1 against each), bite 25 E/s, receptor drawn to the same surfaces
+	//    and away from orange's surface;
+	//  - orange: jaw along teal's surface (and half along green-cyan's), a
+	//    weak component (0.25) along the light users' mean, bite 40 E/s,
+	//    receptor drawn to teal's surface;
+	//  - green-cyan: no jaw, scavenging rate 20 E/s (takes energy from
+	//    detritus grains it touches), receptor drawn to the light users'
+	//    surfaces, so it stays among the mats where cells die.
+	// (First test: with orange's jaw on teal alone and green-cyan drawn to
+	// nothing, both died out within 60 s: orange met its sparse prey too
+	// rarely at 3 mm/s, and green-cyan wandered on dry sand while detritus
+	// accumulated inside the mats.)
+	// All three: photosynthesis 0, a quarter of the light users' upkeep per
+	// area (a slower metabolism: at the light users' rate a cell without light
+	// starved in about 6 s from its division energy, too short to find food;
+	// in the first test green-cyan died out within 5 s), the same division
+	// energy per area, assimilation 0.6 to 0.7, waste share 0.2 to 0.25. They are founded at a share of the light users' numbers
+	// (params.consumerShare each).
+	{
+		auto unit8 = [](glm::vec4 v[2]) {
+			float const n = std::sqrt(glm::dot(v[0], v[0]) + glm::dot(v[1], v[1]));
+			if (n > 1e-8f) { v[0] /= n; v[1] /= n; }
+		};
+		glm::vec4 light[2] = {glm::vec4(0.0f), glm::vec4(0.0f)};
+		for (int k = 0; k < numFounders; k++) { light[0] += species[k].surface[0]; light[1] += species[k].surface[1]; }
+		unit8(light);
+		struct Eater { float L, C, hueDeg, radiusMm, lifespanS, speed, persistence, aspect, taper, bite, assimilation, waste, scavenge; };
+		const Eater eaters[] = {
+			{0.74f, 0.110f, 195.0f, 3.0f, 90.0f, 2.0f, 1.0f, 1.3f, 0.2f, 25.0f, 0.6f, 0.25f, 0.0f},   // teal
+			{0.70f, 0.150f, 45.0f, 3.5f, 120.0f, 3.0f, 1.5f, 1.8f, 0.3f, 40.0f, 0.7f, 0.2f, 0.0f},    // orange
+			{0.78f, 0.090f, 160.0f, 2.0f, 90.0f, 1.0f, 2.0f, 1.0f, 0.0f, 0.0f, 0.7f, 0.2f, 20.0f},    // green-cyan
+		};
+		int const first = numFounders;
+		for (const Eater& f : eaters) {
+			Species s{};
+			s.look = glm::vec4(f.L, f.C, glm::radians(f.hueDeg), f.radiusMm);
+			for (int k = 0; k < 2; k++) for (int c = 0; c < 4; c++) s.surface[k][c] = gaussian01();
+			unit8(s.surface);
+			for (int k = 0; k < 2; k++) for (int c = 0; c < 4; c++) s.receptor[k][c] = SelfRecognition * s.surface[k][c] + 0.15f * gaussian01();
+			s.motion = glm::vec4(f.speed, f.persistence, f.aspect, f.taper);
+			float const area = (float)PI * f.radiusMm * f.radiusMm;
+			s.metabolism = glm::vec4(0.0f, 0.125f * Photosynthesis * area, 5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
+			s.traits = glm::vec4(0.0f, params.founderMutation, 0.0f, 1.0f);
+			s.diet = glm::vec4(f.bite, f.assimilation, f.waste, f.scavenge);
+			founderShare[numFounders] = params.consumerShare;
+			species[numFounders++] = s;
+		}
+		Species& teal = species[first];
+		Species& orange = species[first + 1];
+		Species& greenCyan = species[first + 2];
+		for (int k = 0; k < 2; k++) {
+			teal.jaw[k] = 1.6f * light[k];
+			teal.receptor[k] += 0.6f * light[k] - 0.6f * orange.surface[k];
+			orange.jaw[k] = 1.6f * teal.surface[k] + 0.8f * greenCyan.surface[k] + 0.25f * light[k];
+			orange.receptor[k] += 0.8f * teal.surface[k];
+			greenCyan.receptor[k] += 0.6f * light[k];
+		}
 	}
 	population.assign(MaxSpecies, 0);
 	livingSpecies = numFounders;
@@ -949,12 +1024,22 @@ void TidePool::uploadSpeciesSlot(int k)
 void TidePool::scatterCells(int n)
 {
 	n = std::min(n, std::max(MaxCells - numLiving, 0));
+	// Each living species in proportion to its founding share
 	std::vector<int> living;
-	for (int k = 0; k < (int)species.size(); k++) if (species[k].traits.w > 0.5f) living.push_back(k);
-	if (n <= 0 || living.empty()) return;
+	std::vector<float> cumulative;
+	float total = 0.0f;
+	for (int k = 0; k < (int)species.size(); k++) {
+		if (species[k].traits.w <= 0.5f) continue;
+		total += k < (int)founderShare.size() ? founderShare[k] : 1.0f;
+		living.push_back(k);
+		cumulative.push_back(total);
+	}
+	if (n <= 0 || living.empty() || total <= 0.0f) return;
 	std::vector<Particle> added = stratified(n, ElementCell);
 	for (Particle& p : added) {
-		p.species = (uint32_t)living[rng() % living.size()];
+		float const x = uniform01() * total;
+		size_t pick = std::upper_bound(cumulative.begin(), cumulative.end(), x) - cumulative.begin();
+		p.species = (uint32_t)living[std::min(pick, living.size() - 1)];
 		p.heading = 2.0f * (float)PI * uniform01();
 		// Ages and energies spread, so the founders do not divide or die in step
 		const glm::vec4& m = species[p.species].metabolism;
@@ -1020,12 +1105,17 @@ void TidePool::drawSpeciesGui()
 
 	ImGui::Text("%d living species, %d cells", (int)order.size(), numLiving);
 	float const projectorScale = look.projectorPxPerMm(domain.width);
-	if (ImGui::BeginTable("species", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+	if (ImGui::BeginTable("species", 8, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	                      ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 14.0f))) {
+		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("");
 		ImGui::TableSetupColumn("Species");
 		ImGui::TableSetupColumn("Cells");
 		ImGui::TableSetupColumn("Radius");
 		ImGui::TableSetupColumn("Diameter (projector)");
+		ImGui::TableSetupColumn("Light p");
+		ImGui::TableSetupColumn("Bite (E/s)");
+		ImGui::TableSetupColumn("Scavenge (E/s)");
 		ImGui::TableHeadersRow();
 		for (int k : order) {
 			ImGui::TableNextRow();
@@ -1041,6 +1131,12 @@ void TidePool::drawSpeciesGui()
 			ImGui::TableNextColumn();
 			if (projectorScale > 0.0f) ImGui::Text("%.1f px", 2.0f * species[k].look.w * projectorScale);
 			else ImGui::TextUnformatted("-");
+			ImGui::TableNextColumn();
+			ImGui::Text("%.2f", species[k].metabolism.x);
+			ImGui::TableNextColumn();
+			ImGui::Text("%.1f", species[k].diet.x);
+			ImGui::TableNextColumn();
+			ImGui::Text("%.1f", species[k].diet.w);
 		}
 		ImGui::EndTable();
 	}

@@ -1,5 +1,5 @@
 // Tide pool: the species table. Each species is a genome; a cell holds the
-// slot of its species. Mirrors TidePool::Species (std430, 128 bytes).
+// slot of its species. Mirrors TidePool::Species (std430, 176 bytes).
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
 // GNU General Public License, version 2 or later (see COPYING).
 
@@ -12,6 +12,8 @@ struct Species {
 	vec4 motion;       // self-propelled speed (mm/s), heading persistence time (s), aspect, taper (drawing)
 	vec4 metabolism;   // photosynthesis, upkeep (1/s), division energy, lifespan (s)
 	vec4 traits;       // adhesion, mutation probability, -, alive (1) or free (0)
+	vec4 jaw[2];       // concept 4: what the species can eat, matched against the eaten cell's surface
+	vec4 diet;         // bite rate (E/s), assimilation (share kept), waste share, scavenging rate (E/s)
 };
 
 // Only the division pass (which founds species) and the retire pass write
@@ -52,3 +54,21 @@ float affinity(uint a, uint b)
 }
 
 float speciesRadius(uint s) { return speciesTable[s].look.w; }
+
+// How readily a cell of species a eats a touching cell of species b (0 to 1):
+// a's jaw against b's surface. A species never eats its own cells.
+float edibility(uint a, uint b)
+{
+	if (a == b) return 0.0;
+	return clamp(dot(speciesTable[a].jaw[0], speciesTable[b].surface[0])
+	           + dot(speciesTable[a].jaw[1], speciesTable[b].surface[1]), 0.0, 1.0);
+}
+
+// Satiety: a cell eats at its full bite rate up to its division energy, and
+// less beyond it, stopping at 1.5 times the division energy. A cell that can
+// divide does so at the division energy; satiety holds the others (on dry
+// sand, or without a free grain) from eating without limit.
+float hunger(float energy, float divisionEnergy)
+{
+	return 1.0 - smoothstep(1.0, 1.5, energy / max(divisionEnergy, 1e-6));
+}

@@ -1,5 +1,5 @@
 // Tide pool, step 3c: mutation. A new species is a copy of its parent species'
-// genome with every trait nudged by a normal draw, scaled by mutationSize.
+// genome with every trait (43) nudged by a normal draw, scaled by mutationSize.
 // Its colour moves in proportion to the genome change: each trait k has a
 // fixed direction w_k in Oklab (L, a, b), the same for every mutation, and the
 // colour moves by colourDrift sum_k z_k w_k, where z_k is the trait's draw.
@@ -60,6 +60,16 @@ Species mutate(Species p, uint seed)
 	// Adhesion and the mutation probability itself
 	q.traits.x = clamp(q.traits.x + nudgeBy(g, 0.06), 0.0, 1.0);
 	q.traits.y = clamp(q.traits.y * nudgeFactor(g, 0.10), 0.0, 0.05);
+	// Diet (concept 4): jaw, bite rate, assimilation and waste shares,
+	// scavenging rate. Bite and scavenging rates also take a small additive
+	// nudge, so a species without them can acquire them.
+	for (int k = 0; k < 2; k++) {
+		for (int c = 0; c < 4; c++) q.jaw[k][c] += nudgeBy(g, 0.08);
+	}
+	q.diet.x = max(0.0, q.diet.x * nudgeFactor(g, 0.08) + nudgeBy(g, 0.5));
+	q.diet.y = clamp(q.diet.y + nudgeBy(g, 0.03), 0.1, 0.9);
+	q.diet.z = clamp(q.diet.z + nudgeBy(g, 0.02), 0.0, 0.95 - q.diet.y);
+	q.diet.w = max(0.0, q.diet.w * nudgeFactor(g, 0.08) + nudgeBy(g, 0.5));
 	q.traits.w = 1.0;  // alive
 	// Colour: move in (L, a, b), then keep it in the vivid band of the palette
 	vec2 ab = p.look.y * vec2(cos(p.look.z), sin(p.look.z)) + colourDrift * g.colourStep.yz;

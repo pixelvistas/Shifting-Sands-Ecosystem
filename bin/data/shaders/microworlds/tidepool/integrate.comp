@@ -88,6 +88,7 @@ uniform float bondBreak;        // a bond breaks past this multiple of its rest 
 uniform float bondShare;        // 1/s: energy flows along a bond at this rate times the difference
 uniform float bondAdhesion;     // species with adhesion from this value bond
 uniform uint bondMax;           // a cell takes no new bond once it has this many
+uniform float detritusLife;     // s: organic energy in a detritus grain decays as exp(-t / detritusLife)
 uniform float kinCost;          // share of upkeep added per touching same-species cell that is not a bond partner
 
 // Rest length of a bond between two cells of one species, from its adhesion:
@@ -281,6 +282,15 @@ void integrateSilt(uint i)
 	confine(pi);
 	pi.waterFraction = phi;
 	pi.waterSpeed = uSpeed;
+	// Detritus (concept 4): the organic energy of a grain decays (respired
+	// by microbes too small to simulate); below 0.01 E the grain is mineral.
+	if (isOrganic(pi)) {
+		pi.energy *= exp(-dt / detritusLife);
+		if (pi.energy < 0.01) {
+			pi.energy = 0.0;
+			pi.flags &= ~StateOrganic;
+		}
+	}
 
 	pa[i] = pi;
 	if (isDeposited(pi)) atomicAdd(depositedCount, 1u);
@@ -322,6 +332,15 @@ void integrateCell(uint i)
 	uint nPartnersOf = 0u;
 	uint degree = 0u;  // bonds found intact this step, either way round
 	float kin = 0.0;   // touching cells of this species that are not bond partners
+	// Eating (concept 4): energy flows from a touching cell to the cell that
+	// eats it, at the eater's bite rate times its edibility (jaw against
+	// surface) times the eater's hunger, and at most the eaten cell's energy
+	// over the substep. Both ends compute every flow from the same state of
+	// the last substep, so what one gains (before assimilation) the other loses.
+	vec4 dietI = speciesTable[si].diet;
+	float hungerI = hunger(pi.energy, speciesTable[si].metabolism.z);
+	float eaten = 0.0;  // energy flow into this cell from the cells it eats, E/s
+	float lost = 0.0;   // energy flow out of this cell to the cells that eat it, E/s
 	vec3 press = vec3(0.0);  // pressing tensor of the touching cells: xx, yy, xy (drawing, step 4)
 	vec2 aBond = vec2(0.0);
 	float energyFlow = 0.0;
@@ -350,6 +369,17 @@ void integrateCell(uint i)
 				float rj = speciesRadius(sj);
 				if (dist2 < h * h) cover += PI * rj * rj * poly6(dist2, h);
 				float d = ri + rj;
+				if (sj != si && dist2 < 1.15 * 1.15 * d * d) {
+					if (dietI.x > 0.0) {
+						float e = edibility(si, sj);
+						if (e > 0.0) eaten += min(dietI.x * e * hungerI, max(pb[j].energy, 0.0) / dt);
+					}
+					vec4 dietJ = speciesTable[sj].diet;
+					if (dietJ.x > 0.0) {
+						float e = edibility(sj, si);
+						if (e > 0.0) lost += min(dietJ.x * e * hunger(pb[j].energy, speciesTable[sj].metabolism.z), max(pi.energy, 0.0) / dt);
+					}
+				}
 				if (sj == si && dist2 > 0.0) {
 					uint idj = pb[j].id;
 					bool iKeeps = idj == pi.bond0 || idj == pi.bond1;
@@ -468,14 +498,21 @@ void integrateCell(uint i)
 	// pays for competing with itself, while a bonded body (whose members share
 	// energy) does not pay for its own members.
 	float upkeep = metabolism.y * mix(dryUpkeep, 1.0, chi) * (1.0 + kinCost * kin);
-	pi.energy += (gain - upkeep + energyFlow) * dt;
+	// What a cell eats it keeps in part (assimilation); a further share is held
+	// as waste and dropped as detritus by the division pass; the rest is lost.
+	pi.energy += (gain - upkeep + energyFlow + dietI.y * eaten - lost) * dt;
+	pi.waste += dietI.z * eaten * dt;
 	pi.age += dt;
 	if (pi.energy <= 0.0 || pi.age >= metabolism.w) {
-		pi.flags = ElementSilt | StateDeposited;
+		// The husk: the cell's remaining energy and its waste stay in the grain
+		// as detritus.
+		float organic = max(pi.energy, 0.0) + pi.waste;
+		pi.flags = ElementSilt | StateDeposited | (organic >= 0.01 ? StateOrganic : 0u);
 		pi.vel = vec2(0.0);
 		pi.drift = vec2(0.0);
 		pi.stillTime = 0.0;
-		pi.energy = 0.0;
+		pi.energy = organic >= 0.01 ? organic : 0.0;
+		pi.waste = 0.0;
 		pi.bond0 = NoBond;
 		pi.bond1 = NoBond;
 		atomicAdd(deaths, 1u);

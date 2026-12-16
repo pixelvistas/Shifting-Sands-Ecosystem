@@ -44,6 +44,7 @@ under the GNU General Public License, version 2 or later (see COPYING).
 
 #include "Microworld.h"
 #include "TidePoolLook.h"
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -103,6 +104,10 @@ public:
 		float founderMutation = 0.004f;   // founders' probability that a daughter founds a new species
 		float mutationSize = 1.0f;        // scale of every trait's nudge
 		float colourDrift = 0.004f;       // Oklab distance per unit of summed trait draws
+		// Eating and detritus (concept 4)
+		float consumerShare = 0.04f;      // founding share of each founder that lives by eating (light users: 1)
+		float detritusLife = 30.0f;       // s: decay time of a detritus grain's energy
+		float wasteDrop = 3.0f;           // E: held waste dropped as detritus from this amount
 		int bondMax = 6;                  // a cell takes no new bond once it has this many (kept and held)
 		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
 		float bandWidth = 4.0f;           // w, mm (limited to h - d)
@@ -130,12 +135,15 @@ public:
 		float heading;        // cell: direction of self-propulsion, radians
 		uint32_t bond0 = NoBond;  // cell: id of a cell this one keeps a bond to
 		uint32_t bond1 = NoBond;  // cell: id of a second kept bond
+		float waste = 0.0f;       // cell: undigested energy held until dropped as detritus
+		float spare = 0.0f;
 	};
-	static_assert(sizeof(Particle) == 80, "Particle must match the std430 layout");
+	static_assert(sizeof(Particle) == 88, "Particle must match the std430 layout");
 	static constexpr uint32_t ElementWater = 0u;
 	static constexpr uint32_t ElementSilt = 1u;
 	static constexpr uint32_t ElementCell = 2u;
 	static constexpr uint32_t StateDeposited = 0x100u;
+	static constexpr uint32_t StateOrganic = 0x200u;   // silt: detritus (organic energy)
 
 	// A species: a genome in the GPU species table. Mirrors species.glsl.
 	static constexpr int GenomeVectorLength = 8;
@@ -146,8 +154,10 @@ public:
 		glm::vec4 motion;       // speed mm/s, heading persistence s, -, -
 		glm::vec4 metabolism;   // photosynthesis, upkeep 1/s, division energy, lifespan s
 		glm::vec4 traits;       // adhesion, mutation probability, -, alive
+		glm::vec4 jaw[2];       // what the species can eat (against the eaten cell's surface)
+		glm::vec4 diet;         // bite rate E/s, assimilation, waste share, scavenging rate E/s
 	};
-	static_assert(sizeof(Species) == 128, "Species must match the std430 layout");
+	static_assert(sizeof(Species) == 176, "Species must match the std430 layout");
 	static constexpr int MaxSpecies = 1024;
 
 	static constexpr int MaxParticles = 400000;  // storage capacity, all elements
@@ -235,6 +245,8 @@ private:
 	ofBufferObject speciesReadback, slotsReadback;
 	static constexpr int SlotsHeader = 4;   // freeCount, taken, founded, retired
 	int numFounders = 0, livingSpecies = 0, speciesFounded = 0, speciesRetired = 0;
+	int organicGrains = 0;
+	std::array<float, MaxSpecies> founderShare{};  // founding weights at reset
 	uint64_t speciesUploadSerial = 0, readbackSpeciesSerial = 0;
 	void uploadSpeciesSlot(int k);
 	void readSpecies();
@@ -245,7 +257,7 @@ private:
 	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact, retire;
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
 	ofBufferObject contactVel;        // cell velocities after the contact pass (grid order)
-	static constexpr int LifeHeader = 4;  // births, deaths, bonded cells, bond ends
+	static constexpr int LifeHeader = 6;  // births, deaths, bonded cells, bond ends, organic grains, spare
 	int birthsLastFrame = 0, deathsLastFrame = 0;
 	int bondedCells = 0, bondCount = 0;
 	double birthRate = 0.0, deathRate = 0.0;  // per simulated second, smoothed

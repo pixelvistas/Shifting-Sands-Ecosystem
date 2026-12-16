@@ -320,6 +320,34 @@ Everything below is drawing only; the simulation's circles, forces and metabolis
 
   New species appear at about 0.3 per second at these birth rates, most stay at one or two cells and go extinct, and some grow. Mutant colours lie close to their parents' (for example lavender 300 deg giving 297 deg, lime 128 deg giving 135 deg). Among the founders, the adhesive species gained (magenta 514 to 1163 cells, sky blue 451 to 740, lime 511 to 702) and the loose ones declined (lavender 516 to 401, pink 511 to 340, gold 497 to 333), and patches became dominated by one species. Over 70 s the pool's palette has not visibly drifted yet: that needs the "few minutes" of the acceptance, which on llvmpipe is several hours, so it is to be checked on the user's GPU.
 
+## 2026-12-16: concept 4, food web (eating, detritus, scavenging)
+
+Only genes and physical transfers are explicit. No code names a role: what a species eats follows from its jaw vector against other species' surfaces, and how it lives follows from its rates.
+- Genome (species table 128 -> 176 bytes): `jaw[2]` (8 numbers, matched against the eaten cell's `surface`, like the receptor for affinity) and `diet` = (bite rate E/s, assimilation, waste share, scavenging rate E/s). Edibility of b by a = clamp(jaw_a . surface_b, 0, 1), and 0 within a species. Particle 80 -> 88 bytes (`waste`: undigested energy held by a cell).
+- Eating (integration pass). For every touching pair of different species (r < 1.15 d), energy flows from the eaten cell to the eater at bite x edibility x hunger(eater), at most the eaten cell's energy over the substep. Both cells compute each flow from the same state of the last substep (as with bonds), so the eaten cell loses what the eater takes. The eater keeps the assimilated share, holds the waste share, and the rest is lost as heat. Hunger (satiety) = 1 - smoothstep(1.0, 1.5, E / division energy): a cell eats fully up to its division energy and stops at 1.5 times it. (The first version stopped eating at the division energy, so eaters could never reach it and divide.) An eaten cell dies when its energy reaches zero, as from starvation. If several eaters drain one cell in the same substep, their takings can exceed its energy by at most one substep's bite each; this error is bounded and was not corrected.
+- Detritus. A dying cell becomes a deposited silt grain marked organic, holding its remaining energy and its waste (the husk). A cell holding waste of 3 E or more (`wasteDrop`) drops it on the nearest grain, which becomes organic (dung). Organic energy decays as exp(-t / 30 s) (respiration by organisms too small to simulate), and a grain below 0.01 E is mineral again. Divisions build daughters only from mineral grains, so detritus stays for scavenging.
+- Scavenging (division pass). A cell that neither divides nor drops waste in a substep and has a scavenging rate takes energy from a touching organic grain (within R + 1 mm) at that rate times its hunger, keeping the assimilated share and holding the waste share. Waste drops and scavenging use the same per-substep grain claim as division, so a grain serves one cell at a time.
+- Energy still enters only as light: everything eaten or scavenged was first captured by photosynthesis, and assimilation, waste and decay only lose energy.
+- Mutation covers the new genes (16 more draws; 43 traits). Bite and scavenging rates also take a small additive nudge (sigma 0.5 E/s), so a lineage without them can acquire them.
+- Founders that eat (photosynthesis 0, founded at 0.04 of the light users' share each; slider "Founding share of eaters"):
+  - teal (R 3 mm, 2 mm/s): jaw 1.6 x the mean of the six light users' surfaces, bite 25 E/s, receptor drawn to the light users and away from orange;
+  - orange (R 3.5 mm, 3 mm/s): jaw 1.6 x teal's surface + 0.8 x green-cyan's + 0.25 x the light users' mean, bite 40 E/s, receptor drawn to teal;
+  - green-cyan (R 2 mm, 1 mm/s): no jaw, scavenging 20 E/s, receptor drawn to the light users (so it stays among the mats where cells die).
+  Their upkeep per area is a quarter of the light users'; at the light users' rate a cell without light starved in about 6 s from its division energy, and green-cyan died out within 5 s. Orange's weak jaw on the light users and both receptor changes were added after the first test, where orange (prey too sparse to meet) and green-cyan (wandering on dry sand) died out within 60 s.
+- Species window: columns for light (p), bite and scavenging rates. Microworld window: number of detritus grains, decay time, waste drop and the founding share of eaters.
+- Test (Linux, llvmpipe at about 2 frames per second; 3000 seeded cells, 20000 silt grains, rain 6000, emitter off, 70 s simulated; teal, orange, green-cyan counts):
+
+  | t (s) | cells | teal | orange | green-cyan | detritus grains | living species (founded, extinct) |
+  |---|---|---|---|---|---|---|
+  | 5 | 3007 | 77 | 40 | 15 | 291 | 11 (3, 1) |
+  | 20 | 3183 | 185 | 70 | 14 | 798 | 13 (7, 3) |
+  | 35 | 2366 | 219 | 99 | 13 | 1258 | 18 (12, 3) |
+  | 45 | 2327 | 220 | 93 | 12 | 1663 | 17 (13, 5) |
+  | 70 | 2093 | 171 | 84 | 1 | 2335 | 20 (21, 10) |
+
+  Teal grazes the edges of the light users' patches and eats them down: the population fell from about 3400 to 2100 cells, and the pool's mats broke into smaller patches fringed with teal (screenshot). Orange persists on teal at about half its number. A mutant of teal (hue 209 deg, slot 16) grew to 81 cells by 70 s, a second lineage of the same diet. Green-cyan did not establish: it held at 12 to 15 cells for 45 s and then declined to 1, while detritus accumulated (2335 grains at 70 s). Scavenging needs contact with a grain, and green-cyan cannot sense detritus; tuning its genome (speed, reach, upkeep) is the next open item.
+- Measure look (70 s): lit 0.087, L median 0.471, p90 0.667, p99 0.831, chroma median 0.072, brightest 10 % 0.111, black 0.913. Lit area is low because grazing has thinned the mats and the light users on dry sand have died back.
+
 ## Techniques Used: cell model (2026-12-16)
 
 Read under the Tidemote rule (learn the technique, write SILT's own implementation): Tidemote commit e0ae5a3, `docs/tissue.md`, `docs/ecosystem.md`, the "Cells" section of `docs/look.md`, and in `src/shaders.js` the functions `contactMain`, `bondBackMain`, `spriteOfWith` and `cellColor`. Nothing below is ported; SILT's passes, names, formulas and constants are its own and are described with each step.
