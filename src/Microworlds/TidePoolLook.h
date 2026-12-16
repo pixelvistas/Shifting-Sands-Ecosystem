@@ -74,7 +74,7 @@ public:
 		float restDensity = 0.1f;
 		float simTime = 0.0f;                 // s, for the cells' pulse
 		float grainMm = 1.5f;                 // silt grain-cluster diameter (debug points)
-		GLuint speciesTex = 0;                // per species: linear colour and radius
+		GLuint speciesBuffer = 0;             // the species table (shader storage, bound at 8)
 		std::function<void()> bindParticles;  // binds this window's particle VAO
 	};
 

@@ -99,6 +99,10 @@ public:
 		// Kin crowding (step 3): upkeep x (1 + kinCost x touching same-species
 		// cells that are not bond partners)
 		float kinCost = 0.05f;
+		// Mutation (step 3c)
+		float founderMutation = 0.004f;   // founders' probability that a daughter founds a new species
+		float mutationSize = 1.0f;        // scale of every trait's nudge
+		float colourDrift = 0.004f;       // Oklab distance per unit of summed trait draws
 		int bondMax = 6;                  // a cell takes no new bond once it has this many (kept and held)
 		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
 		float bandWidth = 4.0f;           // w, mm (limited to h - d)
@@ -171,7 +175,8 @@ public:
 	void scatterCells(int n);  // cells of the living species, spread evenly
 
 	// Species (the Species window)
-	int speciesCount() const { return (int)species.size(); }
+	int speciesCount() const { return livingSpecies; }   // living species (last census)
+	int speciesCapacity() const { return MaxSpecies; }
 	const Species& speciesAt(int s) const { return species[s]; }
 	int speciesPopulation(int s) const { return s < (int)population.size() ? population[s] : 0; }
 	float affinity(int a, int b) const;          // clamp(receptor_a . surface_b, -1, 1)
@@ -222,13 +227,22 @@ private:
 
 	ofBufferObject particlesA, particlesB, binCount, binStart, binRank, sortedIndex, stats, orderedIndex;
 	ofBufferObject speciesBuffer;
-	GLuint speciesTex = 0;  // per species: linear sRGB colour and radius (for drawing)
-	std::vector<Species> species;  // the table, authoritative on the CPU in step 3a
+	// The species table: MaxSpecies slots, founded and retired on the GPU
+	// (step 3c); the CPU mirrors it from the per-frame readback and writes
+	// whole-table uploads only at reset, single slots on edits.
+	std::vector<Species> species;
+	ofBufferObject speciesSlots;            // free-slot list (species.glsl, binding 12)
+	ofBufferObject speciesReadback, slotsReadback;
+	static constexpr int SlotsHeader = 4;   // freeCount, taken, founded, retired
+	int numFounders = 0, livingSpecies = 0, speciesFounded = 0, speciesRetired = 0;
+	uint64_t speciesUploadSerial = 0, readbackSpeciesSerial = 0;
+	void uploadSpeciesSlot(int k);
+	void readSpecies();
 	std::vector<int> population;   // cells per species
 	void foundSpecies();
 	void uploadSpecies();
 	float gaussian01();
-	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact;
+	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact, retire;
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
 	ofBufferObject contactVel;        // cell velocities after the contact pass (grid order)
 	static constexpr int LifeHeader = 4;  // births, deaths, bonded cells, bond ends

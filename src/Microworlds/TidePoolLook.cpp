@@ -86,9 +86,8 @@ void TidePoolLook::draw(const ofRectangle& targetPx, const Frame& frame, bool ma
 			debugShader.end();
 		}
 		cellShader.begin();
-		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, frame.speciesTex);
-		cellShader.setUniform1i("speciesTex", 0);
+		// Binding points belong to each context: bind the table here
+		glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 8, frame.speciesBuffer);
 		cellShader.setUniform4f("domain", d.x, d.y, d.width, d.height);
 		cellShader.setUniform1f("pxPerMm", pxPerMm);
 		cellShader.setUniform1f("cellGain", params.cellGain);

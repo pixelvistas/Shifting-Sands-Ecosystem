@@ -1,0 +1,26 @@
+// Tide pool, step 3c: retire extinct species and list the free slots. Runs
+// once per frame after the census, one invocation per species slot: a living
+// species with no cells left is marked free, and every free slot is listed for
+// the next frame's divisions to found new species in. The CPU clears
+// freeCount and retired before this pass and taken and founded at the start
+// of each frame.
+// This file is part of SILT, a fork of the Magic Sand, distributed under the
+// GNU General Public License, version 2 or later (see COPYING).
+#version 430
+layout(local_size_x = 64) in;
+#define SPECIES_WRITABLE
+#define SPECIES_SLOTS
+#pragma include "common.glsl"
+#pragma include "species.glsl"
+uniform uint speciesCapacity;
+
+void main()
+{
+	uint s = gl_GlobalInvocationID.x;
+	if (s >= speciesCapacity) return;
+	if (speciesTable[s].traits.w > 0.5 && population[s] == 0u) {
+		speciesTable[s].traits.w = 0.0;
+		atomicAdd(retired, 1u);
+	}
+	if (speciesTable[s].traits.w < 0.5) freeSlot[atomicAdd(freeCount, 1u)] = s;
+}

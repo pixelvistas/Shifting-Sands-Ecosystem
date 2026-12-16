@@ -297,6 +297,29 @@ Everything below is drawing only; the simulation's circles, forces and metabolis
 - Measure look (projector, 1280 x 800): lit 0.213, L median 0.457, p90 0.657, p99 0.811, chroma median 0.049, brightest 10 % chroma 0.103, background L 0, black 0.787. Lightness and median chroma fall below the targets (0.61, 0.80, 0.87; 0.09, 0.11) because in this test most lit pixels outside the pool are drying cells, which this step deliberately dims and desaturates. Retuning the gains to meet the targets with that mix would overbrighten the living mats, so the calibration is to be repeated on a settled pool, with the cells wet, on the user's machine.
 - Render cost on llvmpipe: projector 27.8 ms (scene 11.7, halo 6.1, present 10.0). The Windows GPU cost is still to be measured.
 
+## 2026-12-16: concept 3c, mutation
+
+- Founding on the GPU. In the division pass, with the parent species' mutation probability (`traits.y`; founders 0.004, slider "Founders' mutation probability", applied at reset), the daughter founds a new species: she takes the next free slot (an atomic counter over a free-slot list, `SpeciesSlots`, binding 12) and writes a mutated copy of her mother's genome into it. Without a free slot she stays in her mother's species. A founder of a new species starts unbonded, because bonds join one species.
+- Mutation (`mutation.glsl`). Every trait is nudged by a standard normal draw z_k times a per-trait scale, all multiplied by the slider "Mutation size" (1): surface and receptor components +0.08 z; speed and heading persistence x exp(0.10 z); aspect +0.08 z (1 to 2.5), taper +0.03 z (0 to 0.4); radius x exp(0.04 z) (1.5 to 4 mm), with upkeep and division energy scaled by the change in area and then x exp(0.05 z) each; photosynthesis x exp(0.05 z) (0.1 to 1); lifespan x exp(0.08 z) (20 to 300 s); adhesion +0.06 z (0 to 1); mutation probability x exp(0.10 z) (0 to 0.05). That makes 27 traits.
+- Colour from the genome change. Each trait k has a fixed direction w_k in Oklab (L, a, b), the same for every mutation (from a hash of k, with the lightness weighted by one half). The colour moves by colourDrift sum_k z_k w_k (colourDrift 0.004, about 0.02 in Oklab per mutation, near a just-noticeable difference), and is then kept in the palette's vivid band (L 0.55 to 0.85, C 0.06 to 0.17). A colour therefore moves in proportion to the genome change, related species have related colours, and a lineage's colour wanders as its genome does.
+- Census and slot reuse. After the census, a retire pass (`retire.comp`, one invocation per slot) marks every living species with no cells as free, and lists all free slots for the next frame's divisions. Slots of extinct species are thus reused. Totals of founded and retired species are kept since the reset.
+- CPU mirror. The species table is now written on the GPU. The CPU mirrors it from the per-frame asynchronous readback (`speciesReadback`, beside the census), uploads the whole table only at reset, and uploads single slots on an affinity edit. A readback queued before the CPU's last upload is skipped, so an edit is not undone by an older copy.
+- Drawing reads the species table directly (shader storage binding 8, bound in each window's context; Oklab to linear sRGB in `species.glsl`), so new species are drawn in the frame they are founded. The species texture is removed.
+- Species window: the living species (cells in the last census), most cells first, with swatches; the matrix editor shows the affinities among the ten most common. The Microworld window shows the number of living species and the totals of species founded and extinct, with sliders for mutation size and colour drift.
+- Test (Linux, llvmpipe at about 2 frames per second; 3000 seeded cells, 20000 silt grains, rain 6000, emitter off, 70 s simulated):
+
+  | t (s) | living species | founded | extinct | largest mutant species |
+  |---|---|---|---|---|
+  | 10 | 6 | 0 | 0 | - |
+  | 20 | 11 | 5 | 0 | 2 cells |
+  | 30 | 16 | 10 | 0 | 2 |
+  | 40 | 17 | 12 | 1 | 2 |
+  | 50 | 19 | 15 | 2 | 4 |
+  | 60 | 19 | 17 | 4 | 10 |
+  | 70 | 18 | 19 | 7 | 13 (a pink-derived species, L 0.70, C 0.13, hue 4 deg) |
+
+  New species appear at about 0.3 per second at these birth rates, most stay at one or two cells and go extinct, and some grow. Mutant colours lie close to their parents' (for example lavender 300 deg giving 297 deg, lime 128 deg giving 135 deg). Among the founders, the adhesive species gained (magenta 514 to 1163 cells, sky blue 451 to 740, lime 511 to 702) and the loose ones declined (lavender 516 to 401, pink 511 to 340, gold 497 to 333), and patches became dominated by one species. Over 70 s the pool's palette has not visibly drifted yet: that needs the "few minutes" of the acceptance, which on llvmpipe is several hours, so it is to be checked on the user's GPU.
+
 ## Techniques Used: cell model (2026-12-16)
 
 Read under the Tidemote rule (learn the technique, write SILT's own implementation): Tidemote commit e0ae5a3, `docs/tissue.md`, `docs/ecosystem.md`, the "Cells" section of `docs/look.md`, and in `src/shaders.js` the functions `contactMain`, `bondBackMain`, `spriteOfWith` and `cellColor`. Nothing below is ported; SILT's passes, names, formulas and constants are its own and are described with each step.

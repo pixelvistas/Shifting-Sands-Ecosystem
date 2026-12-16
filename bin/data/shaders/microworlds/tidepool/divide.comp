@@ -11,8 +11,11 @@
 // GNU General Public License, version 2 or later (see COPYING).
 #version 430
 layout(local_size_x = 256) in;
+#define SPECIES_WRITABLE
+#define SPECIES_SLOTS
 #pragma include "common.glsl"
 #pragma include "species.glsl"
+#pragma include "mutation.glsl"
 uniform uint stepIndex;
 uniform float bondAdhesion;  // species with adhesion from this value bond
 uniform float reachRadii;   // search radius, in parent radii
@@ -60,9 +63,24 @@ void main()
 	daughter.heading = angle;
 	daughter.stillTime = 0.0;
 	daughter.drift = vec2(0.0);
+	// Mutation (step 3c): with the species' mutation probability the daughter
+	// founds a new species in a free slot, with a nudged copy of the genome.
+	// Without a free slot she stays in her mother's species.
+	uint daughterSpecies = s;
+	if (random01(parent.id, stepIndex, 11u) < speciesTable[s].traits.y) {
+		uint k = atomicAdd(taken, 1u);
+		if (k < freeCount) {
+			uint slot = freeSlot[k];
+			speciesTable[slot] = mutate(speciesTable[s], pcgHash(parent.id ^ pcgHash(stepIndex)));
+			daughterSpecies = slot;
+			atomicAdd(founded, 1u);
+		}
+	}
+	daughter.species = daughterSpecies;
 	// An adhesive species' daughter is bonded to her mother, so bodies grow by
 	// division; her other slot is free to close triangles inside the body.
-	daughter.bond0 = speciesTable[s].traits.x >= bondAdhesion ? parent.id : NoBond;
+	// Bonds join one species, so a founder of a new species starts unbonded.
+	daughter.bond0 = (daughterSpecies == s && speciesTable[s].traits.x >= bondAdhesion) ? parent.id : NoBond;
 	daughter.bond1 = NoBond;
 	daughter.flags = (daughter.flags & ~BondDegreeMask) | ((daughter.bond0 != NoBond ? 1u : 0u) << BondDegreeShift);
 	parent.energy *= 0.5;

@@ -19,6 +19,7 @@
 // GNU General Public License, version 2 or later (see COPYING).
 #version 430
 #pragma include "look_hash.glsl"
+#pragma include "species.glsl"
 
 layout(location = 0) in vec2 position;   // mm
 layout(location = 5) in uint flags;
@@ -30,7 +31,6 @@ layout(location = 10) in float heading;  // radians
 layout(location = 11) in float dryFor;   // s on dry sand
 layout(location = 12) in vec2 squeeze;   // (xx - yy, 2 xy) of the pressing tensor
 
-uniform sampler2D speciesTex;  // row 0: linear colour (rgb), radius mm (a); row 1: aspect, taper, division energy
 uniform vec4 domain;           // x, y, width, height (mm)
 uniform float pxPerMm;
 uniform float cellVariation;   // spread of the per-cell brightness factor
@@ -66,16 +66,16 @@ void main()
 		gl_PointSize = 1.0;
 		return;
 	}
-	vec4 s0 = texelFetch(speciesTex, ivec2(int(species), 0), 0);
-	vec4 s1 = texelFetch(speciesTex, ivec2(int(species), 1), 0);
-	float fed = clamp(energy / max(s1.z, 1e-6), 0.0, 1.0);
+	// The species table (binding 8), as the simulation last wrote it
+	Species sp = speciesTable[species];
+	float fed = clamp(energy / max(sp.metabolism.z, 1e-6), 0.0, 1.0);
 	float dry = clamp(dryFor / dryTime, 0.0, 1.0);
 
-	radiusPx = s0.a * pxPerMm * (1.0 + grownSize * (fed - 1.0)) * (1.0 - 0.2 * dry);
+	radiusPx = sp.look.w * pxPerMm * (1.0 + grownSize * (fed - 1.0)) * (1.0 - 0.2 * dry);
 
 	// Outline: stretch along the heading, then flatten along the pressing axis
-	float aspect = max(s1.x, 1.0);
-	taper = s1.y;
+	float aspect = max(sp.motion.z, 1.0);
+	taper = sp.motion.w;
 	vec2 e = vec2(cos(heading), sin(heading));
 	mat2 rot = mat2(e, vec2(-e.y, e.x));
 	mat2 stretch = mat2(sqrt(aspect), 0.0, 0.0, 1.0 / sqrt(aspect));
@@ -90,7 +90,7 @@ void main()
 	spritePx = ceil(2.0 * radiusPx * extent + 2.0);
 
 	// Colour and brightness from state
-	vec3 c = s0.rgb;
+	vec3 c = oklabLchToLinearSrgb(sp.look.xyz);
 	float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	colour = mix(c, luma * vec3(1.05, 0.95, 0.80), 0.7 * dry);
 	float phase = lookRandom(id, 4u);

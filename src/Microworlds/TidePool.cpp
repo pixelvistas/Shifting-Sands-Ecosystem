@@ -54,12 +54,9 @@ void TidePool::setup(const ofRectangle& domainMm)
 	lifeReadback.allocate((LifeHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_STREAM_READ);
 	grainClaim.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	contactVel.allocate(MaxParticles * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
-	glGenTextures(1, &speciesTex);
-	glBindTexture(GL_TEXTURE_2D, speciesTex);
-	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, MaxSpecies, 2);  // row 0: colour, radius; row 1: shape, division energy
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glBindTexture(GL_TEXTURE_2D, 0);
+	speciesSlots.allocate((SlotsHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
+	speciesReadback.allocate(MaxSpecies * sizeof(Species), nullptr, GL_STREAM_READ);
+	slotsReadback.allocate(SlotsHeader * sizeof(uint32_t), nullptr, GL_STREAM_READ);
 	allocateGrid();
 	loadShaders();
 
@@ -76,7 +73,6 @@ TidePool::~TidePool()
 	dropReadback();
 	if (simulationDone) glDeleteSync(simulationDone);
 	if (timerQueries[0]) glDeleteQueries(4, timerQueries);
-	if (speciesTex) glDeleteTextures(1, &speciesTex);
 }
 
 void TidePool::bindPointAttributes()
@@ -128,6 +124,7 @@ void TidePool::loadShaders()
 	loadCompute(divide, "divide.comp");
 	loadCompute(census, "census.comp");
 	loadCompute(contact, "contact.comp");
+	loadCompute(retire, "retire.comp");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -361,7 +358,7 @@ TidePoolLook::Frame TidePool::lookFrame()
 	f.smoothingLength = params.smoothingLength;
 	f.restDensity = params.restDensity;
 	f.grainMm = params.contactDistance;
-	f.speciesTex = speciesTex;
+	f.speciesBuffer = speciesBuffer.getId();
 	f.simTime = (float)simTime;
 	f.bindParticles = [this]() { bindPointAttributes(); };
 	return f;
@@ -399,7 +396,7 @@ void TidePool::simulateFrame()
 	if (simulated) {
 		// Births, deaths and the census start from zero each frame
 		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
-		std::vector<uint32_t> zeros(LifeHeader + speciesCount(), 0u);
+		std::vector<uint32_t> zeros(LifeHeader + MaxSpecies, 0u);
 		life.updateData(0, zeros.size() * sizeof(uint32_t), zeros.data());
 		beginPassTiming();
 		for (int s = 0; s < substeps; s++) simulateSubstep((float)dt);
@@ -407,6 +404,17 @@ void TidePool::simulateFrame()
 		setCommonUniforms(census);
 		census.dispatchCompute(groups(numParticles), 1, 1);
 		census.end();
+		barrier();
+		// Retire extinct species and list the free slots for the next frame
+		// (step 3c): freeCount and taken start from zero; founded and retired
+		// count on from the reset.
+		uint32_t const clearSlots[2] = {0u, 0u};
+		glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+		speciesSlots.updateData(0, sizeof(clearSlots), clearSlots);
+		retire.begin();
+		setUniform1ui(retire, "speciesCapacity", (uint32_t)MaxSpecies);
+		retire.dispatchCompute((MaxSpecies + 63) / 64, 1, 1);
+		retire.end();
 		barrier();
 		markPass(6);
 		endPassTiming();
@@ -433,8 +441,13 @@ void TidePool::queueReadback(bool withLife)
 	if (numParticles == 0) return;
 	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 	stats.copyTo(statsReadback);
-	if (withLife) life.copyTo(lifeReadback);
+	if (withLife) {
+		life.copyTo(lifeReadback);
+		speciesBuffer.copyTo(speciesReadback);
+		speciesSlots.copyTo(slotsReadback, 0, 0, SlotsHeader * sizeof(uint32_t));
+	}
 	readbackHasLife = withLife;
+	readbackSpeciesSerial = speciesUploadSerial;
 	readbackReady = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 }
 
@@ -450,7 +463,10 @@ void TidePool::collectReadback()
 	glClientWaitSync(readbackReady, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ull);
 	readbackMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - waitStart).count();
 	readStats();
-	if (readbackHasLife) readLife();
+	if (readbackHasLife) {
+		readLife();
+		readSpecies();
+	}
 	dropReadback();
 }
 
@@ -483,6 +499,7 @@ void TidePool::simulateSubstep(float dt)
 	life.bindBase(GL_SHADER_STORAGE_BUFFER, 9);
 	grainClaim.bindBase(GL_SHADER_STORAGE_BUFFER, 10);
 	contactVel.bindBase(GL_SHADER_STORAGE_BUFFER, 11);
+	speciesSlots.bindBase(GL_SHADER_STORAGE_BUFFER, 12);
 
 	auto run = [&](ofShader& s, GLuint numGroups, const std::function<void()>& uniforms) {
 		s.begin();
@@ -565,6 +582,8 @@ void TidePool::simulateSubstep(float dt)
 			setUniform1ui(divide, "stepIndex", stepIndex);
 			divide.setUniform1f("reachRadii", params.divisionReach);
 			divide.setUniform1f("bondAdhesion", params.bondAdhesion);
+			divide.setUniform1f("mutationSize", params.mutationSize);
+			divide.setUniform1f("colourDrift", params.colourDrift);
 		});
 	}
 	markPass(5);
@@ -620,11 +639,13 @@ void TidePool::readLife()
 	deathsLastFrame = (int)l[1];
 	bondedCells = (int)l[2];
 	bondCount = (int)l[3] / 2;  // each bond is counted at both ends
-	population.assign(speciesCount(), 0);
+	population.assign(MaxSpecies, 0);
 	int living = 0;
-	for (int s = 0; s < speciesCount(); s++) {
+	livingSpecies = 0;
+	for (int s = 0; s < MaxSpecies; s++) {
 		population[s] = (int)l[LifeHeader + s];
 		living += population[s];
+		if (population[s] > 0) livingSpecies++;
 	}
 	lifeReadback.unmap();
 	// Divisions turn grains into cells and deaths turn cells into grains
@@ -636,6 +657,24 @@ void TidePool::readLife()
 		birthRate += k * (birthsLastFrame / frameSeconds - birthRate);
 		deathRate += k * (deathsLastFrame / frameSeconds - deathRate);
 	}
+}
+
+void TidePool::readSpecies()
+{
+	// The GPU founds species (division) and retires them (retire pass), so the
+	// CPU's table mirrors the GPU's. A copy queued before the CPU's last
+	// upload is older than the CPU's table and is skipped.
+	const uint32_t* h = slotsReadback.map<uint32_t>(GL_READ_ONLY);
+	if (h) {
+		speciesFounded = (int)h[2];
+		speciesRetired = (int)h[3];
+		slotsReadback.unmap();
+	}
+	if (readbackSpeciesSerial != speciesUploadSerial) return;
+	const Species* t = speciesReadback.map<Species>(GL_READ_ONLY);
+	if (!t) return;
+	std::copy(t, t + MaxSpecies, species.begin());
+	speciesReadback.unmap();
 }
 
 void TidePool::readStats()
@@ -745,7 +784,12 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Light \xce\xa6 (E/mm\xc2\xb2/s)", &params.lightFlux, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Upkeep on dry sand (share)", &params.dryUpkeep, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Division reach (radii)", &params.divisionReach, 1.0f, 8.0f, "%.1f");
-	ImGui::Text("Cells: %d of %d species; births %.0f/s, deaths %.0f/s", numLiving, speciesCount(), birthRate, deathRate);
+	ImGui::Text("Cells: %d of %d species; births %.0f/s, deaths %.0f/s", numLiving, livingSpecies, birthRate, deathRate);
+	ImGui::Text("Species founded by mutation: %d; extinct: %d", speciesFounded, speciesRetired);
+	ImGui::SliderFloat("Mutation size", &params.mutationSize, 0.0f, 4.0f, "%.2f");
+	ImGui::SliderFloat("Colour drift (Oklab per unit)", &params.colourDrift, 0.0f, 0.02f, "%.4f");
+	ImGui::SliderFloat("Founders' mutation probability", &params.founderMutation, 0.0f, 0.05f, "%.4f");
+	ImGui::SameLine(); ImGui::TextDisabled("(at reset)");
 	ImGui::Text("Bonds: %d, joining %d cells", bondCount, bondedCells);
 
 	look.drawGui(mainWindow, projectorWindow);
@@ -850,7 +894,8 @@ void TidePool::foundSpecies()
 	};
 	float const Photosynthesis = 0.5f;
 	float const SelfRecognition = 0.8f;  // k
-	species.clear();
+	species.assign(MaxSpecies, Species{});
+	numFounders = 0;
 	for (const Founder& f : founders) {
 		Species s{};
 		s.look = glm::vec4(f.L, f.C, glm::radians(f.hueDeg), f.radiusMm);
@@ -868,37 +913,48 @@ void TidePool::foundSpecies()
 		float const area = (float)PI * f.radiusMm * f.radiusMm;
 		s.metabolism = glm::vec4(Photosynthesis, 0.5f * Photosynthesis * area,
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
-		s.traits = glm::vec4(f.adhesion, 0.0f, 0.0f, 1.0f);
-		species.push_back(s);
+		s.traits = glm::vec4(f.adhesion, params.founderMutation, 0.0f, 1.0f);
+		species[numFounders++] = s;
 	}
-	population.assign(species.size(), 0);
+	population.assign(MaxSpecies, 0);
+	livingSpecies = numFounders;
+	speciesFounded = speciesRetired = 0;
 	uploadSpecies();
 }
 
 void TidePool::uploadSpecies()
 {
+	// The whole table and the free-slot list (at reset): every slot after the
+	// founders is free.
 	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 	speciesBuffer.updateData(0, species.size() * sizeof(Species), species.data());
-	std::vector<glm::vec4> texels(species.size()), shape(species.size());
-	for (size_t k = 0; k < species.size(); k++) {
-		const glm::vec4& look = species[k].look;
-		texels[k] = glm::vec4(oklabToLinearSrgb(look.x, look.y, look.z), look.w);
-		shape[k] = glm::vec4(species[k].motion.z, species[k].motion.w, species[k].metabolism.z, 0.0f);
-	}
-	glBindTexture(GL_TEXTURE_2D, speciesTex);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)texels.size(), 1, GL_RGBA, GL_FLOAT, texels.data());
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 1, (GLsizei)shape.size(), 1, GL_RGBA, GL_FLOAT, shape.data());
-	glBindTexture(GL_TEXTURE_2D, 0);
+	std::vector<uint32_t> slots(SlotsHeader + MaxSpecies, 0u);
+	slots[0] = (uint32_t)(MaxSpecies - numFounders);  // freeCount
+	for (int k = numFounders; k < MaxSpecies; k++) slots[SlotsHeader + (k - numFounders)] = (uint32_t)k;
+	speciesSlots.updateData(0, slots.size() * sizeof(uint32_t), slots.data());
+	speciesUploadSerial++;
+	fenceWrites();
+}
+
+void TidePool::uploadSpeciesSlot(int k)
+{
+	// One slot (an edit in the Species window): the GPU may have founded other
+	// species since the CPU's mirror was read, so only this slot is written.
+	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+	speciesBuffer.updateData(k * sizeof(Species), sizeof(Species), &species[k]);
+	speciesUploadSerial++;
 	fenceWrites();
 }
 
 void TidePool::scatterCells(int n)
 {
 	n = std::min(n, std::max(MaxCells - numLiving, 0));
-	if (n <= 0 || species.empty()) return;
+	std::vector<int> living;
+	for (int k = 0; k < (int)species.size(); k++) if (species[k].traits.w > 0.5f) living.push_back(k);
+	if (n <= 0 || living.empty()) return;
 	std::vector<Particle> added = stratified(n, ElementCell);
 	for (Particle& p : added) {
-		p.species = (uint32_t)(rng() % species.size());
+		p.species = (uint32_t)living[rng() % living.size()];
 		p.heading = 2.0f * (float)PI * uniform01();
 		// Ages and energies spread, so the founders do not divide or die in step
 		const glm::vec4& m = species[p.species].metabolism;
@@ -944,23 +1000,25 @@ void TidePool::setAffinity(int a, int b, float value)
 	} else {
 		for (int k = 0; k < 2; k++) A.receptor[k] = r[k] + (delta / ss) * s[k];
 	}
-	uploadSpecies();
+	uploadSpeciesSlot(a);
+	if (b != a) uploadSpeciesSlot(b);
 }
 
 void TidePool::drawSpeciesGui()
 {
-	int const n = speciesCount();
+	int const n = MaxSpecies;
 	std::vector<ImVec4> colors(n);
 	for (int k = 0; k < n; k++) {
 		const glm::vec4& look = species[k].look;
 		glm::vec3 const lin = oklabToLinearSrgb(look.x, look.y, look.z);
 		colors[k] = ImVec4(std::pow(lin.x, 1.0f / 2.2f), std::pow(lin.y, 1.0f / 2.2f), std::pow(lin.z, 1.0f / 2.2f), 1.0f);
 	}
-	std::vector<int> order(n);
-	std::iota(order.begin(), order.end(), 0);
+	// The living species (cells counted in the last census), most cells first
+	std::vector<int> order;
+	for (int k = 0; k < n; k++) if (speciesPopulation(k) > 0) order.push_back(k);
 	std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return speciesPopulation(x) > speciesPopulation(y); });
 
-	ImGui::Text("%d species, %d cells", n, numLiving);
+	ImGui::Text("%d living species, %d cells", (int)order.size(), numLiving);
 	float const projectorScale = look.projectorPxPerMm(domain.width);
 	if (ImGui::BeginTable("species", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
 		ImGui::TableSetupColumn("");
@@ -989,7 +1047,7 @@ void TidePool::drawSpeciesGui()
 
 	// Affinity among the listed species: row = the species that is drawn (its
 	// receptor), column = the species it is drawn to (its surface).
-	int const m = std::min(n, 10);
+	int const m = std::min((int)order.size(), 10);
 	ImGui::SeparatorText("Affinity (row drawn to column)");
 	std::vector<ImVec4> shown(m);
 	for (int k = 0; k < m; k++) shown[k] = colors[order[k]];
