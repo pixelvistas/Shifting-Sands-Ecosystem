@@ -59,12 +59,19 @@ public:
 	// (added to what the window holds; black where nothing scatters).
 	void present(const ofRectangle& targetPx, float pxPerMm, const Optics& optics);
 
+	// The buffers and timing used by the calls above belong to the current
+	// window, or to key while one is set (an offscreen image drawn in a window
+	// that also draws its own, such as the look bench). With a key, present()
+	// draws into the currently bound framebuffer of outputHeight pixels.
+	void useTarget(const void* key, int outputHeight) { targetKey = key; keyOutputHeight = outputHeight; }
+	void useWindowTarget() { targetKey = nullptr; }
+
 	// Per-pass timestamps of the current window: markPass() ends the pass
 	// called name; the scene's own passes are marked by the caller.
 	void beginTiming();
 	void markPass(const char* name);
 	void endTiming();
-	const Timing& timing(const ofAppBaseWindow* window) const;
+	const Timing& timing(const void* windowOrKey) const;
 
 private:
 	struct Target {
@@ -86,6 +93,8 @@ private:
 	void readTiming(Target& t, int frame);
 
 	ofShader brightShader, blurShader, presentShader;
-	std::map<const ofAppBaseWindow*, Target> targets;
+	std::map<const void*, Target> targets;
+	const void* targetKey = nullptr;
+	int keyOutputHeight = 0;
 	Timing noTiming;
 };

@@ -368,3 +368,111 @@ Techniques taken, in SILT's own words:
 7. Food web (concept 4). Grazers, predators and scavengers as diets read from the genome, with bites large enough to eat a patch down faster than it regrows, satiety in hunters, and dung and husks for scavengers; energy enters only as light.
 
 Results for each step are recorded in the step's own section.
+
+## 2026-12-16: look bench
+
+The look now comes before the physics. The bench lets one fixed scene be drawn, compared with the target image and measured, so each change to the drawing is judged against the same cells.
+
+- Snapshot. "Save" in the Look bench window (Windows → Look bench) writes the cells and silt (not the water), the species table, its free-slot list and the simulated time to `bin/data/microworlds/tidepool/snapshots/<name>.snap`. The header records the particle and species record sizes; a snapshot from a build with a different layout is refused, not misread.
+- Frozen mode. "Load" replaces the particles with the snapshot's and freezes the simulation (the "Frozen" checkbox): both windows draw the particles as they are, every frame, with the simulated time held, so the pulse and the birth flash stand still. Clearing the checkbox continues the simulation from the snapshot.
+- Side by side. The bench renders the current particles offscreen at the projector's sandbox size, with its own scene buffers (the windows' images are unaffected), and shows it beside the target image. Both are shown at one image pixel per screen pixel, times a shared zoom, so a cell and a target cell a few pixels across appear at the same size.
+- Measure look. The bench's "Measure look" measures the offscreen image with the same Oklab statistics as the projector measurement. The target image is measured with the same code when it is loaded (its pixels decoded with the sRGB transfer function; SILT's own image with the 2.2 exponent its output is encoded with).
+- Detail and image. "Detail" renders the same image at 2x or 4x the projector's pixel density, at the same displayed size, so shapes under a few pixels can be inspected; measurements are always taken at 1x. "Save image" writes the bench image to `snapshots/<name>_look.png`.
+- Target image. The file is not in the repository. It is read from `bin/data/microworlds/tidepool/look_target.png` (or `.jpg`); "Reload target" reads it again.
+
+## Techniques Used: Tidemote's cell drawing (2026-12-16)
+
+Read under the Tidemote rule (learn the technique, write SILT's own implementation): Tidemote commit e0ae5a3, the "Cells" section of `docs/look.md`, the Drawing section of `docs/tissue.md`, and in `src/shaders.js` the point sprite's vertex and fragment stages, the outline and reach functions, the shape atlas, the cell colour function, the living-cell target and the composite, bloom and optics passes. Nothing below is ported; SILT's passes, names and constants are its own and are recorded with each step.
+
+How each part contributes to the final image:
+1. Shape atlas. Each species' outline is a signed distance, baked once per species into a small texture tile around the cell. Drawing then samples the outline instead of evaluating the body plan per pixel, so rich outlines (lobes, tapers, holes) cost the same as a circle.
+2. Outline and reach. The outline is laid in the cell's own frame along its heading, stretched with its area kept. A separate reach function finds how far the outer edge lies in a given direction, marching from outside in, so an interior hole never counts as the edge. Contacts need the reach, not the distance field, to know where two cells meet.
+3. Contacts in the vertex stage. For up to six neighbours, the vertex stage finds the direction, where the two outlines would meet (on the line that splits their overlap in proportion to their reaches) and how far each presses past it, and packs these into the sprite's data. The fragment stage then knows, per pixel, which neighbours press and where.
+4. Local squeezing. Where a neighbour presses, the cell's coordinates are compressed toward the meeting line inside a band whose breadth grows with the press, so the outline gives way only on that side and its contents (vacuoles, granules) are compressed with it, not cut. Sides with no neighbour keep their shape.
+5. Tissue walls. Between cells of one tight species, the outline is filled out toward the shared contact and cut flat at the meeting line, so neighbours share one straight wall and the mat reads as tissue. Facing open water the outline stays round.
+6. Membrane and body. The edge is a thin hairline, never thinner than a pixel, brighter on the flank toward the light, a pale cool white mixed with the species colour. A shared wall is drawn once. The body inside is a dim haze, and the light given to the rim is taken from the haze, so a cell's total light holds when it is drawn larger or smaller.
+7. Interior. Granules lie on a hashed lattice in the cell's frame, as specks, small rings and soft blobs, in warm and cool tints. Their spacing coarsens as the cell shrinks on screen, and granules too small to resolve are drawn as the even glow they average to, so they never glitter. The nucleus is a dim hollow and vacuoles are rings with dark middles, both following the cell's frame.
+8. Living-cell target. Living cells are drawn a second time into their own target. The composite lays them over the matter beneath (grains, husks, stone) where they cover a pixel, rather than averaging with it, so cells stay crisp over a textured floor.
+9. Matter. Mineral grains are small faceted chips with a lit face and an edge band, and organic remains are drawn dim, so the floor is visible as texture without competing with the living.
+10. Bloom. A chain of downsampled copies and a tent-filtered upsample gives a wide glow, added to the image at a small share.
+11. Optics. The composite derives a darkfield look from the image itself: a relief from the brightness gradient against a light direction, a high-pass rim on the bright side of edges, small colour fringes, warm halation and veiling flare from the bloom.
+12. Tone and grade. A filmic shoulder maps the linear image to display values, followed by contrast, a black press, saturation and a fine grain.
+
+What SILT takes from this, in order (steps a to e): local squeezing at up to six contacts (4); tissue walls from contacts (5); a small set of SILT's own outline shapes with holes and vacuoles, rim and inner detail (1, 2, 6, 7); a dim, textured matter layer under the living cells (8, 9); glow and halo over the finished scene (10, 11). SILT already has its own tone curve (an AgX fit, see concept 2b) and its own halo.
+
+## 2026-12-16: organisms instead of a shape gene (reading, and a proposed data structure)
+
+The user stopped the work on the per-species aspect-and-taper shape gene (rods, eggs, teardrops): a stretched or tapered ellipse is not what was meant by organisms. The look-bench work stays. Look step a is paused: its contact pass (`cell_contacts.comp`, `cell_form.glsl`) runs every frame and the sprite gives way toward each pressing neighbour, but it has not been checked against the target, and the sprite still uses the aspect gene for its outline until the organism outlines replace it.
+
+Read under the Tidemote rule (learn the technique, write SILT's own version): Tidemote commit e0ae5a3, the twelve outline functions in `src/shaders.js` and the switch that selects them, the plan choice, `PLANS` and `ARCHETYPES` in `src/genome.js`, `docs/growth.md`, the Cells, Bonds, Walls, Bridges, Pads and Hypha and stalk sections of `docs/look.md`, and the bond kinds and the function that picks them. Nothing below is ported; the summary is in SILT's own words.
+
+### What each layer does
+
+1. Cell outline. A species draws its cells in one of twelve outline families, each a signed-distance function in the cell's own frame, modelled on a real protist group: a lobed amoeba, radiating fine or plump arms, a twin-lobed alga with a waist, a horned dinoflagellate, a spindle, a slipper with a groove, a spiral of chambers, a body with a large inner hole, a stalked bell, a bead chain, and a diatom lens. Two continuous per-species values vary a family (number of lobes, arm sweep, where the hole sits). A mineral-content value turns smooth outlines into faceted ones. The family is a gene, but a minority of species have it biased by their traits (mineral users, sticky species, still ones, light users, eaters of flesh, swimmers), so a group's look loosely follows its way of life. All outlines are baked once per species into a small distance texture, so drawing costs the same for every family.
+2. Proportions. The outline is stretched along the heading by a species aspect, more the faster the cell moves, with its area kept, bent along its path when it turns, blunt in front and drawn out behind when dragged; a resting or encysted cell rounds up.
+3. Body plan. Founders come from seven body-plan archetypes (reef, plankton, grazer, crawler, hunter, scavenger, filament). Each sets ranges for the traits and an attraction matrix between the species' cell roles. Bodies form in two ways. A packed body (mat, clump, tissue) closes triangles among touching kin. A tree grows from its tips by a six-gene growth plan: whether it is a tree, the branch angle, every how many cells it branches, a curl per cell, the branching pattern (alternate, one-sided, opposite, forking, zigzag), and how many orders branch again. Each tree cell keeps one bond, to its mother. Trees hold their angles by a bending force, feed their tips, age slowly once grown, and break where they are bitten. Packed bodies may grow beating tails; trees may beat as swimmers. The archetype tables give each founder group its share of trees and its range for each growth gene.
+4. Joint kind. How a bond is drawn is a visual choice only (the physics is the same). It is derived from both cells' genes, not stored. Tissue (adhesion near its maximum) shares a flat wall, drawn as one line. A non-beating tree is a pale strand (hypha), with a producer's daughter in a faint clear cup; a beating tree or tail is a faint glassy stalk that kinks as it contracts; a producer with the jelly gene is wrapped in one faint hull. Any other body takes one of the kinds it qualifies for, picked by a hash of the species: a bridge (a fine neck between close cells), a pad (a knot of gel at the ends of long cells), a thread (a glassy hair, for loose mineral users) or a net (streaming pseudopod strands, for loose eaters). Some kinds also fuse the two outlines into a neck where they nearly touch (walls before they press flat, bridges, nets); the others keep the cells apart.
+5. Interior. A hairline membrane just inside the outline, bright on the flank toward the light, sharing one line along a pressed wall; a dim translucent body whose light is mostly granules on a lattice in the cell's frame (specks, small rings, soft blobs, some warm or cool), crowding in bands and leaving a clear margin; a dim hollow nucleus; vacuoles as rings with dark middles; in a light user the specks are its pigment bodies, so producers glow in their colour and eaters read darker.
+6. Level of detail by zoom. The thresholds are in pixels per cell radius:
+
+   | Radius (px) | What is drawn |
+   |---|---|
+   | under about 3 | a soft sprite |
+   | about 3 to 6 | the outline fades in; a small cell is a bright ring round a dark middle |
+   | from about 7 | the nucleus |
+   | from about 9 | the first granules take a share of the ring's light |
+   | from about 12 to 40 | the rest of the interior |
+
+   - Bond strips fade in from about 6 to 30 px and are a faint line before.
+   - Granules come in level by level as the zoom grows, each new level keeping the previous granules in place, so nothing is replaced while zooming.
+   - Total light is held across every threshold, so a cell's colour from afar matches its colour up close.
+
+What this means for SILT: the projector draws cells about 3 px in radius (2.5 mm at about 1.2 px/mm), the bottom of this scale. On the projector an organism therefore reads mostly by its body plan and joints (how cells arrange and connect), its colour and its ring. Outline families and interiors show only on a zoomed view (the bench's detail, or a closer projection). Under the tide-pool rule, a body plan must stay a growth rule (genes that decide where daughters bud and which bonds are kept), never a drawn shape.
+
+### Proposed data structure (SILT, no rendering yet)
+
+A per-species block added to the species table (std430, three vec4, 48 bytes; Species grows from 176 to 224 bytes) and per-cell growth state in the particle record. Mutation nudges the continuous values as it does the other traits; the integers change rarely (a small per-gene probability).
+
+```glsl
+// Per species: the organism's form
+struct Form {
+    // Outline
+    uint  outline;         // family index into SILT's own outline set (about 8 families)
+    vec2  outlineVariant;  // two continuous parameters within the family, 0 to 1
+    float wall;            // 0 soft membrane, 1 mineral test (facets, double line)
+
+    // Proportions
+    float elongation;      // aspect along the heading at rest (area kept)
+    float paceStretch;     // extra aspect per unit of swimming speed
+    float bendiness;       // how far the outline follows a turning path
+
+    // Body plan (genes the simulation reads)
+    uint  growth;          // 0 single cell, 1 packed body (mat, clump, tissue), 2 tree
+    float branchAngle;     // radians, tree
+    uint  branchEvery;     // cells along an axis between branches (0: plain filament)
+    float curl;            // turn per cell, radians (signed)
+    uint  pattern;         // alternate, one-sided, opposite, forking, zigzag
+    uint  branchDepth;     // orders that branch again, 0 to 3
+    vec2  tail;            // packed body: odds of starting a tail, tail length (cells)
+    float jelly;           // producers: lives in a shared hull above 0.5
+
+    // Interior (drawing only)
+    float granuleDensity;  // granules per unit area of the cell
+    float pigmentShare;    // share of granules that are pigment bodies (light users)
+    float vesicleShare;    // share drawn as small rings
+    float nucleusSize;     // relative to the radius (0: none drawn)
+    uint  vacuoles;        // 0 to 3
+};
+
+// Per cell, in the particle's spare word: tree growth state
+//   bits 0-11   generation along its axis
+//   bits 12-13  turn it grew at (straight, left, right)
+//   bits 14-15  branch order (0 to 3; tails use their own order)
+// The mother is the cell's existing bond0 (trees keep only that bond).
+```
+
+Derived, not stored:
+- Joint kind, from both species' adhesion, growth, beat and jelly (wall, bridge, pad, strand, stalk, thread, net, hull), as a function shared by drawing and any tool, so the joint always agrees with the body plan.
+- Founding archetypes: SILT's founders get ranges for these genes per role in the tide pool (mat formers, filaments, single grazers), set by SILT's own design, not by Tidemote's tables.
+
+Packing. The integers fit one word (outline 4 bits, growth 2, pattern 3, depth 2, every 4, vacuoles 2), so the block can pack into three vec4 with that word bit-cast. Stored this way the layout stays one struct, and old snapshots are refused (the snapshot header checks the record sizes).

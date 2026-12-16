@@ -193,6 +193,18 @@ public:
 	void setAffinity(int a, int b, float value); // adjusts receptor_a and surface_b
 	static glm::vec3 oklabToLinearSrgb(float L, float C, float hue);
 	void drawSpeciesGui();
+
+	// Look bench. A snapshot holds the cells and silt (not the water), the
+	// species table and its free-slot list, and the simulated time. While
+	// frozen, the simulation does not advance and the windows draw the
+	// particles as they are, so the look can be compared and measured on a
+	// fixed scene. Snapshots are stored under SnapshotDir in the data folder.
+	static constexpr const char* SnapshotDir = "microworlds/tidepool/snapshots/";
+	bool saveSnapshot(const std::string& name);
+	bool loadSnapshot(const std::string& name);  // and freezes
+	bool isFrozen() const { return frozen; }
+	void setFrozen(bool f) { frozen = f; }
+	void drawBenchGui();
 	void setPaused(bool p) { paused = p; }
 	void stepOnce() { stepRequested = true; }
 
@@ -255,6 +267,11 @@ private:
 	void uploadSpecies();
 	float gaussian01();
 	ofShader clearCells, count, scan, scatter, rankBins, gather, density, integrate, divide, census, contact, retire;
+	// Drawing: a fresh grid and each cell's contacts, every frame (simulated or frozen)
+	ofShader cellContacts;
+	ofBufferObject drawContacts;  // MaxContacts words per particle, draw order (cell_form.glsl)
+	void buildGrid();
+	void prepareDrawing();
 	ofBufferObject life, grainClaim;  // births, deaths, census; division claims
 	ofBufferObject contactVel;        // cell velocities after the contact pass (grid order)
 	static constexpr int LifeHeader = 6;  // births, deaths, bonded cells, bond ends, organic grains, spare
@@ -318,6 +335,9 @@ private:
 
 	bool paused = false;
 	bool stepRequested = false;
+	bool frozen = false;           // look bench: no simulation
+	std::string snapshotName = "dense_mats";
+	std::string snapshotStatus;
 	float maxSpeed = 0.0f;     // mm/s, from the previous step
 	float maxDensity = 0.0f;
 	float meanSpeed = 0.0f;    // mm/s

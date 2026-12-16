@@ -78,6 +78,8 @@ private:
 	void drawMicroworldWindow();
 	bool showSpeciesWindow = true;
 	void drawSpeciesWindow();
+	bool showLookBenchWindow = false;
+	void drawLookBenchWindow();
 	// Largest rectangle with the domain's aspect ratio centred in area
 	static ofRectangle fitDomain(const ofRectangle& domain, const ofRectangle& area);
 

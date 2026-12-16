@@ -85,6 +85,7 @@ void ofApp::setup() {
 	SiltWindow::registerWindow(SiltStylePreview::Title, &showStylePreview);
 	SiltWindow::registerWindow("Microworld", &showMicroworldWindow);
 	SiltWindow::registerWindow("Species", &showSpeciesWindow);
+	SiltWindow::registerWindow("Look bench", &showLookBenchWindow);
 	SiltWindow::setup();
 
 	// Tide-pool microworld on the test terrain (development without the Kinect)
@@ -175,6 +176,7 @@ void ofApp::draw()
 		stylePreview.draw(&showStylePreview);
 		drawMicroworldWindow();
 		drawSpeciesWindow();
+		drawLookBenchWindow();
 		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
@@ -228,6 +230,7 @@ void ofApp::drawMenuBar()
 		changed |= ImGui::MenuItem("Status", nullptr, &showStatusWindow);
 		changed |= ImGui::MenuItem("Microworld", nullptr, &showMicroworldWindow);
 		changed |= ImGui::MenuItem("Species", nullptr, &showSpeciesWindow);
+		changed |= ImGui::MenuItem("Look bench", nullptr, &showLookBenchWindow);
 		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
 		if (changed) {
 			SiltWindow::markDirty();
@@ -327,6 +330,24 @@ void ofApp::drawSpeciesWindow()
 	if (SiltWindow::begin("Species", &showSpeciesWindow)) {
 		if (microworldActive()) {
 			tidePool.drawSpeciesGui();
+		} else {
+			SiltStyle::statusText(SiltStyle::Status::Warning,
+				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",
+				tidePool.name().c_str());
+		}
+	}
+	SiltWindow::end();
+}
+
+void ofApp::drawLookBenchWindow()
+{
+	if (!showLookBenchWindow) {
+		return;
+	}
+	ImGui::SetNextWindowSize(ImVec2(ofGetWidth() * 0.8f, ofGetHeight() * 0.7f), ImGuiCond_FirstUseEver);
+	if (SiltWindow::begin("Look bench", &showLookBenchWindow)) {
+		if (microworldActive()) {
+			tidePool.drawBenchGui();
 		} else {
 			SiltStyle::statusText(SiltStyle::Status::Warning,
 				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",

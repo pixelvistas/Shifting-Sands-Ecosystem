@@ -1,13 +1,15 @@
 // Tide pool look: one point sprite per cell (other elements are skipped).
-// The cell is drawn from its state (step 4):
-//  - outline: a disc of the species' radius R mapped by M = S Rot(heading) D,
-//    where D = diag(sqrt(a), 1/sqrt(a)) stretches it along the heading by the
-//    species' aspect a (area kept) and S flattens it by sigma along the axis
-//    it is pressed hardest (and widens it by 1/sigma across, area kept);
-//    sigma = 1 / (1 + squeezeGain |squeeze|), at least 0.7;
-//  - size: R (1 + grownSize (f - 1)) (1 - 0.2 dry), with f = energy over the
-//    division energy (0 to 1), so a cell grows from its birth to its division
-//    and shrinks as it dries;
+// The cell is drawn from its state (step 4) and its contacts (look step a):
+//  - outline: a disc of radius R mapped by M = Rot(heading) D, where
+//    D = diag(sqrt(a), 1/sqrt(a)) stretches it along the heading by the
+//    species' aspect a (area kept); R and the stretch as in cell_form.glsl;
+//  - contacts: the cell's contact words (cell_contacts.comp), passed to the
+//    fragment stage, which lets the outline give way toward each neighbour
+//    that presses on it. The area the outline gives up is returned by
+//    swelling the whole outline by s = sqrt(pi / (pi - lost)), at most
+//    maxSwell, with lost the summed area of the unit-disc segments beyond the
+//    meeting lines (an estimate in the unstretched frame);
+//  - size: R grows from birth to division and shrinks as the cell dries;
 //  - brightness: the per-cell factor (1 +- cellVariation) times
 //    mix(hungryBrightness, 1, f), a slow pulse of depth pulseDepth with a
 //    per-cell phase, and a flash of birthFlash fading as exp(-age / flashTime);
@@ -20,6 +22,10 @@
 #version 430
 #pragma include "look_hash.glsl"
 #pragma include "species.glsl"
+#pragma include "cell_form.glsl"
+
+// The contacts, MaxContacts words per particle in draw order (binding 14)
+layout(std430, binding = 14) readonly buffer CellContacts { uint cellContact[]; };
 
 layout(location = 0) in vec2 position;   // mm
 layout(location = 5) in uint flags;
@@ -29,7 +35,6 @@ layout(location = 8) in float energy;
 layout(location = 9) in float age;       // s
 layout(location = 10) in float heading;  // radians
 layout(location = 11) in float dryFor;   // s on dry sand
-layout(location = 12) in vec2 squeeze;   // (xx - yy, 2 xy) of the pressing tensor
 
 uniform vec4 domain;           // x, y, width, height (mm)
 uniform float pxPerMm;
@@ -41,7 +46,7 @@ uniform float pulsePeriod;     // s
 uniform float birthFlash;
 uniform float flashTime;       // s
 uniform float grownSize;
-uniform float squeezeGain;
+uniform float maxSwell;        // largest area-restoring swell of the outline
 uniform float dryTime;         // s
 
 flat out vec3 colour;
@@ -51,6 +56,9 @@ flat out vec2 speckDir;
 flat out float brightness;
 flat out mat2 toBody;          // pixel offset -> body coordinates (unit radius)
 flat out float taper;
+flat out float swell;          // area-restoring swell of the outline (1: none)
+flat out float halfWidth;      // the stretched outline's half-width across its heading, units of R
+flat out uint contact[MaxContacts];
 
 void main()
 {
@@ -61,6 +69,9 @@ void main()
 	brightness = 0.0;
 	toBody = mat2(1.0);
 	taper = 0.0;
+	swell = 1.0;
+	halfWidth = 1.0;
+	for (uint k = 0u; k < MaxContacts; k++) contact[k] = 0u;
 	if ((flags & 0xffu) != 2u) {           // not a cell
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);  // outside the clip volume
 		gl_PointSize = 1.0;
@@ -71,22 +82,32 @@ void main()
 	float fed = clamp(energy / max(sp.metabolism.z, 1e-6), 0.0, 1.0);
 	float dry = clamp(dryFor / dryTime, 0.0, 1.0);
 
-	radiusPx = sp.look.w * pxPerMm * (1.0 + grownSize * (fed - 1.0)) * (1.0 - 0.2 * dry);
+	radiusPx = cellDrawRadius(sp.look.w, fed, dry, grownSize) * pxPerMm;
 
-	// Outline: stretch along the heading, then flatten along the pressing axis
+	// Outline: stretched along the heading
 	float aspect = max(sp.motion.z, 1.0);
 	taper = sp.motion.w;
+	halfWidth = 1.0 / sqrt(aspect);
 	vec2 e = vec2(cos(heading), sin(heading));
 	mat2 rot = mat2(e, vec2(-e.y, e.x));
 	mat2 stretch = mat2(sqrt(aspect), 0.0, 0.0, 1.0 / sqrt(aspect));
-	float m = length(squeeze);
-	vec2 n = m > 1e-6 ? vec2(cos(0.5 * atan(squeeze.y, squeeze.x)), sin(0.5 * atan(squeeze.y, squeeze.x))) : vec2(1.0, 0.0);
-	float sigma = max(1.0 / (1.0 + squeezeGain * m), 0.7);
-	mat2 nn = outerProduct(n, n);
-	mat2 flatten = sigma * nn + (mat2(1.0) - nn) / sigma;
-	mat2 toPixels = flatten * rot * stretch;
-	toBody = inverse(toPixels);
-	float extent = sqrt(aspect) / sigma;   // largest stretch of the unit disc
+	toBody = inverse(rot * stretch);
+
+	// Contacts, and the swell that returns the area they take
+	float lost = 0.0;
+	for (uint k = 0u; k < MaxContacts; k++) {
+		uint w = cellContact[uint(gl_VertexID) * MaxContacts + k];
+		contact[k] = w;
+		if (w == 0u) continue;
+		vec2 dir;
+		float meet, press;
+		bool kin;
+		unpackContact(w, dir, meet, press, kin);
+		float t = clamp(meet, 0.0, 1.0);
+		lost += acos(t) - t * sqrt(1.0 - t * t);
+	}
+	swell = min(sqrt(3.14159265 / max(3.14159265 - lost, 1e-3)), maxSwell);
+	float extent = sqrt(aspect) * swell;   // largest stretch of the unit disc
 	spritePx = ceil(2.0 * radiusPx * extent + 2.0);
 
 	// Colour and brightness from state

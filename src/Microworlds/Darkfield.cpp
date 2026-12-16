@@ -50,7 +50,7 @@ void Darkfield::setup()
 
 Darkfield::Target& Darkfield::current()
 {
-	return targets[ofGetCurrentWindow().get()];
+	return targets[targetKey ? targetKey : (const void*)ofGetCurrentWindow().get()];
 }
 
 void Darkfield::allocate(Target& t, const glm::ivec2& size)
@@ -134,7 +134,7 @@ void Darkfield::present(const ofRectangle& targetPx, float pxPerMm, const Optics
 
 	// 2. Present, added to the window inside targetPx (GL's origin is bottom left)
 	glBindFramebuffer(GL_FRAMEBUFFER, saved);
-	int const winH = ofGetHeight();
+	int const winH = targetKey ? keyOutputHeight : ofGetHeight();
 	glm::ivec2 const origin((int)std::round(targetPx.x), winH - (int)std::round(targetPx.y) - t.size.y);
 	glViewport(origin.x, origin.y, t.size.x, t.size.y);
 	glEnable(GL_BLEND);
@@ -204,8 +204,8 @@ void Darkfield::readTiming(Target& t, int slot)
 	t.timing.valid = true;
 }
 
-const Darkfield::Timing& Darkfield::timing(const ofAppBaseWindow* window) const
+const Darkfield::Timing& Darkfield::timing(const void* windowOrKey) const
 {
-	auto it = targets.find(window);
+	auto it = targets.find(windowOrKey);
 	return it == targets.end() ? noTiming : it->second.timing;
 }

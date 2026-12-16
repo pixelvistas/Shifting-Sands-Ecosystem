@@ -44,7 +44,9 @@ public:
 		float birthFlash = 1.2f;         // extra brightness at birth, fading over flashTime
 		float flashTime = 0.4f;          // s
 		float grownSize = 0.2f;          // radius grows by this share from a new cell to one ready to divide
-		float squeezeGain = 1.2f;        // flattening per unit of anisotropic overlap
+		// Contacts (look step a): each outline gives way toward the neighbours that press on it
+		float giveWay = 0.6f;            // rounding of the outline where it meets a neighbour, per unit of press
+		float maxSwell = 1.15f;          // largest swell returning the area the contacts take
 		float dryTime = 6.0f;            // s on dry sand to look fully dried
 		float cellVariation = 0.15f;  // per-cell brightness spread (factor 1 +- this), so mats read as many cells
 		bool showWater = false;       // debug
@@ -75,6 +77,7 @@ public:
 		float simTime = 0.0f;                 // s, for the cells' pulse
 		float grainMm = 1.5f;                 // silt grain-cluster diameter (debug points)
 		GLuint speciesBuffer = 0;             // the species table (shader storage, bound at 8)
+		GLuint contactBuffer = 0;             // the cells' contacts in draw order (bound at 14; cell_form.glsl)
 		std::function<void()> bindParticles;  // binds this window's particle VAO
 	};
 
@@ -84,13 +87,47 @@ public:
 	void requestMeasurement() { measureRequested = true; }
 	const Measurement& lastMeasurement() const { return measurement; }
 
+	// Look bench (main window): the current particles drawn offscreen at the
+	// projector's size, beside the target image at the same pixel scale (one
+	// image pixel per screen pixel, times a shared zoom), each with its own
+	// "Measure look". drawBenchGui() renders the offscreen image and shows both;
+	// it is called inside the main window's interface frame.
+	void drawBenchGui(const Frame& frame);
+	void requestBenchMeasurement() { benchMeasureRequested = true; benchDetail = 1; }
+	void setBenchDetail(int d) { benchDetail = d; }
+	// Writes the bench image (at its current detail) to a PNG at the next bench render
+	void requestBenchImage(const std::string& path) { benchImagePath = path; }
+	const Measurement& benchMeasurement() const { return benchMeasure; }
+	const Measurement& targetMeasurement() const { return targetMeasure; }
+	// The target image, relative to the data folder (PNG or JPEG)
+	static constexpr const char* TargetImagePath = "microworlds/tidepool/look_target.png";
+	static Measurement measurePixels(const unsigned char* rgba, int width, int height, bool srgb);
+	static void logMeasurement(const char* what, const Measurement& m);
+
 	Params params;
 
 	// Projector pixels per millimetre (0 until the projector has drawn)
 	float projectorPxPerMm(float domainWidthMm) const { return domainWidthMm > 0.0f ? projectorTarget.width / domainWidthMm : 0.0f; }
 
 private:
-	void measure();
+	void drawScene(const Frame& frame, const glm::ivec2& sizePx, float pxPerMm);
+	void measureWindow();
+	void renderBench(const Frame& frame);
+	void loadTarget();
+	static void showMeasurement(const Measurement& m);
+
+	GLuint benchTex = 0, benchFbo = 0;
+	glm::ivec2 benchSize{0, 0};
+	bool benchMeasureRequested = false;
+	std::string benchImagePath;
+	Measurement benchMeasure, targetMeasure;
+	// The target image's own 2D texture (openFrameworks textures may be
+	// rectangle textures, which the interface cannot show)
+	GLuint targetTex = 0;
+	glm::ivec2 targetSize{0, 0};
+	bool targetTried = false;
+	float benchZoom = 1.0f;
+	int benchDetail = 1;  // the bench image's pixel density over the projector's (1, 2 or 4); measured only at 1
 
 	ofShader cellShader, debugShader;
 	Darkfield darkfield;

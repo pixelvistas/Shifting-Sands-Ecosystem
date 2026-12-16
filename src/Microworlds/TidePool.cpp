@@ -13,6 +13,8 @@ under the GNU General Public License, version 2 or later (see COPYING).
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
+#include <fstream>
 #include <numeric>
 
 namespace
@@ -54,6 +56,7 @@ void TidePool::setup(const ofRectangle& domainMm)
 	lifeReadback.allocate((LifeHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_STREAM_READ);
 	grainClaim.allocate(MaxParticles * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	contactVel.allocate(MaxParticles * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
+	drawContacts.allocate(MaxParticles * 6 * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	speciesSlots.allocate((SlotsHeader + MaxSpecies) * sizeof(uint32_t), nullptr, GL_DYNAMIC_DRAW);
 	speciesReadback.allocate(MaxSpecies * sizeof(Species), nullptr, GL_STREAM_READ);
 	slotsReadback.allocate(SlotsHeader * sizeof(uint32_t), nullptr, GL_STREAM_READ);
@@ -125,6 +128,7 @@ void TidePool::loadShaders()
 	loadCompute(census, "census.comp");
 	loadCompute(contact, "contact.comp");
 	loadCompute(retire, "retire.comp");
+	loadCompute(cellContacts, "cell_contacts.comp");
 }
 
 void TidePool::setTerrain(const ofTexture& heightMm)
@@ -346,7 +350,8 @@ void TidePool::update(double /*dtSeconds*/)
 	// exceeded, the substep stays at the CFL limit and the frame covers less
 	// simulated time (slow motion) rather than becoming unstable.
 	if (params.smoothingLength != gridSmoothingLength) allocateGrid();
-	if (!paused || stepRequested) simulateFrame();
+	if (!frozen && (!paused || stepRequested)) simulateFrame();
+	prepareDrawing();
 	fenceWrites();  // the projector's context waits for the simulation's writes
 }
 
@@ -359,6 +364,7 @@ TidePoolLook::Frame TidePool::lookFrame()
 	f.restDensity = params.restDensity;
 	f.grainMm = params.contactDistance;
 	f.speciesBuffer = speciesBuffer.getId();
+	f.contactBuffer = drawContacts.getId();
 	f.simTime = (float)simTime;
 	f.bindParticles = [this]() { bindPointAttributes(); };
 	return f;
@@ -485,6 +491,54 @@ void TidePool::setCommonUniforms(const ofShader& s) const
 	s.setUniform1f("smoothingLength", params.smoothingLength);
 }
 
+void TidePool::buildGrid()
+{
+	// Uniform grid, cell size h, as a counting sort over (grid cell, element)
+	// bins: count, prefix sum, scatter, reproducible order within bins, gather.
+	// Expects the simulation's buffers bound (simulateSubstep, prepareDrawing).
+	auto run = [&](ofShader& s, GLuint numGroups, bool bins) {
+		s.begin();
+		setCommonUniforms(s);
+		if (bins) setUniform1ui(s, "numBins", (uint32_t)numBins);
+		s.dispatchCompute(numGroups, 1, 1);
+		s.end();
+		barrier();
+	};
+	run(clearCells, groups(numBins), true);
+	run(count, groups(numParticles), false);
+	run(scan, 1, true);
+	run(scatter, groups(numParticles), false);
+	run(rankBins, groups(numParticles), false);
+	run(gather, groups(numParticles), false);
+}
+
+void TidePool::prepareDrawing()
+{
+	// Each cell's contacts for drawing (look step a), from a grid of the
+	// particles as they are now: after the last substep's moves and the
+	// division pass's births, or a loaded snapshot. The next substep builds
+	// its own grid, so this one is not kept.
+	if (numLiving == 0 || numParticles == 0) return;
+	particlesA.bindBase(GL_SHADER_STORAGE_BUFFER, 0);
+	particlesB.bindBase(GL_SHADER_STORAGE_BUFFER, 1);
+	binCount.bindBase(GL_SHADER_STORAGE_BUFFER, 2);
+	binStart.bindBase(GL_SHADER_STORAGE_BUFFER, 3);
+	binRank.bindBase(GL_SHADER_STORAGE_BUFFER, 4);
+	sortedIndex.bindBase(GL_SHADER_STORAGE_BUFFER, 5);
+	orderedIndex.bindBase(GL_SHADER_STORAGE_BUFFER, 7);
+	speciesBuffer.bindBase(GL_SHADER_STORAGE_BUFFER, 8);
+	drawContacts.bindBase(GL_SHADER_STORAGE_BUFFER, 14);
+	buildGrid();
+	cellContacts.begin();
+	setCommonUniforms(cellContacts);
+	cellContacts.setUniform1f("grownSize", look.params.grownSize);
+	cellContacts.setUniform1f("dryTime", look.params.dryTime);
+	cellContacts.dispatchCompute(groups(numParticles), 1, 1);
+	cellContacts.end();
+	// The sprites read the contacts as shader storage
+	glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+}
+
 void TidePool::simulateSubstep(float dt)
 {
 	particlesA.bindBase(GL_SHADER_STORAGE_BUFFER, 0);
@@ -509,16 +563,7 @@ void TidePool::simulateSubstep(float dt)
 		s.end();
 		barrier();
 	};
-	auto binUniform = [&](ofShader& s) { return [&s, this]() { setUniform1ui(s, "numBins", (uint32_t)numBins); }; };
-
-	// Uniform grid, cell size h, as a counting sort over (grid cell, element)
-	// bins: count, prefix sum, scatter, reproducible order within bins, gather
-	run(clearCells, groups(numBins), binUniform(clearCells));
-	run(count, groups(numParticles), nullptr);
-	run(scan, 1, binUniform(scan));
-	run(scatter, groups(numParticles), nullptr);
-	run(rankBins, groups(numParticles), nullptr);
-	run(gather, groups(numParticles), nullptr);
+	buildGrid();
 	markPass(0);
 
 	// SPH
@@ -1152,4 +1197,141 @@ void TidePool::drawSpeciesGui()
 		[&](int row, int col) { return (double)affinity(order[row], order[col]); },
 		[&](int row, int col, double v) { setAffinity(order[row], order[col], (float)v); },
 		0.1, ImVec2(side, side));
+}
+
+namespace
+{
+	// Snapshot file: header, particles, species table, free-slot list
+	struct SnapshotHeader {
+		char magic[8] = {'S', 'I', 'L', 'T', 'S', 'N', 'A', 'P'};
+		uint32_t version = 1;
+		uint32_t particleSize = 0, speciesSize = 0;
+		uint32_t numParticles = 0, maxSpecies = 0, slotWords = 0;
+		uint32_t nextId = 0, numFounders = 0;
+		float domain[4] = {0, 0, 0, 0};
+		double simTime = 0.0;
+	};
+}
+
+bool TidePool::saveSnapshot(const std::string& name)
+{
+	if (name.empty()) return false;
+	// Every write issued so far must be complete before the buffers are mapped
+	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
+	glFinish();
+	std::vector<Particle> kept;
+	kept.reserve(numSilt + numLiving);
+	if (const Particle* p = particlesA.map<Particle>(GL_READ_ONLY)) {
+		for (int k = 0; k < numParticles; k++) {
+			if ((p[k].flags & 0xffu) != ElementWater) kept.push_back(p[k]);
+		}
+		particlesA.unmap();
+	}
+	std::vector<Species> table(MaxSpecies);
+	if (const Species* sp = speciesBuffer.map<Species>(GL_READ_ONLY)) {
+		std::copy(sp, sp + MaxSpecies, table.begin());
+		speciesBuffer.unmap();
+	}
+	std::vector<uint32_t> slots(SlotsHeader + MaxSpecies, 0u);
+	if (const uint32_t* sl = speciesSlots.map<uint32_t>(GL_READ_ONLY)) {
+		std::copy(sl, sl + slots.size(), slots.begin());
+		speciesSlots.unmap();
+	}
+
+	SnapshotHeader head;
+	head.particleSize = sizeof(Particle);
+	head.speciesSize = sizeof(Species);
+	head.numParticles = (uint32_t)kept.size();
+	head.maxSpecies = MaxSpecies;
+	head.slotWords = (uint32_t)slots.size();
+	head.nextId = nextId;
+	head.numFounders = (uint32_t)numFounders;
+	head.domain[0] = domain.x;
+	head.domain[1] = domain.y;
+	head.domain[2] = domain.width;
+	head.domain[3] = domain.height;
+	head.simTime = simTime;
+
+	ofDirectory::createDirectory(SnapshotDir, true, true);
+	std::string const path = ofToDataPath(std::string(SnapshotDir) + name + ".snap", true);
+	std::ofstream out(path, std::ios::binary);
+	out.write((const char*)&head, sizeof(head));
+	out.write((const char*)kept.data(), kept.size() * sizeof(Particle));
+	out.write((const char*)table.data(), table.size() * sizeof(Species));
+	out.write((const char*)slots.data(), slots.size() * sizeof(uint32_t));
+	bool const ok = out.good();
+	snapshotStatus = ok ? "saved " + name + ": " + ofToString(kept.size()) + " particles, t " + ofToString(simTime, 1) + " s"
+	                    : "could not write " + path;
+	ofLogNotice("TidePool") << "snapshot " << snapshotStatus;
+	return ok;
+}
+
+bool TidePool::loadSnapshot(const std::string& name)
+{
+	std::string const path = ofToDataPath(std::string(SnapshotDir) + name + ".snap", true);
+	std::ifstream in(path, std::ios::binary);
+	SnapshotHeader head, expected;
+	if (!in.read((char*)&head, sizeof(head)) || std::memcmp(head.magic, expected.magic, 8) != 0 || head.version != expected.version) {
+		snapshotStatus = "not a snapshot: " + path;
+		return false;
+	}
+	// Layout changes make an old snapshot unreadable rather than misread
+	if (head.particleSize != sizeof(Particle) || head.speciesSize != sizeof(Species) || head.maxSpecies != (uint32_t)MaxSpecies
+	    || head.slotWords != (uint32_t)(SlotsHeader + MaxSpecies) || head.numParticles > (uint32_t)MaxParticles) {
+		snapshotStatus = "snapshot layout differs from this build: " + path;
+		return false;
+	}
+	std::vector<Particle> particles(head.numParticles);
+	std::vector<Species> table(MaxSpecies);
+	std::vector<uint32_t> slots(head.slotWords);
+	in.read((char*)particles.data(), particles.size() * sizeof(Particle));
+	in.read((char*)table.data(), table.size() * sizeof(Species));
+	in.read((char*)slots.data(), slots.size() * sizeof(uint32_t));
+	if (!in) {
+		snapshotStatus = "snapshot truncated: " + path;
+		return false;
+	}
+
+	dropReadback();
+	numParticles = numWater = numSilt = numLiving = 0;
+	suspendedSilt = depositedSilt = 0;
+	population.assign(MaxSpecies, 0);
+	species = table;
+	numFounders = (int)head.numFounders;
+	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+	speciesBuffer.updateData(0, species.size() * sizeof(Species), species.data());
+	speciesSlots.updateData(0, slots.size() * sizeof(uint32_t), slots.data());
+	speciesUploadSerial++;
+	append(particles);
+	livingSpecies = (int)std::count_if(population.begin(), population.end(), [](int n) { return n > 0; });
+	nextId = head.nextId;
+	simTime = head.simTime;
+	maxSpeed = maxDensity = maxSlope = meanSpeed = 0.0f;
+	frozen = true;
+	snapshotStatus = "loaded " + name + ": " + ofToString(particles.size()) + " particles, t " + ofToString(simTime, 1) + " s";
+	ofLogNotice("TidePool") << "snapshot " << snapshotStatus;
+	return true;
+}
+
+void TidePool::drawBenchGui()
+{
+	char buf[128];
+	snprintf(buf, sizeof(buf), "%s", snapshotName.c_str());
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+	if (ImGui::InputText("Snapshot", buf, sizeof(buf))) snapshotName = buf;
+	ImGui::SameLine();
+	if (ImGui::Button(ICON_FA_CAMERA " Save")) saveSnapshot(snapshotName);
+	ImGui::SameLine();
+	if (ImGui::Button(ICON_FA_FOLDER_OPEN " Load")) loadSnapshot(snapshotName);
+	ImGui::SameLine();
+	ImGui::Checkbox("Frozen (no simulation)", &frozen);
+	ImGui::SameLine();
+	if (ImGui::Button(ICON_FA_IMAGE " Save image")) {
+		ofDirectory::createDirectory(SnapshotDir, true, true);
+		std::string const path = ofToDataPath(std::string(SnapshotDir) + snapshotName + "_look.png", true);
+		look.requestBenchImage(path);
+		snapshotStatus = "image: " + path;
+	}
+	if (!snapshotStatus.empty()) ImGui::TextDisabled("%s", snapshotStatus.c_str());
+	look.drawBenchGui(lookFrame());
 }
