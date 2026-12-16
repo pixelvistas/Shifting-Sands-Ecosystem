@@ -1,4 +1,5 @@
-// Tide pool grid build, pass 6: copy the particles into cell order.
+// Tide pool grid build, pass 6: copy the particles into cell order, and clear
+// their bond lists for this substep.
 #version 430
 layout(local_size_x = 256) in;
 #pragma include "common.glsl"
@@ -8,4 +9,7 @@ void main()
 	uint j = gl_GlobalInvocationID.x;
 	if (j >= numParticles) return;
 	pb[j] = pa[orderedIndex[j]];
+	bondList[j * BondStride + 0u] = NoBond;
+	bondList[j * BondStride + 1u] = NoBond;
+	bondList[j * BondStride + 2u] = 0u;
 }

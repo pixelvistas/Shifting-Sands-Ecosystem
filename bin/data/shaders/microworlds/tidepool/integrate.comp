@@ -91,13 +91,6 @@ uniform uint bondMax;           // a cell takes no new bond once it has this man
 uniform float detritusLife;     // s: organic energy in a detritus grain decays as exp(-t / detritusLife)
 uniform float kinCost;          // share of upkeep added per touching same-species cell that is not a bond partner
 
-// Rest length of a bond between two cells of one species, from its adhesion:
-// tight species (adhesion 0.8 and more) rest where the two touch, looser ones
-// up to 1.3 times the touching distance, so their bodies are open strands.
-float bondRest(float adhesion, float touching)
-{
-	return touching * mix(1.3, 1.0, smoothstep(0.5, 0.8, adhesion));
-}
 // Cell velocities after the contact pass (contact.comp), in grid order
 layout(std430, binding = 11) readonly buffer ContactVel { vec2 contactVel[]; };
 uniform float contactTime;      // tau_c of the cell contact repulsion, s

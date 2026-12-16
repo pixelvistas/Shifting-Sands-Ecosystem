@@ -45,6 +45,18 @@ const uint BondDegreeShift = 16u;
 const uint BondDegreeMask = 0xff0000u;
 uint bondDegreeOf(Particle p) { return (p.flags & BondDegreeMask) >> BondDegreeShift; }
 
+// Bond lists (step 2 revision), rebuilt every substep in grid order (the index
+// of pb): for the cell at grid index j, entries j*BondStride +
+//   0, 1   the grid index of the partner its bond0 / bond1 names, once that
+//          partner has listed it as a keeper (NoBond otherwise);
+//   2      how many cells keep a bond to it (may exceed MaxKeepers; read
+//          min(count, MaxKeepers));
+//   3..8   the grid indices of those keepers.
+// The gather pass clears them; bond_back.comp fills them.
+const uint BondStride = 10u;
+const uint MaxKeepers = 6u;
+layout(std430, binding = 13) buffer BondLists { uint bondList[]; };
+
 // Unsorted particle state (input of the grid build; output of integration)
 layout(std430, binding = 0) buffer ParticlesA { Particle pa[]; };
 // Particles in grid-cell order (input of density and forces)

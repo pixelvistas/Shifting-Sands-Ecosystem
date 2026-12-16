@@ -1,0 +1,48 @@
+// Tide pool, bond lists (step 2 revision), before the contact pass of each
+// substep. Each cell looks for the partners its bond0 and bond1 name (by id,
+// among the same-species cells of its 3 x 3 grid neighbourhood, closer than
+// the bond's breaking length) and appends itself to each found partner's list
+// of keepers, up to MaxKeepers. Only when the partner has it listed does the
+// keeper record the partner's grid index, and only then does the bond pull:
+// both ends then read the same bond from their own lists, so it acts on both
+// cells, and a bond its partner cannot list (six keepers already) does not
+// pull either end and is dropped by the integration.
+// This file is part of SILT, a fork of the Magic Sand, distributed under the
+// GNU General Public License, version 2 or later (see COPYING).
+#version 430
+layout(local_size_x = 256) in;
+#pragma include "common.glsl"
+#pragma include "species.glsl"
+
+uniform float bondBreak;  // a bond breaks past this multiple of its rest length (at most h)
+
+void main()
+{
+	uint i = gl_GlobalInvocationID.x;
+	if (i >= numParticles) return;
+	Particle pi = pb[i];
+	if (!isCell(pi) || (pi.bond0 == NoBond && pi.bond1 == NoBond)) return;
+	uint si = pi.species;
+	float ri = speciesRadius(si);
+	float reach = min(bondBreak * bondRest(speciesTable[si].traits.x, 2.0 * ri), smoothingLength);
+	ivec2 ci = cellCoord(pi.pos);
+	for (int dy = -1; dy <= 1; dy++) {
+		for (int dx = -1; dx <= 1; dx++) {
+			ivec2 cj = ci + ivec2(dx, dy);
+			if (any(lessThan(cj, ivec2(0))) || any(greaterThanEqual(cj, gridSize))) continue;
+			uint c = cellIndex(cj);
+			for (uint j = cellsBegin(c); j < gridCellEnd(c); j++) {
+				uint idj = pb[j].id;
+				uint slot = idj == pi.bond0 ? 0u : (idj == pi.bond1 ? 1u : 2u);
+				if (slot == 2u || j == i || pb[j].species != si) continue;
+				vec2 r = pb[j].pos - pi.pos;
+				if (dot(r, r) >= reach * reach) continue;
+				uint k = atomicAdd(bondList[j * BondStride + 2u], 1u);
+				if (k < MaxKeepers) {
+					bondList[j * BondStride + 3u + k] = i;
+					bondList[i * BondStride + slot] = j;
+				}
+			}
+		}
+	}
+}

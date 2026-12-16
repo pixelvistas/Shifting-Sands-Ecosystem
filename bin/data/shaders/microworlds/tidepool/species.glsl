@@ -64,6 +64,14 @@ float edibility(uint a, uint b)
 	           + dot(speciesTable[a].jaw[1], speciesTable[b].surface[1]), 0.0, 1.0);
 }
 
+// Rest length of a bond between two cells of one species, from its adhesion:
+// tight species (adhesion 0.8 and more) rest where the two touch, looser ones
+// up to 1.3 times the touching distance, so their bodies are open strands.
+float bondRest(float adhesion, float touching)
+{
+	return touching * mix(1.3, 1.0, smoothstep(0.5, 0.8, adhesion));
+}
+
 // Satiety: a cell eats at its full bite rate up to its division energy, and
 // less beyond it, stopping at 1.5 times the division energy. A cell that can
 // divide does so at the division energy; satiety holds the others (on dry
