@@ -1,5 +1,5 @@
 // Tide pool: the species table. Each species is a genome; a cell holds the
-// slot of its species. Mirrors TidePool::Species (std430, 176 bytes).
+// slot of its species. Mirrors TidePool::Species (std430, 256 bytes).
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
 // GNU General Public License, version 2 or later (see COPYING).
 
@@ -14,6 +14,8 @@ struct Species {
 	vec4 traits;       // adhesion, mutation probability, -, alive (1) or free (0)
 	vec4 jaw[2];       // concept 4: what the species can eat, matched against the eaten cell's surface
 	vec4 diet;         // bite rate (E/s), assimilation (share kept), waste share, scavenging rate (E/s)
+	vec4 form[4];      // the organism's form (organism.glsl, OrganismForm.h): outline, proportions, body plan, interior
+	uvec4 formPlan;    // x: the form's packed integers (organism.glsl); yzw reserved
 };
 
 // Only the division pass (which founds species) and the retire pass write

@@ -23,7 +23,7 @@ struct Particle {
 	uint bond0;          // cell: id of a cell this one keeps a bond to (NoBond: none)
 	uint bond1;          // cell: id of a second kept bond
 	float waste;         // cell: undigested energy held until it is dropped as detritus (concept 4)
-	float spare;         // (padding)
+	uint growth;         // cell: where it stands in a tree body (organism.glsl): generation, turn, branch order
 };
 const uint NoBond = 0xffffffffu;
 

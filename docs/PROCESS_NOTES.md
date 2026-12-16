@@ -476,3 +476,31 @@ Derived, not stored:
 - Founding archetypes: SILT's founders get ranges for these genes per role in the tide pool (mat formers, filaments, single grazers), set by SILT's own design, not by Tidemote's tables.
 
 Packing. The integers fit one word (outline 4 bits, growth 2, pattern 3, depth 2, every 4, vacuoles 2), so the block can pack into three vec4 with that word bit-cast. Stored this way the layout stays one struct, and old snapshots are refused (the snapshot header checks the record sizes).
+
+## 2026-12-16: organism form layout (accepted)
+
+The user accepted the proposed structure as a layout: the per-species block, the per-cell growth word, and the joint kind derived from the genes. Tidemote's twelve outline families and seven archetypes are not used. The outline family is an index into SILT's own outline set, empty for now; the families and the founders come from the user's catalogue. Nothing is rendered from the form yet, and no pass reads it.
+
+- Per species (`src/Microworlds/OrganismForm.h`, mirrored in `bin/data/shaders/microworlds/tidepool/organism.glsl`): `form[4]` (16 floats, one reserved) and `formPlan` (one packed word of integers, three reserved words), 80 bytes. The species record grows from 176 to 256 bytes.
+  - The proposal said 48 bytes; the listed genes need 15 floats and the packed word, so the block was rounded up to 80 bytes, with room for later genes.
+- Genes:
+  - outline: family index (`NoOutline` while the set is empty), two variant values, wall;
+  - proportions: elongation, pace stretch, bendiness;
+  - body plan: growth (single, packed, tree), branch angle, curl, pattern, depth, interval, tail odds and length, jelly;
+  - interior: granule density, pigment share, vesicle share, nucleus size, vacuoles.
+- Per cell: the particle's former padding word is now `growth`: generation (12 bits), the turn it grew at (2), branch order (2). Its mother is `bond0`.
+- Joint kind: derived, never stored, by `jointKind` (C++ and GLSL; change both together), from tightness (the lesser adhesion over the bonding adhesion, scaled to 0 to 1), growth, jelly, photosynthesis, elongation and wall. The rules are SILT's own and apply in order:
+  1. tissue shares walls;
+  2. a tree's bonds are strands;
+  3. a producer with the jelly gene lives in a hull;
+  4. long cells are joined by pads;
+  5. a loose body's joints are glass threads for a mineral wall and nets for an eater;
+  6. any other bond is a bridge.
+
+  Stalk is reserved until SILT has a beat gene. Unlike Tidemote's choice, no hash picks among several kinds: the first rule that applies decides.
+- Founders: neutral form (no outline, elongation 1, other genes 0). Species that bond (adhesion at or above the bonding adhesion) have growth "packed body", the others "single cell", which matches what the simulation already does. Mutation copies the form unchanged; mutating it comes with the catalogue.
+- Snapshots: a snapshot saved before the form block (176-byte species records) still loads, its species taking the default form; the particle record is unchanged in size.
+
+Checks (Linux, software renderer): every shader compiles with the new layout, and `organism.glsl` was compiled in a test-only include. A 3000-cell run behaves as before (bonds, births, contacts). A snapshot from the earlier layout loads, frozen, with its species colours intact.
+
+The species' existing `motion.z` and `motion.w` (aspect and taper from the stopped shape gene) still drive the sprite. They will be retired when the drawing reads the form.

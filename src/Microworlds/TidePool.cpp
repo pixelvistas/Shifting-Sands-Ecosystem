@@ -970,6 +970,11 @@ void TidePool::foundSpecies()
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
 		s.traits = glm::vec4(f.adhesion, params.founderMutation, 0.0f, 1.0f);
 		s.diet = glm::vec4(0.0f, 0.6f, 0.25f, 0.0f);  // no bite, no scavenging
+		// Form: no outline family yet (the set is empty); a species that bonds
+		// builds packed bodies, as the simulation already has them
+		OrganismForm::Plan plan;
+		plan.growth = f.adhesion >= params.bondAdhesion ? OrganismForm::Growth::Packed : OrganismForm::Growth::Single;
+		s.formPlan.x = OrganismForm::pack(plan);
 		founderShare[numFounders] = 1.0f;
 		species[numFounders++] = s;
 	}
@@ -1276,7 +1281,11 @@ bool TidePool::loadSnapshot(const std::string& name)
 		return false;
 	}
 	// Layout changes make an old snapshot unreadable rather than misread
-	if (head.particleSize != sizeof(Particle) || head.speciesSize != sizeof(Species) || head.maxSpecies != (uint32_t)MaxSpecies
+	// A table saved before the form block has shorter species records (176
+	// bytes, the same fields first); its species are read with the default form
+	constexpr uint32_t SpeciesSizeWithoutForm = 176;
+	bool const withoutForm = head.speciesSize == SpeciesSizeWithoutForm;
+	if (head.particleSize != sizeof(Particle) || (head.speciesSize != sizeof(Species) && !withoutForm) || head.maxSpecies != (uint32_t)MaxSpecies
 	    || head.slotWords != (uint32_t)(SlotsHeader + MaxSpecies) || head.numParticles > (uint32_t)MaxParticles) {
 		snapshotStatus = "snapshot layout differs from this build: " + path;
 		return false;
@@ -1285,7 +1294,15 @@ bool TidePool::loadSnapshot(const std::string& name)
 	std::vector<Species> table(MaxSpecies);
 	std::vector<uint32_t> slots(head.slotWords);
 	in.read((char*)particles.data(), particles.size() * sizeof(Particle));
-	in.read((char*)table.data(), table.size() * sizeof(Species));
+	if (withoutForm) {
+		std::vector<char> record(SpeciesSizeWithoutForm);
+		for (Species& s : table) {
+			in.read(record.data(), record.size());
+			std::memcpy((void*)&s, record.data(), record.size());
+		}
+	} else {
+		in.read((char*)table.data(), table.size() * sizeof(Species));
+	}
 	in.read((char*)slots.data(), slots.size() * sizeof(uint32_t));
 	if (!in) {
 		snapshotStatus = "snapshot truncated: " + path;
