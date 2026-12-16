@@ -88,6 +88,7 @@ uniform float bondBreak;        // a bond breaks past this multiple of its rest 
 uniform float bondShare;        // 1/s: energy flows along a bond at this rate times the difference
 uniform float bondAdhesion;     // species with adhesion from this value bond
 uniform uint bondMax;           // a cell takes no new bond once it has this many
+uniform float kinCost;          // share of upkeep added per touching same-species cell that is not a bond partner
 
 // Rest length of a bond between two cells of one species, from its adhesion:
 // tight species (adhesion 0.8 and more) rest where the two touch, looser ones
@@ -320,6 +321,7 @@ void integrateCell(uint i)
 	uint partnersOf[4] = uint[4](NoBond, NoBond, NoBond, NoBond);  // the bonds of the cells bonded to this one
 	uint nPartnersOf = 0u;
 	uint degree = 0u;  // bonds found intact this step, either way round
+	float kin = 0.0;   // touching cells of this species that are not bond partners
 	vec2 aBond = vec2(0.0);
 	float energyFlow = 0.0;
 	// Candidates for a free slot: up to three touching cells of this species
@@ -362,7 +364,10 @@ void integrateCell(uint i)
 						energyFlow += bondShare * (pb[j].energy - pi.energy);
 						if (nPartnersOf < 4u) partnersOf[nPartnersOf++] = pb[j].bond0;
 						if (nPartnersOf < 4u) partnersOf[nPartnersOf++] = pb[j].bond1;
-					} else if (!iKeeps && !jKeeps && adhesive && dist < 1.15 * d && bondDegreeOf(pb[j]) < bondMax) {
+					} else if (!iKeeps && !jKeeps && dist < 1.25 * d) {
+						kin += 1.0;
+					}
+					if (!iKeeps && !jKeeps && adhesive && dist < 1.15 * d && bondDegreeOf(pb[j]) < bondMax) {
 						// keep the three nearest as candidates
 						uvec3 cj = uvec3(idj, pb[j].bond0, pb[j].bond1);
 						for (int k = 0; k < 3; k++) {
@@ -443,7 +448,11 @@ void integrateCell(uint i)
 	// slowly and die back.
 	vec4 metabolism = speciesTable[si].metabolism;
 	float gain = chi * metabolism.x * lightFlux * PI * ri * ri * (1.0 - exp(-cover)) / cover;
-	float upkeep = metabolism.y * mix(dryUpkeep, 1.0, chi);
+	// Kin crowding: every touching cell of the same species that is not a bond
+	// partner adds kinCost to the upkeep, so a dense loose stand of one species
+	// pays for competing with itself, while a bonded body (whose members share
+	// energy) does not pay for its own members.
+	float upkeep = metabolism.y * mix(dryUpkeep, 1.0, chi) * (1.0 + kinCost * kin);
 	pi.energy += (gain - upkeep + energyFlow) * dt;
 	pi.age += dt;
 	if (pi.energy <= 0.0 || pi.age >= metabolism.w) {

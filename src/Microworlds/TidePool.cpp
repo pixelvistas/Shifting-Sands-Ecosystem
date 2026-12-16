@@ -533,6 +533,7 @@ void TidePool::simulateSubstep(float dt)
 			integrate.setUniform1f("bondBreak", params.bondBreak);
 			integrate.setUniform1f("bondShare", params.bondShare);
 			setUniform1ui(integrate, "bondMax", (uint32_t)params.bondMax);
+			integrate.setUniform1f("kinCost", params.kinCost);
 			integrate.setUniform1f("affinityAccel", params.affinityAccel);
 			integrate.setUniform1f("bandWidth", params.bandWidth);
 			integrate.setUniform1f("lightFlux", params.lightFlux);
@@ -733,6 +734,7 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Bond break (x rest)", &params.bondBreak, 1.05f, 3.0f, "%.2f");
 	ImGui::SliderFloat("Bond energy share (1/s)", &params.bondShare, 0.0f, 5.0f, "%.2f");
 	ImGui::SliderInt("Bonds per cell (max)", &params.bondMax, 1, 8);
+	ImGui::SliderFloat("Kin crowding cost (per neighbour)", &params.kinCost, 0.0f, 0.3f, "%.3f");
 	ImGui::SliderFloat("Cell response time tau (s)", &params.cellResponseTime, 0.01f, 2.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Light \xce\xa6 (E/mm\xc2\xb2/s)", &params.lightFlux, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Upkeep on dry sand (share)", &params.dryUpkeep, 0.0f, 1.0f, "%.2f");

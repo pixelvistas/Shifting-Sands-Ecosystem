@@ -96,6 +96,9 @@ public:
 		float bondDamping = 10.0f;        // c_b, 1/s
 		float bondBreak = 1.4f;           // a bond breaks past this multiple of its rest length (at most h)
 		float bondShare = 0.5f;           // 1/s: energy flow along a bond per unit of energy difference
+		// Kin crowding (step 3): upkeep x (1 + kinCost x touching same-species
+		// cells that are not bond partners)
+		float kinCost = 0.05f;
 		int bondMax = 6;                  // a cell takes no new bond once it has this many (kept and held)
 		float affinityAccel = 150.0f;     // A, mm/s^2 at |alpha| = 1, band centre
 		float bandWidth = 4.0f;           // w, mm (limited to h - d)
