@@ -80,6 +80,7 @@ uniform float contactDistance;  // d_c, mm
 const float OverlapFraction = 0.8;
 uniform uint stepIndex;         // substeps since reset (random-number stream)
 uniform float cellResponseTime; // tau of a cell's drag towards the water, s
+uniform float dryUpkeep;        // share of the upkeep paid on dry sand
 uniform float contactTime;      // tau_c of the cell contact repulsion, s
 uniform float affinityAccel;    // A, mm/s^2
 uniform float bandWidth;        // w, mm (limited so that d + w <= h)
@@ -340,10 +341,14 @@ void integrateCell(uint i)
 	confine(pi);
 	pi.waterFraction = phi;
 
-	// Energy: shaded light minus upkeep; death returns the cell's matter as silt
+	// Energy: shaded light minus upkeep; death returns the cell's matter as silt.
+	// Cells photosynthesize only under water (weight chi); on dry sand they
+	// receive no light and pay a reduced upkeep (dryUpkeep), so they decline
+	// slowly and die back.
 	vec4 metabolism = speciesTable[si].metabolism;
-	float gain = metabolism.x * lightFlux * PI * ri * ri * (1.0 - exp(-cover)) / cover;
-	pi.energy += (gain - metabolism.y) * dt;
+	float gain = chi * metabolism.x * lightFlux * PI * ri * ri * (1.0 - exp(-cover)) / cover;
+	float upkeep = metabolism.y * mix(dryUpkeep, 1.0, chi);
+	pi.energy += (gain - upkeep) * dt;
 	pi.age += dt;
 	if (pi.energy <= 0.0 || pi.age >= metabolism.w) {
 		pi.flags = ElementSilt | StateDeposited;

@@ -5,6 +5,7 @@
 //           mixed toward white by speckWhite, e a per-cell direction,
 //           sigma = speckSize R
 //           (at least 0.35 px)
+// times a per-cell brightness factor (1 +- cellVariation, from the cell's id),
 // averaged over a 3 x 3 grid of samples in the pixel, so a disc a few
 // pixels across is drawn with its area-weighted light (no flicker as it moves).
 // This file is part of SILT, a fork of the Magic Sand, distributed under the
@@ -21,6 +22,7 @@ flat in vec3 colour;
 flat in float radiusPx;
 flat in float spritePx;
 flat in vec2 speckDir;
+flat in float brightness;
 out vec4 outputColor;
 
 void main()
@@ -42,6 +44,6 @@ void main()
 	body /= 9.0;
 	speck /= 9.0;
 	if (body <= 0.0) discard;
-	vec3 light = cellGain * (body * colour + speckGain * speck * mix(colour, vec3(1.0), speckWhite));
+	vec3 light = cellGain * brightness * (body * colour + speckGain * speck * mix(colour, vec3(1.0), speckWhite));
 	outputColor = vec4(light, 1.0);
 }

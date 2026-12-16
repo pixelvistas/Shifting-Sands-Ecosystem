@@ -32,9 +32,9 @@ class Darkfield
 {
 public:
 	struct Optics {
-		float glowThreshold = 0.5f;  // scene level (brightest channel) above which light spreads into the halo
-		float glowRadiusMm = 2.5f;   // Gaussian sigma of the halo
-		float glowGain = 0.06f;      // share of the halo added to the image
+		float glowThreshold = 0.15f; // local mean scene level (brightest channel, 4 x 4 pixels) above which light spreads into the halo
+		float glowRadiusMm = 4.0f;   // Gaussian sigma of the halo
+		float glowGain = 0.15f;      // share of the halo added to the image
 		float exposure = 1.0f;       // scene multiplier
 		float knee = 0.8f;           // start of the shoulder (linear light)
 		float blackLevel = 0.003f;   // linear light pressed to true black (the halo's far tail; Oklab L 0.14)

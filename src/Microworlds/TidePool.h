@@ -83,6 +83,7 @@ public:
 		                                  // limits the population, so this sets the lit area: 35300 cells in
 		                                  // dense patches light about 21.6 % of the projector image (target 22 %)
 		float lightFlux = 1.0f;           // Phi, energy per mm^2 per s (uniform over the sandbox)
+		float dryUpkeep = 0.15f;          // share of the upkeep paid on dry sand (no light there)
 		float divisionReach = 4.0f;       // a dividing cell finds its grain within this many radii
 		float cellResponseTime = 0.1f;    // tau, s (drag towards the water velocity)
 		float contactTime = 0.02f;        // tau_c, s (contact repulsion stiffness 1/tau_c^2)

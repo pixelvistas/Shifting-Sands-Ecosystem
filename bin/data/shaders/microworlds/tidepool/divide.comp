@@ -24,6 +24,9 @@ void main()
 	if (!isCell(parent)) return;
 	uint s = parent.species;
 	if (parent.energy < speciesTable[s].metabolism.z) return;
+	// Division needs water: the wetness weight of the integration pass at least
+	// one half (water fraction phi >= 0.5; waterFraction holds phi for cells)
+	if (parent.waterFraction < 0.5) return;
 
 	float radius = speciesRadius(s);
 	float reach = min(reachRadii * radius, smoothingLength);

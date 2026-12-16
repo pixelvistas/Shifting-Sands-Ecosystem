@@ -15,11 +15,13 @@ layout(location = 7) in uint species;
 uniform sampler2D speciesTex;  // per species: linear colour (rgb), radius mm (a)
 uniform vec4 domain;           // x, y, width, height (mm)
 uniform float pxPerMm;
+uniform float cellVariation;    // spread of the per-cell brightness factor
 
 flat out vec3 colour;
 flat out float radiusPx;
 flat out float spritePx;
 flat out vec2 speckDir;
+flat out float brightness;     // per-cell factor, 1 +- cellVariation
 
 void main()
 {
@@ -27,6 +29,7 @@ void main()
 	radiusPx = 0.0;
 	spritePx = 0.0;
 	speckDir = vec2(1.0, 0.0);
+	brightness = 0.0;
 	if ((flags & 0xffu) != 2u) {           // not a cell
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);  // outside the clip volume
 		gl_PointSize = 1.0;
@@ -38,6 +41,7 @@ void main()
 	spritePx = ceil(2.0 * radiusPx + 2.0);
 	float angle = 6.2831853 * lookRandom(id, 1u);
 	speckDir = vec2(cos(angle), sin(angle));
+	brightness = 1.0 + cellVariation * (2.0 * lookRandom(id, 2u) - 1.0);
 	vec2 uv = (position - domain.xy) / domain.zw;
 	gl_Position = vec4(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, 0.0, 1.0);
 	gl_PointSize = spritePx;

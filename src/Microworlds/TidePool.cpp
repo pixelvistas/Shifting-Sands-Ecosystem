@@ -525,6 +525,7 @@ void TidePool::simulateSubstep(float dt)
 			integrate.setUniform1f("affinityAccel", params.affinityAccel);
 			integrate.setUniform1f("bandWidth", params.bandWidth);
 			integrate.setUniform1f("lightFlux", params.lightFlux);
+			integrate.setUniform1f("dryUpkeep", params.dryUpkeep);
 			setUniform1ui(integrate, "elementPass", element);
 		});
 	};
@@ -704,6 +705,7 @@ void TidePool::drawGui()
 	ImGui::SliderFloat("Contact time tau_c (s)", &params.contactTime, 0.01f, 0.5f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Cell response time tau (s)", &params.cellResponseTime, 0.01f, 2.0f, "%.3f", ImGuiSliderFlags_Logarithmic);
 	ImGui::SliderFloat("Light \xce\xa6 (E/mm\xc2\xb2/s)", &params.lightFlux, 0.0f, 4.0f, "%.2f");
+	ImGui::SliderFloat("Upkeep on dry sand (share)", &params.dryUpkeep, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Division reach (radii)", &params.divisionReach, 1.0f, 8.0f, "%.1f");
 	ImGui::Text("Cells: %d of %d species; births %.0f/s, deaths %.0f/s", numLiving, speciesCount(), birthRate, deathRate);
 
@@ -762,19 +764,22 @@ void TidePool::foundSpecies()
 {
 	// Six founders. Their colours follow the dominant hues of the target image
 	// (lime, magenta, lavender, sky blue, gold, pink), stored as Oklab
-	// lightness, chroma and hue; all six lie inside the sRGB gamut.
+	// lightness, chroma and hue, at about 61 % of the largest chroma the sRGB
+	// gamut holds at each lightness and hue (calibrated with "Measure look":
+	// at 90 % the lit pixels' median chroma was 0.12 against the target's
+	// 0.09). All have a radius of 2.5 mm, so a
+	// cell is about 6 pixels across on the projector.
 	//
-	// The founders descend from one common ancestor: each surface and receptor
-	// vector is the ancestor's vector a (a random direction, |a|^2 = 0.4) plus
-	// a species' own deviation (components N(0, 0.2^2)). The affinity of two
-	// founders is then 0.4 plus terms of zero mean (spread about 0.2): related
-	// species attract one another and themselves, with differences that sort
-	// them within mixed patches. Independent random
-	// vectors (the first version) gave affinities of zero mean, so about half
-	// of all pairs, and several species with themselves, repelled. Radii lie at
-	// the low end of the 1 to 2 mm range: 50000 discs of these radii cover about
-	// 27 % of the domain, the least lit area this population can show (the
-	// target is 22 %); lime and magenta, the target's dominant hues, are largest.
+	// Self-recognition. Each founder's surface vector s is a random unit
+	// vector; its receptor is k s plus a deviation of its own (components
+	// N(0, 0.15^2)), with k = 0.8. A species' affinity for itself is then about
+	// 0.8, while its affinity for another species, k s_a.s_b plus the deviation,
+	// is about 0 with a spread of about 0.3 (random unit vectors in 8
+	// dimensions have products of spread 1/sqrt(8)): some pairs attract weakly,
+	// others repel. Cells therefore gather with their own species, and mixing
+	// happens mainly where patches meet. (The previous founders shared one
+	// ancestral vector, which made all affinities nearly equal and every patch
+	// an even mix of all six species.)
 	//
 	// Metabolism (step 3b), in energy units E. The founders are evenly matched,
 	// so that no species wins by its metabolism alone: photosynthesis efficiency
@@ -790,30 +795,30 @@ void TidePool::foundSpecies()
 	// differ a little (60 to 80 s).
 	struct Founder { float L, C, hueDeg, radiusMm, lifespanS; };
 	const Founder founders[] = {
-		{0.80f, 0.17f, 128.0f, 1.15f, 70.0f},  // lime
-		{0.62f, 0.22f, 335.0f, 1.10f, 75.0f},  // magenta
-		{0.72f, 0.10f, 300.0f, 1.00f, 65.0f},  // lavender
-		{0.75f, 0.11f, 235.0f, 1.00f, 80.0f},  // sky blue
-		{0.80f, 0.14f, 85.0f, 1.00f, 60.0f},   // gold
-		{0.75f, 0.12f, 0.0f, 1.00f, 70.0f},    // pink
+		{0.80f, 0.129f, 128.0f, 2.5f, 70.0f},  // lime
+		{0.62f, 0.169f, 335.0f, 2.5f, 75.0f},  // magenta
+		{0.68f, 0.115f, 300.0f, 2.5f, 65.0f},  // lavender
+		{0.72f, 0.095f, 235.0f, 2.5f, 80.0f},  // sky blue
+		{0.78f, 0.102f, 85.0f, 2.5f, 60.0f},   // gold
+		{0.70f, 0.122f, 0.0f, 2.5f, 70.0f},    // pink
 	};
 	float const Photosynthesis = 0.5f;
-	glm::vec4 ancestor[2];
-	for (int k = 0; k < 2; k++) {
-		for (int c = 0; c < 4; c++) ancestor[k][c] = gaussian01();
-	}
-	float const ancestorScale = std::sqrt(0.4f / (glm::dot(ancestor[0], ancestor[0]) + glm::dot(ancestor[1], ancestor[1])));
-	ancestor[0] *= ancestorScale;
-	ancestor[1] *= ancestorScale;
+	float const SelfRecognition = 0.8f;  // k
 	species.clear();
 	for (const Founder& f : founders) {
 		Species s{};
 		s.look = glm::vec4(f.L, f.C, glm::radians(f.hueDeg), f.radiusMm);
 		for (int k = 0; k < 2; k++) {
-			for (int c = 0; c < 4; c++) s.surface[k][c] = ancestor[k][c] + 0.2f * gaussian01();
-			for (int c = 0; c < 4; c++) s.receptor[k][c] = ancestor[k][c] + 0.2f * gaussian01();
+			for (int c = 0; c < 4; c++) s.surface[k][c] = gaussian01();
 		}
-		s.motion = glm::vec4(1.5f, 3.0f, 0.0f, 0.0f);
+		float const unit = 1.0f / std::sqrt(glm::dot(s.surface[0], s.surface[0]) + glm::dot(s.surface[1], s.surface[1]));
+		for (int k = 0; k < 2; k++) {
+			s.surface[k] *= unit;
+			for (int c = 0; c < 4; c++) s.receptor[k][c] = SelfRecognition * s.surface[k][c] + 0.15f * gaussian01();
+		}
+		// Slow wandering (0.4 mm/s, persistence 3 s): producers drift little,
+		// so a patch keeps its place and its own species
+		s.motion = glm::vec4(0.4f, 3.0f, 0.0f, 0.0f);
 		float const area = (float)PI * f.radiusMm * f.radiusMm;
 		s.metabolism = glm::vec4(Photosynthesis, 0.5f * Photosynthesis * area,
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
@@ -908,11 +913,13 @@ void TidePool::drawSpeciesGui()
 	std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return speciesPopulation(x) > speciesPopulation(y); });
 
 	ImGui::Text("%d species, %d cells", n, numLiving);
-	if (ImGui::BeginTable("species", 4, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+	float const projectorScale = look.projectorPxPerMm(domain.width);
+	if (ImGui::BeginTable("species", 5, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
 		ImGui::TableSetupColumn("");
 		ImGui::TableSetupColumn("Species");
 		ImGui::TableSetupColumn("Cells");
 		ImGui::TableSetupColumn("Radius");
+		ImGui::TableSetupColumn("Diameter (projector)");
 		ImGui::TableHeadersRow();
 		for (int k : order) {
 			ImGui::TableNextRow();
@@ -925,6 +932,9 @@ void TidePool::drawSpeciesGui()
 			ImGui::Text("%d", speciesPopulation(k));
 			ImGui::TableNextColumn();
 			ImGui::Text("%.2f mm", species[k].look.w);
+			ImGui::TableNextColumn();
+			if (projectorScale > 0.0f) ImGui::Text("%.1f px", 2.0f * species[k].look.w * projectorScale);
+			else ImGui::TextUnformatted("-");
 		}
 		ImGui::EndTable();
 	}

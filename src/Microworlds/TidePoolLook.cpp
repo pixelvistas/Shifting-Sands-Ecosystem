@@ -96,6 +96,7 @@ void TidePoolLook::draw(const ofRectangle& targetPx, const Frame& frame, bool ma
 		cellShader.setUniform1f("speckGain", params.speckGain);
 		cellShader.setUniform1f("speckSize", params.speckSize);
 		cellShader.setUniform1f("speckWhite", params.speckWhite);
+		cellShader.setUniform1f("cellVariation", params.cellVariation);
 		frame.bindParticles();
 		glDrawArrays(GL_POINTS, 0, frame.numParticles);
 		glBindVertexArray(0);
@@ -208,6 +209,7 @@ void TidePoolLook::drawGui(const ofAppBaseWindow* mainWindow, const ofAppBaseWin
 	ImGui::SliderFloat("Cell speck", &params.speckGain, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Speck size (of radius)", &params.speckSize, 0.05f, 0.5f, "%.2f");
 	ImGui::SliderFloat("Speck whiteness", &params.speckWhite, 0.0f, 1.0f, "%.2f");
+	ImGui::SliderFloat("Cell brightness variation", &params.cellVariation, 0.0f, 0.5f, "%.2f");
 	Darkfield::Optics& o = params.optics;
 	ImGui::SliderFloat("Halo", &o.glowGain, 0.0f, 1.0f, "%.3f");
 	ImGui::SliderFloat("Halo radius (mm)", &o.glowRadiusMm, 0.5f, 20.0f, "%.1f");
