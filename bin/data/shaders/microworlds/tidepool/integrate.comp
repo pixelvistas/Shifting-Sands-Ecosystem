@@ -322,6 +322,7 @@ void integrateCell(uint i)
 	uint nPartnersOf = 0u;
 	uint degree = 0u;  // bonds found intact this step, either way round
 	float kin = 0.0;   // touching cells of this species that are not bond partners
+	vec3 press = vec3(0.0);  // pressing tensor of the touching cells: xx, yy, xy (drawing, step 4)
 	vec2 aBond = vec2(0.0);
 	float energyFlow = 0.0;
 	// Candidates for a free slot: up to three touching cells of this species
@@ -385,6 +386,10 @@ void integrateCell(uint i)
 				float dist = sqrt(dist2);
 				vec2 away = r / dist;
 				inReach += 1.0;
+				// How hard each neighbour presses, from closeness: 0 beyond 1.1 d,
+				// 0.1 at touching, more where the contact pass leaves overlap
+				float pressing = max(0.0, 1.1 - dist / d);
+				press += pressing * vec3(away.x * away.x, away.y * away.y, away.x * away.y);
 				if (dist < d) {
 					a += (d - dist) / (contactTime * contactTime) * away;
 				} else {
@@ -426,6 +431,13 @@ void integrateCell(uint i)
 		}
 	}
 	pi.flags = (pi.flags & ~BondDegreeMask) | (min(degree, 255u) << BondDegreeShift);
+	// Squeeze (drawing only): the anisotropic part of the pressing tensor,
+	// (xx - yy, 2 xy), whose angle is twice the axis along which the cell is
+	// pressed hardest and whose length is how much harder than across it.
+	// Even pressure from all sides leaves it zero. Smoothed over 0.15 s so the
+	// outline does not flicker with the contacts. Stored in the cell's drift
+	// field, which only silt uses for motion.
+	pi.drift = mix(vec2(press.x - press.y, 2.0 * press.z), pi.drift, exp(-dt / 0.15));
 	float chi = smoothstep(0.3, 0.7, phi);         // wetness: 0 on dry sand, 1 under water
 	vec2 u = phi > 0.0 ? uSum / phi : vec2(0.0);
 
@@ -441,6 +453,9 @@ void integrateCell(uint i)
 	pi.pos += pi.vel * dt;
 	confine(pi);
 	pi.waterFraction = phi;
+	// Drying (drawing only): time spent on dry sand, in the cell's stillTime
+	// field; it rises on dry sand and falls three times as fast under water.
+	pi.stillTime = clamp(pi.stillTime + dt * (chi < 0.5 ? 1.0 : -3.0), 0.0, 60.0);
 
 	// Energy: shaded light minus upkeep; death returns the cell's matter as silt.
 	// Cells photosynthesize only under water (weight chi); on dry sand they

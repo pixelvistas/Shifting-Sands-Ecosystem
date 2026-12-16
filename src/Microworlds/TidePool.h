@@ -116,10 +116,10 @@ public:
 		float pressure;
 		uint32_t id;
 		uint32_t flags;       // element (bits 0-7) and state
-		float stillTime;      // silt: time below the deposition speed, s
+		float stillTime;      // silt: time below the deposition speed, s; cell: time on dry sand, s
 		float waterFraction;  // silt: Shepard sum of the water
 		float waterSpeed;     // silt: local water speed, mm/s
-		glm::vec2 drift;      // silt: turbulent drift velocity, mm/s
+		glm::vec2 drift;      // silt: turbulent drift velocity, mm/s; cell: squeeze (drawing)
 		uint32_t species;     // cell: species slot
 		float energy;         // cell: stored energy (step 3b)
 		float age;            // cell: s

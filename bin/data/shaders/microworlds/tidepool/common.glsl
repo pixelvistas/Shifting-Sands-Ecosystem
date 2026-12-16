@@ -12,10 +12,10 @@ struct Particle {
 	float pressure;      // water: stiffness * max(0, density - restDensity)
 	uint id;             // emission index (stable across sorting)
 	uint flags;          // element (bits 0-7) and state bits
-	float stillTime;     // silt: time the local water has been slower than the deposition speed, s
+	float stillTime;     // silt: time the local water has been slower than the deposition speed, s; cell: time on dry sand (drying), s
 	float waterFraction; // silt: share of the kernel support covered by water (Shepard sum)
 	float waterSpeed;    // silt: speed of the interpolated local water velocity, mm/s
-	vec2 drift;          // silt: turbulent drift velocity (Ornstein-Uhlenbeck), mm/s
+	vec2 drift;          // silt: turbulent drift velocity (Ornstein-Uhlenbeck), mm/s; cell: squeeze (xx - yy, 2 xy) of the pressing tensor
 	uint species;        // cell: slot in the species table
 	float energy;        // cell: stored energy (step 3b)
 	float age;           // cell: s

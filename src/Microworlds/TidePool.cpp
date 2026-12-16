@@ -56,7 +56,7 @@ void TidePool::setup(const ofRectangle& domainMm)
 	contactVel.allocate(MaxParticles * 2 * sizeof(float), nullptr, GL_DYNAMIC_DRAW);
 	glGenTextures(1, &speciesTex);
 	glBindTexture(GL_TEXTURE_2D, speciesTex);
-	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, MaxSpecies, 1);
+	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, MaxSpecies, 2);  // row 0: colour, radius; row 1: shape, division energy
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -91,7 +91,12 @@ void TidePool::bindPointAttributes()
 	glVertexAttribIPointer(5, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, flags));
 	glVertexAttribIPointer(6, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, id));
 	glVertexAttribIPointer(7, 1, GL_UNSIGNED_INT, sizeof(Particle), (const void*)offsetof(Particle, species));
-	for (GLuint location : {0u, 1u, 4u, 5u, 6u, 7u}) glEnableVertexAttribArray(location);
+	glVertexAttribPointer(8, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, energy));
+	glVertexAttribPointer(9, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, age));
+	glVertexAttribPointer(10, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, heading));
+	glVertexAttribPointer(11, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, stillTime));
+	glVertexAttribPointer(12, 2, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, drift));
+	for (GLuint location : {0u, 1u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) glEnableVertexAttribArray(location);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
@@ -357,6 +362,7 @@ TidePoolLook::Frame TidePool::lookFrame()
 	f.restDensity = params.restDensity;
 	f.grainMm = params.contactDistance;
 	f.speciesTex = speciesTex;
+	f.simTime = (float)simTime;
 	f.bindParticles = [this]() { bindPointAttributes(); };
 	return f;
 }
@@ -829,14 +835,18 @@ void TidePool::foundSpecies()
 	// Adhesion (traits.x) decides bonding (step 3d): lime and sky blue bond
 	// tightly at the touching distance and form mats, magenta bonds loosely
 	// (rest 1.3 d) and forms strands, and the other three stay unbonded.
-	struct Founder { float L, C, hueDeg, radiusMm, lifespanS, adhesion; };
+	// Shape gene (motion.z, motion.w; drawing only, step 4): the aspect ratio
+	// of the cell's outline along its heading (area kept, so 1.6 draws
+	// R sqrt(1.6) long and R / sqrt(1.6) wide) and its taper (0: symmetric,
+	// up to 0.4: narrower at the front, an egg or teardrop).
+	struct Founder { float L, C, hueDeg, radiusMm, lifespanS, adhesion, aspect, taper; };
 	const Founder founders[] = {
-		{0.80f, 0.129f, 128.0f, 2.5f, 70.0f, 0.85f},  // lime
-		{0.62f, 0.169f, 335.0f, 2.5f, 75.0f, 0.45f},  // magenta
-		{0.68f, 0.115f, 300.0f, 2.5f, 65.0f, 0.0f},   // lavender
-		{0.72f, 0.095f, 235.0f, 2.5f, 80.0f, 0.75f},  // sky blue
-		{0.78f, 0.102f, 85.0f, 2.5f, 60.0f, 0.0f},    // gold
-		{0.70f, 0.122f, 0.0f, 2.5f, 70.0f, 0.0f},     // pink
+		{0.80f, 0.129f, 128.0f, 2.5f, 70.0f, 0.85f, 1.6f, 0.0f},   // lime: rods
+		{0.62f, 0.169f, 335.0f, 2.5f, 75.0f, 0.45f, 1.3f, 0.25f},  // magenta: eggs
+		{0.68f, 0.115f, 300.0f, 2.5f, 65.0f, 0.0f, 1.0f, 0.0f},    // lavender: round
+		{0.72f, 0.095f, 235.0f, 2.5f, 80.0f, 0.75f, 1.9f, 0.0f},   // sky blue: long rods
+		{0.78f, 0.102f, 85.0f, 2.5f, 60.0f, 0.0f, 1.15f, 0.1f},    // gold: near round
+		{0.70f, 0.122f, 0.0f, 2.5f, 70.0f, 0.0f, 1.4f, 0.35f},     // pink: teardrops
 	};
 	float const Photosynthesis = 0.5f;
 	float const SelfRecognition = 0.8f;  // k
@@ -854,7 +864,7 @@ void TidePool::foundSpecies()
 		}
 		// Slow wandering (0.4 mm/s, persistence 3 s): producers drift little,
 		// so a patch keeps its place and its own species
-		s.motion = glm::vec4(0.4f, 3.0f, 0.0f, 0.0f);
+		s.motion = glm::vec4(0.4f, 3.0f, f.aspect, f.taper);
 		float const area = (float)PI * f.radiusMm * f.radiusMm;
 		s.metabolism = glm::vec4(Photosynthesis, 0.5f * Photosynthesis * area,
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
@@ -869,13 +879,15 @@ void TidePool::uploadSpecies()
 {
 	glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
 	speciesBuffer.updateData(0, species.size() * sizeof(Species), species.data());
-	std::vector<glm::vec4> texels(species.size());
+	std::vector<glm::vec4> texels(species.size()), shape(species.size());
 	for (size_t k = 0; k < species.size(); k++) {
 		const glm::vec4& look = species[k].look;
 		texels[k] = glm::vec4(oklabToLinearSrgb(look.x, look.y, look.z), look.w);
+		shape[k] = glm::vec4(species[k].motion.z, species[k].motion.w, species[k].metabolism.z, 0.0f);
 	}
 	glBindTexture(GL_TEXTURE_2D, speciesTex);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)texels.size(), 1, GL_RGBA, GL_FLOAT, texels.data());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 1, (GLsizei)shape.size(), 1, GL_RGBA, GL_FLOAT, shape.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
 	fenceWrites();
 }

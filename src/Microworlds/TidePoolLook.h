@@ -37,6 +37,15 @@ public:
 		float speckGain = 2.8f;       // peak of the off-centre speck, added to the disc
 		float speckSize = 0.30f;      // speck sigma, share of the radius
 		float speckWhite = 0.05f;      // how far the speck's colour is mixed toward white
+		// Cells drawn from their state (step 4)
+		float hungryBrightness = 0.55f;  // brightness at zero energy (1 when ready to divide)
+		float pulseDepth = 0.06f;        // relative depth of the slow brightness pulse
+		float pulsePeriod = 2.5f;        // s
+		float birthFlash = 1.2f;         // extra brightness at birth, fading over flashTime
+		float flashTime = 0.4f;          // s
+		float grownSize = 0.2f;          // radius grows by this share from a new cell to one ready to divide
+		float squeezeGain = 1.2f;        // flattening per unit of anisotropic overlap
+		float dryTime = 6.0f;            // s on dry sand to look fully dried
 		float cellVariation = 0.15f;  // per-cell brightness spread (factor 1 +- this), so mats read as many cells
 		bool showWater = false;       // debug
 		bool showSilt = false;        // debug
@@ -63,6 +72,7 @@ public:
 		int numParticles = 0;
 		float smoothingLength = 8.0f;
 		float restDensity = 0.1f;
+		float simTime = 0.0f;                 // s, for the cells' pulse
 		float grainMm = 1.5f;                 // silt grain-cluster diameter (debug points)
 		GLuint speciesTex = 0;                // per species: linear colour and radius
 		std::function<void()> bindParticles;  // binds this window's particle VAO
