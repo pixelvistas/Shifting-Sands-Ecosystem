@@ -46,6 +46,10 @@ These rules apply to every organism, including ones added later.
 
 ## 4. The organisms
 
+**One particle is one organism.** Each organism in this section is one particle of the simulation, the unit that moves, feeds, divides and dies. The parts it is drawn with are not simulated cells: a colonial sphere's cells, a spoked star's spokes and a twin jelly cell's two halves all belong to the drawing of a single particle. Larger structures, such as mats and lacy clusters, come from organisms bonded together (section 5).
+
+In SILT's species table, the organism is an index from 0 to 7, in this section's order: colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere, filament, copepod. The copepod is marked as the animal. Each species also stores the joint of its catalogue entry: none drawn for the colonial sphere, the envelope for the twin jelly cell, threads for the spoked star, and none for the others.
+
 ### Founder colours
 
 | Organism | Palette colour | Oklab L | Oklab C | Role |
@@ -127,10 +131,10 @@ The reference renders imitate with noise fields what the simulation is meant to 
 
 | In the renders | In SILT |
 |---|---|
-| Mat shapes from warped noise | growth from where producers thrive, cut back by grazing |
+| Mat shapes from warped noise | growth from where producers thrive, cut back by grazing; mats are organisms bonded together |
 | Smooth colour gradients | colour drift at every division, daughters settling beside mothers |
 | Bright cores, dim edges | energy from light and crowding |
-| Lacy clusters | bodies (bonds and tissue) that hold a few cells together |
+| Lacy clusters | a few organisms bonded together |
 | Sheets with rows along the flow | packing and contact forces, aligned by water flow |
 | Dim background sheets | dormant or dying mats, fading as their energy falls |
 | Eaters along mat edges | grazers and predators following their food |

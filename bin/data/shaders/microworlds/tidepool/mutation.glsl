@@ -43,11 +43,9 @@ Species mutate(Species p, uint seed)
 		for (int c = 0; c < 4; c++) q.surface[k][c] += nudgeBy(g, 0.08);
 		for (int c = 0; c < 4; c++) q.receptor[k][c] += nudgeBy(g, 0.08);
 	}
-	// Motion and shape
+	// Motion
 	q.motion.x *= nudgeFactor(g, 0.10);
 	q.motion.y *= nudgeFactor(g, 0.10);
-	q.motion.z = clamp(q.motion.z + nudgeBy(g, 0.08), 1.0, 2.5);
-	q.motion.w = clamp(q.motion.w + nudgeBy(g, 0.03), 0.0, 0.4);
 	// Size: upkeep and division energy scale with the cell's area
 	float radius = clamp(p.look.w * nudgeFactor(g, 0.04), 1.5, 4.0);
 	float areaRatio = (radius * radius) / (p.look.w * p.look.w);

@@ -868,13 +868,14 @@ glm::vec3 TidePool::oklabToLinearSrgb(float L, float C, float hue)
 
 void TidePool::foundSpecies()
 {
-	// Six founders. Their colours follow the dominant hues of the target image
-	// (lime, magenta, lavender, sky blue, gold, pink), stored as Oklab
-	// lightness, chroma and hue, at about 61 % of the largest chroma the sRGB
-	// gamut holds at each lightness and hue (calibrated with "Measure look":
-	// at 90 % the lit pixels' median chroma was 0.12 against the target's
-	// 0.09). All have a radius of 2.5 mm, so a
-	// cell is about 6 pixels across on the projector.
+	// The catalogue's eight founders (docs/ORGANISMS.md, section 4): five
+	// producers here and three eaters below. One particle is one organism.
+	// Colours: the catalogue's Oklab lightness and chroma, with the hue of the
+	// founder's palette colour (SiltStyle tokens: membrane green #7bc491 at
+	// 152.9 deg, violet #9b7fd1 at 298.7, rose #d16f8e at 1.0, teal #4fb3a9
+	// at 186.4, the glass burr at teal + 25 = 211.4; cream #eadfc4 at 88.5,
+	// orange #e08a4f at 53.5). All have a radius of 2.5 mm for now; the
+	// catalogue's sizes come with the organisms (catalogue step 3).
 	//
 	// Self-recognition. Each founder's surface vector s is a random unit
 	// vector; its receptor is k s plus a deviation of its own (components
@@ -899,21 +900,19 @@ void TidePool::foundSpecies()
 	// 0.8 p Phi0 pi R^2, the first version, set that limit at a cover of 0.45:
 	// touching cells starved and patches thinned to a sparse stand.) Lifespans
 	// differ a little (60 to 80 s).
-	// Adhesion (traits.x) decides bonding (step 3d): lime and sky blue bond
-	// tightly at the touching distance and form mats, magenta bonds loosely
-	// (rest 1.3 d) and forms strands, and the other three stay unbonded.
-	// Shape gene (motion.z, motion.w; drawing only, step 4): the aspect ratio
-	// of the cell's outline along its heading (area kept, so 1.6 draws
-	// R sqrt(1.6) long and R / sqrt(1.6) wide) and its taper (0: symmetric,
-	// up to 0.4: narrower at the front, an egg or teardrop).
-	struct Founder { float L, C, hueDeg, radiusMm, lifespanS, adhesion, aspect, taper; };
+	// Adhesion (traits.x) decides bonding (step 3d), after how each organism
+	// gathers in the catalogue: the twin jelly cell bonds tightly at the
+	// touching distance (hexagonal sheets), the spoked star tightly (clumps
+	// of clumps), the glass burr loosely (rest 1.3 d, clumps), and the
+	// colonial sphere (dense scatter) and the lens (streams) stay unbonded.
+	using OrganismForm::Organism;
+	struct Founder { Organism organism; float L, C, hueDeg, radiusMm, lifespanS, adhesion; };
 	const Founder founders[] = {
-		{0.80f, 0.129f, 128.0f, 2.5f, 70.0f, 0.85f, 1.6f, 0.0f},   // lime: rods
-		{0.62f, 0.169f, 335.0f, 2.5f, 75.0f, 0.45f, 1.3f, 0.25f},  // magenta: eggs
-		{0.68f, 0.115f, 300.0f, 2.5f, 65.0f, 0.0f, 1.0f, 0.0f},    // lavender: round
-		{0.72f, 0.095f, 235.0f, 2.5f, 80.0f, 0.75f, 1.9f, 0.0f},   // sky blue: long rods
-		{0.78f, 0.102f, 85.0f, 2.5f, 60.0f, 0.0f, 1.15f, 0.1f},    // gold: near round
-		{0.70f, 0.122f, 0.0f, 2.5f, 70.0f, 0.0f, 1.4f, 0.35f},     // pink: teardrops
+		{Organism::ColonialSphere, 0.82f, 0.17f, 152.9f, 2.5f, 65.0f, 0.0f},
+		{Organism::TwinJellyCell, 0.76f, 0.13f, 298.7f, 2.5f, 70.0f, 0.85f},
+		{Organism::Lens, 0.68f, 0.16f, 1.0f, 2.5f, 75.0f, 0.0f},
+		{Organism::SpokedStar, 0.78f, 0.13f, 186.4f, 2.5f, 80.0f, 0.75f},
+		{Organism::GlassBurr, 0.72f, 0.13f, 211.4f, 2.5f, 60.0f, 0.45f},
 	};
 	float const Photosynthesis = 0.5f;
 	float const SelfRecognition = 0.8f;  // k
@@ -933,17 +932,15 @@ void TidePool::foundSpecies()
 		}
 		// Slow wandering (0.4 mm/s, persistence 3 s): producers drift little,
 		// so a patch keeps its place and its own species
-		s.motion = glm::vec4(0.4f, 3.0f, f.aspect, f.taper);
+		s.motion = glm::vec4(0.4f, 3.0f, 0.0f, 0.0f);
 		float const area = (float)PI * f.radiusMm * f.radiusMm;
 		s.metabolism = glm::vec4(Photosynthesis, 0.5f * Photosynthesis * area,
 		                         5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
 		s.traits = glm::vec4(f.adhesion, params.founderMutation, 0.0f, 1.0f);
 		s.diet = glm::vec4(0.0f, 0.6f, 0.25f, 0.0f);  // no bite, no scavenging
-		// Form: no outline family yet (the set is empty); a species that bonds
-		// builds packed bodies, as the simulation already has them
-		OrganismForm::Plan plan;
-		plan.growth = f.adhesion >= params.bondAdhesion ? OrganismForm::Growth::Packed : OrganismForm::Growth::Single;
-		s.formPlan.x = OrganismForm::pack(plan);
+		// Form: the organism and its catalogue joint; the form genes keep
+		// their defaults until the organisms are drawn (catalogue step 3)
+		s.formPlan.x = OrganismForm::pack(OrganismForm::cataloguePlan(f.organism));
 		founderShare[numFounders] = 1.0f;
 		species[numFounders++] = s;
 	}
@@ -951,23 +948,28 @@ void TidePool::foundSpecies()
 	// Concept 4: three founders that take no light and live by eating. Their
 	// diets are genes like any other (jaw vector, bite rate, assimilation,
 	// waste share, scavenging rate); what they do follows from them.
-	//  - teal: jaw along the mean of the six light users' surfaces (edibility
+	// They are the catalogue's three eaters: the ciliated sphere (grazer,
+	// formerly teal), the copepod (predator, formerly orange) and the filament
+	// (scavenger, formerly green-cyan), with the catalogue's colours. The
+	// copepod is the animal; until the food web (catalogue step 5) gives it
+	// its own body and behaviour, it is founded like the others.
+	//  - grazer: jaw along the mean of the light users' surfaces (edibility
 	//    0 to 1 against each), bite 25 E/s, receptor drawn to the same surfaces
-	//    and away from orange's surface;
-	//  - orange: jaw along teal's surface (and half along green-cyan's), a
+	//    and away from the predator's surface;
+	//  - predator: jaw along the grazer's surface (and half along the scavenger's), a
 	//    weak component (0.25) along the light users' mean, bite 40 E/s,
-	//    receptor drawn to teal's surface;
-	//  - green-cyan: no jaw, scavenging rate 20 E/s (takes energy from
+	//    receptor drawn to the grazer's surface;
+	//  - scavenger: no jaw, scavenging rate 20 E/s (takes energy from
 	//    detritus grains it touches), receptor drawn to the light users'
 	//    surfaces, so it stays among the mats where cells die.
-	// (First test: with orange's jaw on teal alone and green-cyan drawn to
-	// nothing, both died out within 60 s: orange met its sparse prey too
-	// rarely at 3 mm/s, and green-cyan wandered on dry sand while detritus
+	// (First test: with the predator's jaw on the grazer alone and the scavenger drawn to
+	// nothing, both died out within 60 s: the predator met its sparse prey too
+	// rarely at 3 mm/s, and the scavenger wandered on dry sand while detritus
 	// accumulated inside the mats.)
 	// All three: photosynthesis 0, a quarter of the light users' upkeep per
 	// area (a slower metabolism: at the light users' rate a cell without light
 	// starved in about 6 s from its division energy, too short to find food;
-	// in the first test green-cyan died out within 5 s), the same division
+	// in the first test the scavenger died out within 5 s), the same division
 	// energy per area, assimilation 0.6 to 0.7, waste share 0.2 to 0.25. They are founded at a share of the light users' numbers
 	// (params.consumerShare each).
 	{
@@ -978,11 +980,11 @@ void TidePool::foundSpecies()
 		glm::vec4 light[2] = {glm::vec4(0.0f), glm::vec4(0.0f)};
 		for (int k = 0; k < numFounders; k++) { light[0] += species[k].surface[0]; light[1] += species[k].surface[1]; }
 		unit8(light);
-		struct Eater { float L, C, hueDeg, radiusMm, lifespanS, speed, persistence, aspect, taper, bite, assimilation, waste, scavenge; };
+		struct Eater { Organism organism; float L, C, hueDeg, radiusMm, lifespanS, speed, persistence, bite, assimilation, waste, scavenge; uint32_t vacuoles; };
 		const Eater eaters[] = {
-			{0.74f, 0.110f, 195.0f, 3.0f, 90.0f, 2.0f, 1.0f, 1.3f, 0.2f, 25.0f, 0.6f, 0.25f, 0.0f},   // teal
-			{0.70f, 0.150f, 45.0f, 3.5f, 120.0f, 3.0f, 1.5f, 1.8f, 0.3f, 40.0f, 0.7f, 0.2f, 0.0f},    // orange
-			{0.78f, 0.090f, 160.0f, 2.0f, 90.0f, 1.0f, 2.0f, 1.0f, 0.0f, 0.0f, 0.7f, 0.2f, 20.0f},    // green-cyan
+			{Organism::CiliatedSphere, 0.70f, 0.15f, 1.0f, 3.0f, 90.0f, 2.0f, 1.0f, 25.0f, 0.6f, 0.25f, 0.0f, 2u},  // grazer
+			{Organism::Copepod, 0.70f, 0.15f, 53.5f, 3.5f, 120.0f, 3.0f, 1.5f, 40.0f, 0.7f, 0.2f, 0.0f, 0u},        // predator
+			{Organism::Filament, 0.86f, 0.07f, 88.5f, 2.0f, 90.0f, 1.0f, 2.0f, 0.0f, 0.7f, 0.2f, 20.0f, 0u},        // scavenger
 		};
 		int const first = numFounders;
 		for (const Eater& f : eaters) {
@@ -991,7 +993,8 @@ void TidePool::foundSpecies()
 			for (int k = 0; k < 2; k++) for (int c = 0; c < 4; c++) s.surface[k][c] = gaussian01();
 			unit8(s.surface);
 			for (int k = 0; k < 2; k++) for (int c = 0; c < 4; c++) s.receptor[k][c] = SelfRecognition * s.surface[k][c] + 0.15f * gaussian01();
-			s.motion = glm::vec4(f.speed, f.persistence, f.aspect, f.taper);
+			s.motion = glm::vec4(f.speed, f.persistence, 0.0f, 0.0f);
+			s.formPlan.x = OrganismForm::pack(OrganismForm::cataloguePlan(f.organism, f.vacuoles));
 			float const area = (float)PI * f.radiusMm * f.radiusMm;
 			s.metabolism = glm::vec4(0.0f, 0.125f * Photosynthesis * area, 5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
 			s.traits = glm::vec4(0.0f, params.founderMutation, 0.0f, 1.0f);
@@ -999,15 +1002,15 @@ void TidePool::foundSpecies()
 			founderShare[numFounders] = params.consumerShare;
 			species[numFounders++] = s;
 		}
-		Species& teal = species[first];
-		Species& orange = species[first + 1];
-		Species& greenCyan = species[first + 2];
+		Species& grazer = species[first];
+		Species& predator = species[first + 1];
+		Species& scavenger = species[first + 2];
 		for (int k = 0; k < 2; k++) {
-			teal.jaw[k] = 1.6f * light[k];
-			teal.receptor[k] += 0.6f * light[k] - 0.6f * orange.surface[k];
-			orange.jaw[k] = 1.6f * teal.surface[k] + 0.8f * greenCyan.surface[k] + 0.25f * light[k];
-			orange.receptor[k] += 0.8f * teal.surface[k];
-			greenCyan.receptor[k] += 0.6f * light[k];
+			grazer.jaw[k] = 1.6f * light[k];
+			grazer.receptor[k] += 0.6f * light[k] - 0.6f * predator.surface[k];
+			predator.jaw[k] = 1.6f * grazer.surface[k] + 0.8f * scavenger.surface[k] + 0.25f * light[k];
+			predator.receptor[k] += 0.8f * grazer.surface[k];
+			scavenger.receptor[k] += 0.6f * light[k];
 		}
 	}
 	population.assign(MaxSpecies, 0);
@@ -1124,11 +1127,12 @@ void TidePool::drawSpeciesGui()
 
 	ImGui::Text("%d living species, %d cells", (int)order.size(), numLiving);
 	float const projectorScale = look.projectorPxPerMm(domain.width);
-	if (ImGui::BeginTable("species", 8, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
+	if (ImGui::BeginTable("species", 9, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
 	                      ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 14.0f))) {
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableSetupColumn("");
 		ImGui::TableSetupColumn("Species");
+		ImGui::TableSetupColumn("Organism");
 		ImGui::TableSetupColumn("Cells");
 		ImGui::TableSetupColumn("Radius");
 		ImGui::TableSetupColumn("Diameter (projector)");
@@ -1143,6 +1147,8 @@ void TidePool::drawSpeciesGui()
 			                   ImVec2(ImGui::GetFontSize(), ImGui::GetFontSize()));
 			ImGui::TableNextColumn();
 			ImGui::Text("#%d", k);
+			ImGui::TableNextColumn();
+			ImGui::TextUnformatted(OrganismForm::organismName(OrganismForm::unpack(species[k].formPlan.x).organism));
 			ImGui::TableNextColumn();
 			ImGui::Text("%d", speciesPopulation(k));
 			ImGui::TableNextColumn();
@@ -1250,10 +1256,11 @@ bool TidePool::loadSnapshot(const std::string& name)
 		return false;
 	}
 	// Layout changes make an old snapshot unreadable rather than misread
-	// A table saved before the form block has shorter species records (176
-	// bytes, the same fields first); its species are read with the default form
-	constexpr uint32_t SpeciesSizeWithoutForm = 176;
-	bool const withoutForm = head.speciesSize == SpeciesSizeWithoutForm;
+	// A table saved before the form block (176-byte species records) or with
+	// the first form layout (256 bytes, superseded) has the same fields first;
+	// its species are read with the default form
+	constexpr uint32_t SpeciesSizeWithoutForm = 176, SpeciesSizeFirstForm = 256;
+	bool const withoutForm = head.speciesSize == SpeciesSizeWithoutForm || head.speciesSize == SpeciesSizeFirstForm;
 	if (head.particleSize != sizeof(Particle) || (head.speciesSize != sizeof(Species) && !withoutForm) || head.maxSpecies != (uint32_t)MaxSpecies
 	    || head.slotWords != (uint32_t)(SlotsHeader + MaxSpecies) || head.numParticles > (uint32_t)MaxParticles) {
 		snapshotStatus = "snapshot layout differs from this build: " + path;
@@ -1264,10 +1271,10 @@ bool TidePool::loadSnapshot(const std::string& name)
 	std::vector<uint32_t> slots(head.slotWords);
 	in.read((char*)particles.data(), particles.size() * sizeof(Particle));
 	if (withoutForm) {
-		std::vector<char> record(SpeciesSizeWithoutForm);
+		std::vector<char> record(head.speciesSize);
 		for (Species& s : table) {
 			in.read(record.data(), record.size());
-			std::memcpy((void*)&s, record.data(), record.size());
+			std::memcpy((void*)&s, record.data(), SpeciesSizeWithoutForm);
 		}
 	} else {
 		in.read((char*)table.data(), table.size() * sizeof(Species));

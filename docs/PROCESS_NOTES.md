@@ -477,7 +477,7 @@ Derived, not stored:
 
 Packing. The integers fit one word (outline 4 bits, growth 2, pattern 3, depth 2, every 4, vacuoles 2), so the block can pack into three vec4 with that word bit-cast. Stored this way the layout stays one struct, and old snapshots are refused (the snapshot header checks the record sizes).
 
-## 2026-12-16: organism form layout (accepted)
+## 2026-12-16: organism form layout (accepted; revised 2026-12-18, see below)
 
 The user accepted the proposed structure as a layout: the per-species block, the per-cell growth word, and the joint kind derived from the genes. Tidemote's twelve outline families and seven archetypes are not used. The outline family is an index into SILT's own outline set, empty for now; the families and the founders come from the user's catalogue. Nothing is rendered from the form yet, and no pass reads it.
 
@@ -504,6 +504,31 @@ The user accepted the proposed structure as a layout: the per-species block, the
 Checks (Linux, software renderer): every shader compiles with the new layout, and `organism.glsl` was compiled in a test-only include. A 3000-cell run behaves as before (bonds, births, contacts). A snapshot from the earlier layout loads, frozen, with its species colours intact.
 
 The species' existing `motion.z` and `motion.w` (aspect and taper from the stopped shape gene) still drive the sprite. They will be retired when the drawing reads the form.
+
+## 2026-12-18: organism form layout revised to the catalogue
+
+The user asked for the layout of 2026-12-16 to follow `docs/ORGANISMS.md` rather than Tidemote's model of bodies built from cells. The revision rests on one rule, now stated at the head of the catalogue's section 4: **one particle is one organism**. A colonial sphere's cells, a spoked star's spokes and a twin jelly cell's two halves are drawn parts of one organism, not simulated cells. Mats and lacy clusters come from organisms bonded together (section 5, whose table was brought in line).
+
+Changes:
+
+- Outline set: the catalogue's eight organisms, an index from 0 to 7 in section 4's order (`OrganismForm::Organism`, `organismOf` in `organism.glsl`). The copepod is marked as the animal (`isAnimal`). `NoOrganism` (15) marks a species without one. The Species window shows each species' organism.
+- Removed: the tree-growth genes (growth, pattern, depth, interval, branch angle, curl, bendiness, pace stretch, tail), the outline variants, the per-cell growth word (the particle word is reserved again, `spare`) and the derived joint kinds with their thresholds.
+- Joint: stored per species (`formPlan.x` bits 4 to 5), from the organism's catalogue entry (`catalogueJoint`): none drawn for the colonial sphere, the envelope for the twin jelly cell, threads for the spoked star, none for the others. It describes how the organism's own parts are drawn, not bonds between organisms.
+- Kept: elongation, wall, jelly, granule density, pigment share, vesicle share, nucleus size, and the vacuole count, which the ciliated sphere's entry uses (two or three ring-shaped vacuoles).
+- Species record: `form[2]` and `formPlan`, 48 bytes; the record shrinks from 256 to 224 bytes. Snapshots with 176-byte records (before the form block) or 256-byte records (the first layout) still load, their species taking the default form.
+- The retired shape gene's last traces (`motion.z`, `motion.w` and their mutation) are removed; those two values are unused.
+
+Founders now follow the catalogue: five producers (colonial sphere, twin jelly cell, lens, spoked star, glass burr) and three eaters (ciliated sphere as grazer, copepod as predator, filament as scavenger). Their colours are the catalogue's Oklab lightness and chroma, with the hues of the palette colours named in its table. The eaters keep the diets and receptors of the concept 4 founders whose roles they take (teal, orange and green-cyan). Bonding follows how each organism gathers in the catalogue:
+
+| Organism | Adhesion | Catalogue behaviour |
+|---|---|---|
+| Twin jelly cell | 0.85 (tight) | hexagonal sheets |
+| Spoked star | 0.75 (tight) | clumps of clumps |
+| Glass burr | 0.45 (loose, rest 1.3 d) | clumps |
+| Colonial sphere | unbonded | dense scatter |
+| Lens | unbonded | streams |
+
+All radii stay at 2.5 mm until the organisms are drawn (catalogue step 3). The copepod is founded like the other eaters until the food web gives it its own body and behaviour (step 5).
 
 ## Catalogue step 1: level of detail and light conservation (2026-12-16)
 

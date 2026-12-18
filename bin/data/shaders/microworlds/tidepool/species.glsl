@@ -14,8 +14,8 @@ struct Species {
 	vec4 traits;       // adhesion, mutation probability, -, alive (1) or free (0)
 	vec4 jaw[2];       // concept 4: what the species can eat, matched against the eaten cell's surface
 	vec4 diet;         // bite rate (E/s), assimilation (share kept), waste share, scavenging rate (E/s)
-	vec4 form[4];      // the organism's form (organism.glsl, OrganismForm.h): outline, proportions, body plan, interior
-	uvec4 formPlan;    // x: the form's packed integers (organism.glsl); yzw reserved
+	vec4 form[2];      // the organism's form (organism.glsl, OrganismForm.h): proportions, wall, interior
+	uvec4 formPlan;    // x: organism, joint, vacuoles (organism.glsl); yzw reserved
 };
 
 // Only the division pass (which founds species) and the retire pass write

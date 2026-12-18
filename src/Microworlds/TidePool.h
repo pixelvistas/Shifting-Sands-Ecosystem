@@ -137,7 +137,7 @@ public:
 		uint32_t bond0 = NoBond;  // cell: id of a cell this one keeps a bond to
 		uint32_t bond1 = NoBond;  // cell: id of a second kept bond
 		float waste = 0.0f;       // cell: undigested energy held until dropped as detritus
-		uint32_t growth = 0u;     // cell: where it stands in a tree body (OrganismForm.h)
+		uint32_t spare = 0u;      // reserved
 	};
 	static_assert(sizeof(Particle) == 88, "Particle must match the std430 layout");
 	static constexpr uint32_t ElementWater = 0u;
@@ -157,11 +157,12 @@ public:
 		glm::vec4 traits;       // adhesion, mutation probability, -, alive
 		glm::vec4 jaw[2];       // what the species can eat (against the eaten cell's surface)
 		glm::vec4 diet;         // bite rate E/s, assimilation, waste share, scavenging rate E/s
-		// The organism's form (OrganismForm.h): outline, proportions, body plan, interior
-		glm::vec4 form[4] = {glm::vec4(0.0f, 0.0f, 0.0f, 1.0f), glm::vec4(0.0f), glm::vec4(0.0f), glm::vec4(0.0f)};
-		glm::uvec4 formPlan = glm::uvec4(OrganismForm::pack(OrganismForm::Plan{}), 0u, 0u, 0u);
+		// The organism's form (OrganismForm.h): elongation, wall, jelly,
+		// granule density; pigment share, vesicle share, nucleus size, -
+		glm::vec4 form[2] = {glm::vec4(1.0f, 0.0f, 0.0f, 0.0f), glm::vec4(0.0f)};
+		glm::uvec4 formPlan = glm::uvec4(OrganismForm::pack(OrganismForm::Plan{}), 0u, 0u, 0u);  // organism, joint, vacuoles
 	};
-	static_assert(sizeof(Species) == 256, "Species must match the std430 layout");
+	static_assert(sizeof(Species) == 224, "Species must match the std430 layout");
 	static constexpr int MaxSpecies = 1024;
 
 	static constexpr int MaxParticles = 400000;  // storage capacity, all elements
