@@ -13,6 +13,7 @@ import { makeRelief, reliefSteps, rankSteps, makeIceOrder, iceGrain, iceOrderOn 
 import { LOOK_WORDS } from './look.js';
 import { SILT } from './silt.js';
 import { catalogueGenome, FOUNDABLE } from './silt/catalogue.js';
+import { siltPodWGSL } from './silt/organisms.js';
 // where the post uniforms' hand words begin (struct Post: the lamp, the lens), after the sea's
 const POST_LAMP = 104 + 4 * SEA_CASCADES;
 // the look's words (Post.look, src/look.js) after the hand's
@@ -615,6 +616,12 @@ class Engine {
     this.eventModule = await shader({ code: EVENT_WGSL, label: 'eventFx' });
     this.cpEventSync = cPipe({ layout: 'auto', compute: { module: this.eventModule, entryPoint: 'eventSync' }, label: 'eventSync' });
     b.eventU = d.createBuffer({ size: 32, usage: U.UNIFORM | U.COPY_DST });
+    // SILT's copepods drawn (SILT_POD_WGSL in src/silt/organisms.js: their own pass in each view's scene, after the
+    // cells), from setPodLooks: how many, four colours, then each one's two words of four
+    this.podModule = await shader({ code: siltPodWGSL(POD_MAX), label: 'pods' });
+    b.podDraw = d.createBuffer({ size: 80 + 32 * POD_MAX, usage: U.UNIFORM | U.COPY_DST });
+    this.podData = new Float32Array(20 + 8 * POD_MAX);
+    this._podN = 0;
     b.evPool = d.createBuffer({ size: EVFX_MAX * EVFX_BYTES, usage: U.STORAGE | U.COPY_SRC });
     b.evState = d.createBuffer({ size: 16, usage: U.STORAGE });
     this.eventData = new ArrayBuffer(32);
@@ -899,6 +906,7 @@ class Engine {
       flagellum: rpLive(this.flagModule, 'vsFlagellum', 'fsFlagellum', 'triangle-strip', trail, true),
       // procedural biological interaction & death darkfield FX (EVENT_WGSL)
       eventFx: rpLive(this.eventModule, 'vsEvent', 'fsEvent', 'triangle-strip', trail, true),
+      pod: rpLive(this.podModule, 'vsPod', 'fsPod', 'triangle-strip', trail, true),
       // calcifying cells morphing cleanly into their reef stone grains (vsCalcify / fsCalcify in DRAW_WGSL)
       calcify: rpLive(this.drawModule, 'vsCalcify', 'fsCalcify', 'triangle-strip', trail, true),
     };
@@ -1302,7 +1310,9 @@ class Engine {
       { binding: 15, resource: { buffer: b.quads } }, { binding: 38, resource: { buffer: b.pointRec } }, ...shapeAtlasOnly] });
     this.recBG = { big: null, tiny: recBG(this.main.recTiny), granS: null, lobeS: null, flowS: null, granL: null, lobeL: null, flowL: null, biteGran: null, biteLobe: null, biteFlow: null };
     // each view's scene pass (the main view's, the loupe's, the close-up's: this.main's pipelines, at view k)
-    this.sceneBG = [b.view, b.viewL, b.viewS].map((view, k) => ({ point: null, calcify: calcifyBG(view, k, this.main.calcify), pointLean: pointBG(view, k, this.main.pointLean), line: lineBG(this.main.line, view, k), bridge: null, flagellum: flagBG(view), eventFx: eventBG(view) }));
+    const podBG = (view) => d.createBindGroup({ layout: this.main.pod.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: { buffer: view } }, { binding: 1, resource: { buffer: b.podDraw } }] });
+    this.sceneBG = [b.view, b.viewL, b.viewS].map((view, k) => ({ point: null, calcify: calcifyBG(view, k, this.main.calcify), pointLean: pointBG(view, k, this.main.pointLean), line: lineBG(this.main.line, view, k), bridge: null, flagellum: flagBG(view), eventFx: eventBG(view), pod: podBG(view) }));
     const bufs = (pipe, list, more = []) => d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [...list.map(([binding, buffer]) => ({ binding, resource: { buffer } })), ...more] });
     // the pipelines that may land late (_rebindLate makes theirs, now for those landed, the rest as they land)
     // (a portrait's bonds: the bonds' pass over the studio's buffers, setStudio)
@@ -2800,6 +2810,22 @@ class Engine {
     return st;
   }
   /** SILT's copepods (src/silt/copepod.js): each one's mouth [x, y], reach and sensing range, or null for none. */
+  /**
+   * SILT's copepods as drawn (src/silt/copepod.js podLooks): [{ x, y, heading, len, sweep, bright, gut }], and their
+   * colours ({ pig, gut, eye, edge }, linear [r, g, b]).
+   */
+  setPodLooks(list, colours) {
+    const f = this.podData, u = new Uint32Array(f.buffer), n = Math.min((list || []).length, POD_MAX);
+    f.fill(0);
+    u[0] = n;
+    if (colours) ['pig', 'gut', 'eye', 'edge'].forEach((k, j) => f.set(colours[k], 4 + 4 * j));
+    for (let k = 0; k < n; k++) {
+      const q = list[k];
+      f.set([q.x, q.y, q.heading, q.len, q.sweep, q.bright, q.gut, 0], 20 + 8 * k);
+    }
+    this._podN = n;
+    this.device.queue.writeBuffer(this.b.podDraw, 0, f);
+  }
   setPods(list) {
     this.pods.fill(0);
     (list || []).slice(0, POD_MAX).forEach((q, k) => this.pods.set([q.x, q.y, q.reach, q.sense], 4 * k));
@@ -3613,6 +3639,8 @@ class Engine {
       if (this._evOn && detail && v[7] >= 5.5 && bg.eventFx) {
         pass.setPipeline(pl.eventFx); pass.setBindGroup(0, bg.eventFx); pass.draw(4, EVFX_MAX);
       }
+      // SILT's copepods (setPodLooks)
+      if (this._podN > 0 && bg.pod && pl.pod) { pass.setPipeline(pl.pod); pass.setBindGroup(0, bg.pod); pass.draw(4, this._podN); }
     }
   }
 

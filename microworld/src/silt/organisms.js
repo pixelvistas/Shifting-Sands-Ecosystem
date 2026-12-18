@@ -1,393 +1,958 @@
-// SILT's organisms drawn at close range (docs/ORGANISMS.md, section 4; docs/lookdev/organisms/silt_organisms_draft6.png):
-// the catalogue's own outlines and insides, in Tidemote's shape system. A catalogue organism keeps the plan slot of the
-// shape gene catalogue.js gives it (lobose 0, filose 1, radiate 2, desmid 3, spindle 5, vacuolate 8, bead chain 10), and
-// in SILT those slots hold the catalogue's outline instead of Tidemote's (bodySD, so the shape atlas, the outline's
-// reach, the necks and the contacts all follow it), its area and outline length (bodyArea, bodyEdge, measured by
-// tools/silt/organisms.mjs), and its insides (siltLook, which cellColor puts in place of Tidemote's membrane and
-// insides from about 6 px a radius, rule 1's full detail). The other plans (4, 6, 7, 9, 11: a spark's) stay
-// Tidemote's.
+// SILT's organisms, drawn as Shelby's catalogue draws them (docs/ORGANISMS.md, section 4; the geometry of
+// docs/lookdev/organisms/draft.py, draft2.py and draft3.py, which silt_organisms_draft6.png shows): colony(), twin(),
+// lens(), spokestar(), burr(), ciliate(), filament() and copepod(), with their proportions, counts, curves and light as
+// the scripts set them. They are not Tidemote's cell shapes: a catalogue species (its shape gene 16 + its organism
+// index, catalogue.js) is drawn by siltColor in place of Tidemote's cellColor, through Tidemote's own point pipeline,
+// so its light goes into the scene, the trails, the bloom and the colour handling as every cell's does.
 //
-// Units are the cell's radius, in its own frame (q: x along its heading, the frame cellOutline warps a little as a
-// cell flows). Every outline stays within SHAPE_R (1.25) of the middle, the shape atlas's reach. siltLook returns the
-// cell's light as Tidemote's cellColor composes it: c in the species' colour, w in its pale cool white (cellWhite,
-// rule 4), t a warm (+) or cool (-) tint, and x a colour of its own (times the cell's luminance); its mean over the
-// outline is 1 (SILT_GAIN), so a cell's light holds as it resolves, as Tidemote's does. Lines and points narrower than
-// a pixel are drawn a pixel wide, dimmed by the ratio of the widths or areas (rule 2).
+// How the scripts' drawing becomes a shader's:
+// - Units: each drawing in the units its script draws it in (R, a lens's half-length a, a copepod's length L), and
+//   those in the cell's radius (siltScale): every pixel works out its own light, where the script added spots.
+// - The scripts' spots (splat) are gaussians whose sigma never falls below a floor, their light kept (amp times the
+//   ratio of the areas); the floor here is Tidemote's stroke (SILT_STROKE px, the gaussian of Tidemote's thinnest
+//   line, 0.75 px across), not the scripts' 0.35 px. A script's line() is a row of spots spaced max(0.7 sigma, 0.5 px
+//   of its twice-supersampled canvas) apart, so as one stroke its light is the spots' times sqrt(2 pi) sigma over the
+//   spacing (siltLine).
+// - Counts drawn at random (a ciliate's 700 specks, a twin's granules, a colony's cells) are the same number per area
+//   on a jittered grid (one spot per grid cell, at a random place in it, from a hash of the organism's seed), so each
+//   pixel reads only the spots near it; hairs, spines and spokes are read by their sector of the circle.
+// - The scripts' light (LIGHT, from the upper left) falls in the frame each script uses: the ciliate's in the image's,
+//   the lens's and the copepod's in their own (the scripts do not turn LIGHT with them).
+// - Light is conserved (docs/ORGANISMS.md, rule 2, as Tidemote's cells conserve it): a drawing's light, summed over
+//   it, is its distant sprite's (pi/3 of its colour, in radii squared), from the sums SILT_SUMS gives (measured by
+//   tools/silt/organisms.mjs over the very functions here), so an organism holds its light as it resolves.
+// - Detail by zoom (docs/ORGANISMS.md, rule 1): below 2.8 px a radius Tidemote's sprite; from 2.8 to 6 px the
+//   organism's outline as a ring of Tidemote's stroke (its colour 85 % the species' own, rule 3); from 6 to 9 px the
+//   full drawing comes in (its walls 45 % the species' colour).
+// - Bodies (the colony, the twin, the filament) are drawn a cell at a time, each cell its share of the body: a
+//   colony's cell the lattice points in its own part of the sphere (its side of each kin it touches) and, well fed, a
+//   daughter colony; a twin's cell its half of the twin it makes with its partner; a filament's cell its stretch of the
+//   tube, to halfway along each link, tapered by its place along the chain (SILT_BODY_WGSL packs both in the record).
 //
-// GLSL/WGSL here needs from its module: TAU, sqr, smin, sdSeg, atan2z, renderHash, polygonRadius, TO_LIGHT.
+// The copepod is not a cell: its own pass (SILT_POD_WGSL) draws it over the scene's cells, into the same scene and bloom.
 
-// The plans the catalogue's organisms hold, in catalogue.js's SHAPE names
-export const SILT_PLAN = { colony: 0, star: 1, burr: 2, twin: 3, lens: 5, ciliate: 8, filament: 10 };
+// The organisms (catalogue order, docs/ORGANISMS.md, section 4)
+export const SILT_ORG = { colony: 0, twin: 1, lens: 2, star: 3, burr: 4, ciliate: 5, filament: 6, copepod: 7 };
+// A catalogue species' shape gene: 16 + its organism index (Tidemote's plans are 0 to 11, matter's 12 to 15)
+export const SILT_SHAPE0 = 16;
 
-// Measured by tools/silt/organisms.mjs (area / pi in radii squared; the outline's length against a disc's of the same
-// area, in 25ths; the light's mean over the outline before SILT_GAIN)
-export const SILT_MEASURED = {
-  0: { area: 0.9216, edge: 25, mean: 1.3508 },
-  1: { area: 0.231, edge: 63, mean: 1.2586 },
-  2: { area: 0.5408, edge: 47, mean: 0.8863 },
-  3: { area: 0.8567, edge: 26, mean: 0.672 },
-  5: { area: 0.2394, edge: 37, mean: 0.8816 },
-  8: { area: 1.0, edge: 25, mean: 0.1395 },
-  10: { area: 0.3879, edge: 52, mean: 0.4598 },
+// The light each drawing sums to (tools/silt/organisms.mjs, at 120 px a unit), by term: p the species' colour, w its
+// wall colour, s its second colour, g warm and cool granules, x the absolute tints (luminance), xw the wall-tinted
+// fringes (r, g, b); in the drawing's units squared (the twin's per lobe radius squared, the filament's per radius of
+// tube); o the outline's length in those units; a colony's daughter's dp (its pigment) and ds (a violet one's); the
+// copepod's per length squared
+export const SILT_SUMS = {
+  colony: { p: 0, w: 0.0843, s: 0, g: [0, 0], x: 0, xw: [0, 0, 0], o: 6.28, dp: 0.735, ds: 0.174 },
+  twin: { p: 0.0711, w: 0.89, s: 0.0692, g: [0.0134, 0.0146], x: 0, xw: [0, 0, 0], o: 8.24 },
+  lens: { p: 0.18, w: 0, s: 0, g: [0, 0], x: 0.0221, xw: [0.141, 0.249, 0.204], o: 4.45 },
+  star: { p: 0.0596, w: 0.0697, s: 0, g: [0, 0], x: 0.0676, xw: [0, 0, 0], o: 9.44 },
+  burr: { p: 0.564, w: 0.0533, s: 0, g: [0, 0], x: 0.135, xw: [0, 0, 0], o: 4.53 },
+  ciliate: { p: 0.0133, w: 0.209, s: 0, g: [0, 0], x: 0.0553, xw: [0, 0, 0], o: 6.28 },
+  filament: { p: 0.14, w: 0.189, s: 0, g: [0, 0], x: 0, xw: [0, 0, 0], o: 2 },
+  copepod: { edge: 0.0701, pig: 0.0157, gut: 0.0179, eye: 0.00145, o: 1.14 },
 };
 
-const f = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
-const cases = (key) => Object.entries(SILT_MEASURED).map(([p, m]) => `    case ${p}u: { return ${key(m)}; }`).join('\n');
+const F = (x) => (Number.isInteger(x) ? `${x}.0` : String(x));
+const v2 = (a) => `vec2f(${F(a[0])}, ${F(a[1])})`;
+const v3 = (a) => `vec3f(${F(a[0])}, ${F(a[1])}, ${F(a[2])})`;
+const sumOf = (o) => `SiltL(${F(o.p)}, ${F(o.w)}, ${F(o.s)}, ${v2(o.g)}, vec3f(${F(o.x)}), ${v3(o.xw)}, 0.0)`;
+const cells = Object.keys(SILT_SUMS).filter((k) => k !== 'copepod');
+const sumCases = (sums) => cells.map((k) => `    case ${SILT_ORG[k]}u: { return ${sumOf(sums[k])}; }`).join('\n');
+const ringCases = (sums) => cells.map((k) => `    case ${SILT_ORG[k]}u: { return ${F(sums[k].o)}; }`).join('\n');
 
-export const SILT_ORGANISMS_WGSL = /* wgsl */ `// i18n-ignore (WGSL)
+// The shared helpers: hashes, the scripts' spots and lines, colours (needs from its module: renderHash, TAU)
+const SILT_COMMON_WGSL = /* wgsl */ `
+const SILT_LIGHT = vec2f(-0.6, -0.8);
+const SILT_RT2PI = 2.5066283;
+const SILT_LUMA = vec3f(0.2126, 0.7152, 0.0722);
+// the floor of a spot's sigma, in pixels: the gaussian of Tidemote's thinnest stroke (0.75 px across)
+const SILT_STROKE = 0.53;
+// the scripts' colours' luminance (an Oklab lightness of 0.7): the absolute tints are scaled by a colour's against it
+const SILT_REF = 0.34;
+fn siltR(s: u32, k: u32) -> f32 { return renderHash(s ^ (k * 2654435761u + 0x9e3779b9u)); }
+fn siltR2(s: u32, k: u32) -> vec2f { return vec2f(siltR(s, k), siltR(s, k + 7919u)); }
+// a normal deviate (Box-Muller)
+fn siltN(s: u32, k: u32) -> f32 { return sqrt(-2.0 * log(max(siltR(s, k), 1e-6))) * cos(TAU * siltR(s, k + 104729u)); }
+fn siltCell(c: vec2i) -> u32 { return (bitcast<u32>(c.x) * 1597334677u) ^ (bitcast<u32>(c.y) * 3812015801u); }
+fn sqr2(x: f32) -> f32 { return x * x; }
+// tanh, safe far out (WGSL's is NaN past about 44 on Metal, and sooner elsewhere)
+fn siltTanh(x: f32) -> f32 { return 1.0 - 2.0 / (exp(2.0 * clamp(x, -15.0, 15.0)) + 1.0); }
+// splat(): a spot of sigma sig, spread to the floor fl if narrower, its light kept; d2 its squared distance
+fn siltSplat(d2: f32, sig: f32, amp: f32, fl: f32) -> f32 {
+  let s = max(sig, fl);
+  return amp * (sig * sig) / (s * s) * exp(-d2 / (2.0 * s * s));
+}
+// line(): a row of such spots spaced step apart, as one stroke; d its distance from the row
+fn siltLine(d: f32, sig: f32, amp: f32, fl: f32, step: f32) -> f32 {
+  let s = max(sig, fl);
+  return amp * (sig * sig) / (s * s) * min(SILT_RT2PI * s / max(step, 1e-6), 40.0) * exp(-d * d / (2.0 * s * s));
+}
+// its spacing: max(0.7 sigma, half a pixel of the scripts' twice-supersampled canvas), px a pixel
+fn siltStep(sig: f32, px: f32) -> f32 { return max(0.7 * sig, 0.25 * px); }
+// the distance from p to the segment a..b, and how far along it the nearest point is (0..1)
+fn siltSeg(p: vec2f, a: vec2f, b: vec2f) -> vec2f {
+  let ab = b - a;
+  let t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-12), 0.0, 1.0);
+  return vec2f(length(p - a - ab * t), t);
+}
+fn siltWrap(a: f32) -> f32 { return a - TAU * round(a / TAU); }
+// a wall's colour (draft6.py's wall_of): share of the species' colour, the rest its pale cool white (cell_white),
+// at a wall's brightness (0.8 where the colour's is SILT_REF)
+fn siltWall(col: vec3f, share: f32) -> vec3f {
+  let lum = max(dot(col, SILT_LUMA), 1e-6);
+  let w = 0.4 * col + 0.6 * lum * vec3f(0.89, 1.0, 1.26);
+  let white = w / max(dot(w, SILT_LUMA), 1e-6);
+  return (share * col / lum + (1.0 - share) * white) * 0.8 * (lum / SILT_REF);
+}
+fn siltOklab(c: vec3f) -> vec3f {
+  let l = pow(max(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b, 0.0), 1.0 / 3.0);
+  let m = pow(max(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b, 0.0), 1.0 / 3.0);
+  let s = pow(max(0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b, 0.0), 1.0 / 3.0);
+  return vec3f(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+}
+fn siltLinear(o: vec3f) -> vec3f {
+  let l = o.x + 0.3963377774 * o.y + 0.2158037573 * o.z;
+  let m = o.x - 0.1055613458 * o.y - 0.0638541728 * o.z;
+  let s = o.x - 0.0894841775 * o.y - 1.2914855480 * o.z;
+  let L = l * l * l;
+  let M = m * m * m;
+  let S = s * s * s;
+  return max(vec3f(4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S, -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S,
+    -0.0041960863 * L - 0.7034186147 * M + 1.7076147010 * S), vec3f(0.0));
+}
+// the species' second colour (draft6.py's role2): 0.06 darker in Oklab lightness (of 0.7), its hue turned 12 degrees
+fn siltSecond(col: vec3f) -> vec3f {
+  let o = siltOklab(col);
+  let a = 12.0 * TAU / 360.0;
+  let ab = vec2f(o.y * cos(a) - o.z * sin(a), o.y * sin(a) + o.z * cos(a));
+  return siltLinear(vec3f(o.x * (1.0 - 0.06 / 0.7), ab));
+}
+`;
+
+// The cells' drawings: pure functions of a point in the drawing's own units (needs from its module: renderHash, TAU,
+// genomes). sums: the measured light (SILT_SUMS, or the measuring tool's zeros).
+export const siltOrganismsWGSL = (sums = SILT_SUMS) => /* wgsl */ `// i18n-ignore (WGSL)
 // ---- SILT's organisms (src/silt/organisms.js)
-fn siltPlan(plan: u32) -> bool { return plan == 0u || plan == 1u || plan == 2u || plan == 3u || plan == 5u || plan == 8u || plan == 10u; }
-fn siltH(c: vec2i, k: u32) -> f32 { return renderHash((bitcast<u32>(c.x) * 1597334677u) ^ (bitcast<u32>(c.y) * 3812015801u) ^ k); }
-// a line of width w (radii) at distance d, or a point of radius w: never narrower than a pixel (aa), its light kept
-fn siltLine(d: f32, w: f32, aa: f32) -> f32 { let ww = max(w, aa); return (w / ww) * exp(-sqr(d / ww) * 2.0); }
-fn siltDot(d: f32, w: f32, aa: f32) -> f32 { let ww = max(w, aa); return sqr(w / ww) * exp(-sqr(d / ww) * 2.0); }
-// value noise, for the glass burr's mesh
-fn siltNoise(v: vec2f, k: u32) -> f32 {
-  let c = vec2i(floor(v));
-  let t = fract(v);
-  let u = t * t * (3.0 - 2.0 * t);
-  let a = mix(siltH(c, k), siltH(c + vec2i(1, 0), k), u.x);
-  let b = mix(siltH(c + vec2i(0, 1), k), siltH(c + vec2i(1, 1), k), u.x);
-  return mix(a, b, u.y);
+${SILT_COMMON_WGSL}
+const SILT_NONE = 255u;
+// a drawing's light by term: p the species' colour, w its wall colour, s its second colour, g warm and cool granules,
+// x absolute tints, xw tints by the wall's hue; cov how much of the pixel it covers (the composite's coverage)
+struct SiltL { p: f32, w: f32, s: f32, g: vec2f, x: vec3f, xw: vec3f, cov: f32 };
+fn siltZero() -> SiltL { return SiltL(0.0, 0.0, 0.0, vec2f(0.0), vec3f(0.0), vec3f(0.0), 0.0); }
+// what a drawing needs: the floor (the stroke) and a pixel, in its own units, its seed, LIGHT in its frame, and its
+// size (px a unit)
+struct SiltCtx { fl: f32, px: f32, seed: u32, lt: vec2f, size: f32 };
+// a catalogue species' organism (0..6), or SILT_NONE
+fn siltOrgOf(kind: u32) -> u32 {
+  let s = genomes[kind].shape;
+  return select(SILT_NONE, u32(s) - ${SILT_SHAPE0}u, s >= ${F(SILT_SHAPE0)} && s < ${F(SILT_SHAPE0 + 7)});
 }
-
-// -- outlines
-// Colonial sphere: a thin circle (the hollow ball seen through)
-fn siltColonySD(q: vec2f) -> f32 { return length(q) - 0.96; }
-// Twin jelly cell: two cells joined at a waist inside one envelope (the hull); its faint halo lies within the outline
-const SILT_HALO = 0.17;
-fn siltTwinHull(q: vec2f) -> f32 {
-  return smin(length(q - vec2f(0.36, 0.0)) - 0.56, length(q + vec2f(0.36, 0.0)) - 0.56, 0.16);
-}
-// Lens: a rigid pointed ellipse about 4.5 times as long as wide (two arcs), its tips a little blunt
-const SILT_LENS_L = 1.12;
-const SILT_LENS_W = 0.25;
-fn siltLensSD(q: vec2f) -> f32 {
-  let R = (SILT_LENS_L * SILT_LENS_L + SILT_LENS_W * SILT_LENS_W) / (2.0 * SILT_LENS_W);
-  let p = vec2f(q.x, abs(q.y));
-  let arc = length(p + vec2f(0.0, R - SILT_LENS_W)) - R;
-  return max(arc, abs(q.x) - SILT_LENS_L * 0.96);
-}
-// Spoked star: 8 to 12 fine spokes from a bright centre, a bead midway and a brighter one at each tip, a faint web
-// between the spokes at mid length. Returns the distances to the centre, the nearest spoke, its mid bead and tip bead,
-// and the web.
-struct SiltStar { core: f32, spoke: f32, mid: f32, tip: f32, web: f32 };
-fn siltStar(q: vec2f, s: vec2f) -> SiltStar {
-  let n = 8.0 + floor(s.x * 4.99);
-  let sec = TAU / n;
-  let turn = s.y * TAU;
-  let a = atan2z(q.y, q.x);
-  let k = round((a - turn) / sec);
-  let ang = k * sec + turn;
-  let dir = vec2f(cos(ang), sin(ang));
-  let r = length(q);
-  var o: SiltStar;
-  o.core = r;
-  o.spoke = sdSeg(q, dir * 0.12, dir * 0.98);
-  o.mid = length(q - dir * 0.52);
-  o.tip = length(q - dir * 1.03);
-  o.web = abs(r - 0.52 * polygonRadius(a - turn, n, 0.0));
-  return o;
-}
-fn siltStarSD(q: vec2f, s: vec2f) -> f32 {
-  let o = siltStar(q, s);
-  return min(min(min(o.core - 0.15, o.spoke - 0.024), min(o.mid - 0.05, o.tip - 0.08)), o.web - 0.008);
-}
-// Glass burr: a translucent shell of about nine lobes with short soft spines
-fn siltBurrShell(q: vec2f, s: vec2f) -> f32 {
-  let a = atan2z(q.y, q.x);
-  return length(q) - (0.66 + 0.065 * cos(a * 9.0 + s.y * TAU));
-}
-fn siltBurrSpines(q: vec2f, s: vec2f) -> f32 {
-  let a = atan2z(q.y, q.x);
-  let sp = pow(max(0.0, cos(a * 13.5 + s.x * TAU)), 2.0);
-  let spike = pow(sp, 14.0);
-  return (length(q) - (0.70 + 0.36 * spike)) * 0.45;
-}
-fn siltBurrSD(q: vec2f, s: vec2f) -> f32 { return min(siltBurrShell(q, s), siltBurrSpines(q, s)); }
-// Ciliated sphere: a round cell (membrane at 0.86) and the fringe of short hairs around it, out to 1.0
-const SILT_CILIA_IN = 0.86;
-fn siltCiliateSD(q: vec2f) -> f32 { return length(q) - 1.0; }
-// Filament: one cell of the chain, a stretch of tube along its heading (away from its mother) with rounded ends
-// that overlap its neighbours', so the chain is one long body with an unbroken double wall
-fn siltFilamentHW(x: f32) -> f32 { return 0.30; }
-fn siltFilamentSD(q: vec2f) -> f32 {
-  return sdSeg(q, vec2f(-0.78, 0.0), vec2f(0.78, 0.0)) - siltFilamentHW(q.x);
-}
-// A catalogue organism's outline for its plan, or 1e9 for a plan that is not one (Tidemote's then)
-fn siltSD(plan: u32, q: vec2f, s: vec2f) -> f32 {
-  switch (plan) {
-    case 0u: { return siltColonySD(q); }
-    case 1u: { return siltStarSD(q, s); }
-    case 2u: { return siltBurrSD(q, s); }
-    case 3u: { return siltTwinHull(q) - SILT_HALO; }
-    case 5u: { return siltLensSD(q); }
-    case 8u: { return siltCiliateSD(q); }
-    case 10u: { return siltFilamentSD(q); }
-    default: { return 1e9; }
+// a drawing's unit in its cell's radii, and how far past its radius its quad must reach
+fn siltScale(org: u32) -> f32 {
+  switch (org) {
+    case 2u: { return 1.3; }   // lens: its half-length
+    case 4u: { return 1.2; }   // glass burr: R (its body's edge at 0.72 R)
+    default: { return 1.0; }   // ciliated sphere, spoked star: R; the bodies: a radius
   }
 }
-fn siltArea(plan: u32) -> f32 {
-  switch (plan) {
-${cases((m) => f(m.area))}
-    default: { return -1.0; }
+fn siltReach(org: u32) -> f32 {
+  switch (org) {
+    case 1u: { return 1.95; }  // twin: its half of the pair's envelope and halo
+    case 2u: { return 1.45; }
+    case 4u: { return 1.4; }
+    case 5u: { return 1.2; }
+    case 6u: { return 1.6; }   // filament: to halfway along each link
+    default: { return 1.15; }
   }
 }
-fn siltEdge(plan: u32) -> f32 {
-  switch (plan) {
-${cases((m) => f(Math.min(63, m.edge) * 64 + Math.min(63, m.edge)))}
-    default: { return -1.0; }
+fn siltSums(org: u32) -> SiltL {
+  switch (org) {
+${sumCases(sums)}
+    default: { return siltZero(); }
   }
 }
-fn siltGain(plan: u32) -> f32 {
-  switch (plan) {
-${cases((m) => f(+(1 / m.mean).toFixed(4)))}
-    default: { return 1.0; }
+fn siltRingLen(org: u32) -> f32 {
+  switch (org) {
+${ringCases(sums)}
+    default: { return 6.28; }
   }
 }
 
-// -- insides
-struct SiltLook { c: f32, w: f32, t: f32, x: vec3f };
-
-// The hollow ball's cells, a near-hexagonal lattice on the sphere: at the projected point p (radius units, the ball's
-// radius R), the share of a point's light here, front and back hemisphere (the back a little dimmer). A point on the ball
-// is laid out by its arc from the middle (azimuthal-equidistant), so the lattice crowds toward the rim, where the wall
-// seen edge-on gives a double row.
-fn siltLattice(p: vec2f, R: f32, aa: f32, k: u32) -> f32 {
-  let rho = min(length(p) / R, 0.999);
-  let dir = p / max(length(p), 1e-5);
-  let th = asin(rho);
-  let spacing = 0.085;
-  let dotR = 0.016;
-  var light = 0.0;
-  for (var h = 0u; h < 2u; h++) {
-    let arc = select(th, 3.14159265 - th, h == 1u);
-    let u = dir * arc * R / spacing + select(vec2f(0.0), vec2f(0.37, 0.21), h == 1u);
-    // a hex lattice as two offset rectangular ones
-    let a = u - vec2f(round(u.x), round(u.y / 1.7320508) * 1.7320508);
-    let b0 = u - vec2f(0.5, 0.8660254);
-    let b = b0 - vec2f(round(b0.x), round(b0.y / 1.7320508) * 1.7320508);
-    let d = min(length(a), length(b)) * spacing / R;
-    // (a point seen at the rim is foreshortened across the ball: its spacing there is cos(th) of it)
-    let squash = max(sqrt(1.0 - rho * rho), 0.25);
-    light += siltDot(d * mix(1.0, squash, 0.5), dotR, aa / R) * select(1.0, 0.65, h == 1u);
+// ---- ciliate() (draft.py): ciliated sphere, R = 1
+fn siltCiliate(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let d = length(v) + 1e-6;
+  if (d > 1.25) { return o; }
+  let fl = c.fl;
+  let lit = 0.15 + 0.85 * sqr2(clamp(dot(v, c.lt) / d, 0.0, 1.0));
+  let w = max(0.010, fl);
+  o.w += exp(-sqr2(d - 1.0) / (2.0 * w * w)) * (0.010 / w) * (0.25 + 1.1 * lit);
+  // the dim see-through body, a little milkier toward one edge
+  let inside = 0.5 * (1.0 - siltTanh((d - 1.0) / max(0.01, fl)));
+  let ca = siltR(c.seed, 1u) * TAU;
+  let mk = v - 0.55 * vec2f(cos(ca), sin(ca));
+  let milky = exp(-dot(mk, mk) / (2.0 * 0.28 * 0.28));
+  o.x += inside * (0.010 + 0.07 * milky) * vec3f(0.75, 0.9, 1.0);
+  o.cov = inside;
+  // hairs: 75 short curved strokes all round
+  if (d > 0.99 && d < 1.13) {
+    let th = atan2(v.y, v.x);
+    let k0 = i32(round(th / TAU * 75.0));
+    for (var j = -4; j <= 4; j++) {
+      let k = u32((k0 + j + 750) % 75);
+      let a = TAU * (f32(k) + siltR(c.seed, 100u + k) * 0.6) / 75.0;
+      let L = 0.05 + 0.06 * siltR(c.seed, 200u + k);
+      let bend = (0.6 + 0.8 * siltR(c.seed, 300u + k)) * select(-1.0, 1.0, siltR(c.seed, 400u + k) < 0.8);
+      let t = clamp((d - 1.01) / L, 0.0, 1.0);
+      let ang = a + bend * (0.12 * t * t + 0.08 * t);
+      let past = (d - 1.01) - L * t;
+      let dd = sqrt(sqr2(siltWrap(th - ang) * d) + past * past);
+      // (its spots: max(6, its length over the scripts' floor, 0.35 px) of them)
+      let steps = max(6.0, floor(L / (0.35 * c.px)));
+      o.w += siltLine(dd, 0.004, 0.35 * (1.0 - 0.7 * t), fl, L / (steps - 1.0));
+    }
   }
-  return light;
-}
-
-fn siltColony(q: vec2f, aa: f32, rpx: f32, seed: f32) -> SiltLook {
-  var o = SiltLook(0.16, 0.0, 0.0, vec3f(0.0));
-  let r = length(q);
-  let R = 0.96;
-  let rho = r / R;
-  // the ball's cells, resolving from about 14 px a radius (where their spacing nears 1.2 px); below it their light is
-  // an even glow
-  let resolve = smoothstep(14.0, 30.0, rpx);
-  let pts = siltLattice(q, R, aa, 0u);
-  o.c += mix(0.55, 1.6 * pts, resolve) * (0.55 + 0.45 * smoothstep(0.4, 1.0, rho));
-  o.w += mix(0.20, 1.0 * pts, resolve) * (0.5 + 0.5 * smoothstep(0.5, 1.0, rho));
-  // the thin circle of the wall, brighter at the rim
-  let rim = siltLine(r - R + 0.02, 0.018, aa) + 0.25 * exp(-sqr((rho - 0.96) / 0.06));
-  o.c += 0.9 * rim;
-  o.w += 0.7 * rim;
-  // 3 to 9 daughter colonies inside: bright pigmented discs with a faint dot pattern of their own, some soft, as if out of focus
-  let nh = pcgHash(bitcast<u32>(seed * 16777216.0) ^ 0x5bd1e995u);
-  let n = 3u + nh % 7u;
-  for (var k = 0u; k < 9u; k++) {
-    if (k >= n) { break; }
-    let hk = renderHash(nh ^ (k * 2654435761u));
-    let at = sqrt((f32(k) + 0.5) / f32(n)) * 0.56 * vec2f(cos(f32(k) * 2.39996 + seed * TAU), sin(f32(k) * 2.39996 + seed * TAU));
-    let dr = 0.15 + 0.05 * hk;
-    let soft = select(0.012, 0.06, hk < 0.3);
-    let dd = length(q - at);
-    let disc = 1.0 - smoothstep(dr - soft - aa, dr + soft + aa, dd);
-    if (disc <= 0.0) { continue; }
-    let own = siltLattice((q - at) / dr * 0.96, 0.96, aa / dr, k + 1u);
-    let dots = mix(1.0, 0.8 + 0.5 * own, resolve * (1.0 - smoothstep(0.012, 0.06, soft)));
-    o.c += disc * 2.6 * dots * (0.85 + 0.3 * hk);
-    o.w += disc * 0.35;
+  // the granular mass off centre: 700 specks, most faint, a few near white (its colour: 0.35 the species', 0.65 wall)
+  let ga = siltR(c.seed, 2u) * TAU;
+  let gm = v - 0.25 * vec2f(cos(ga), sin(ga));
+  let gu = vec2f(gm.x, gm.y / 0.85);
+  if (length(gu) < 0.37) {
+    let h = 0.022106;
+    let base = vec2i(floor(gu / h));
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        let cc = base + vec2i(x, y);
+        let cs = siltCell(cc) ^ c.seed;
+        let pc = (vec2f(cc) + siltR2(cs, 11u)) * h;
+        if (length(pc) > 0.33) { continue; }
+        let dv = gm - vec2f(pc.x, 0.85 * pc.y);
+        let s = siltSplat(dot(dv, dv), 0.007, 0.08 + 0.9 * pow(siltR(cs, 13u), 8.0), fl);
+        o.p += 0.35 * s;
+        o.w += 0.65 * s;
+      }
+    }
   }
-  return o;
-}
-
-fn siltTwin(q: vec2f, aa: f32, rpx: f32, seed: f32) -> SiltLook {
-  var o = SiltLook(0.0, 0.0, 0.0, vec3f(0.0));
-  let hull = siltTwinHull(q);
-  let cells = hull + 0.08;
-  // the faint halo beyond the hull, the jelly between the envelope and the cells, the cells' pigment
-  o.c += select(0.0, 0.32 * exp(-max(hull, 0.0) / 0.07), hull > 0.0);
-  o.c += select(0.0, 0.30, hull <= 0.0 && cells > 0.0);
-  o.c += select(0.0, 0.85, cells <= 0.0);
-  // the envelope's line, the cells' wall inside it, and the straight wall between the two cells
-  let env = siltLine(hull, 0.016, aa);
-  let wall = siltLine(cells, 0.011, aa);
-  let mid = siltLine(q.x, 0.012, aa) * select(0.0, 1.0, cells < -0.02);
-  o.c += 0.9 * env + 0.6 * wall + 0.5 * mid;
-  o.w += 1.2 * env + 0.8 * wall + 0.9 * mid;
-  // fine granules in the pigment, most of its colour, one in twelve warm gold and one in twelve cool blue (rule 7)
-  if (cells < 0.0) {
-    let resolve = smoothstep(12.0, 28.0, rpx);
-    let g = q / 0.055;
-    let c = vec2i(floor(g));
-    let h = siltH(c, 77u);
-    let at = (vec2f(c) + 0.25 + 0.5 * vec2f(siltH(c, 11u), siltH(c, 12u))) * 0.055;
-    let grain = siltDot(length(q - at), 0.013, aa) * resolve * select(0.0, 1.0, h > 0.35);
-    let kind = siltH(c, 13u);
-    o.c += grain * 0.9;
-    o.w += grain * 0.6;
-    o.t += grain * select(select(0.0, -1.6, kind > 11.0 / 12.0), 1.6, kind < 1.0 / 12.0);
-  }
-  return o;
-}
-
-fn siltLens(q: vec2f, aa: f32, rpx: f32) -> SiltLook {
-  var o = SiltLook(0.0, 0.0, 0.0, vec3f(0.0));
-  let d = siltLensSD(q);
-  // translucent pigment with fine cross-striations (resolving from about 20 px a radius)
-  let stri = 0.82 + 0.18 * cos(q.x * TAU / 0.045);
-  o.c += 0.7 * mix(1.0, stri, smoothstep(20.0, 48.0, rpx)) * select(0.0, 1.0, d < 0.0);
-  // the very bright wall, its colour fringes warm outside and green inside
-  let wall = siltLine(d + 0.022, 0.016, aa);
-  o.c += 1.0 * wall;
-  o.w += 1.6 * wall;
-  o.t += 0.9 * siltLine(d + 0.004, 0.01, aa);
-  o.x += vec3f(0.25, 1.0, 0.45) * 0.6 * siltLine(d + 0.05, 0.012, aa);
-  // a bright line along the long axis, broken at the middle; a dark band across the middle with a bright point
-  let along = siltLine(q.y, 0.009, aa) * smoothstep(0.06, 0.09, abs(q.x)) * (1.0 - smoothstep(0.85, 0.95, abs(q.x)));
-  o.c += 0.5 * along;
-  o.w += 1.3 * along;
-  let band = 1.0 - 0.75 * (1.0 - smoothstep(0.035, 0.065, abs(q.x)));
-  o.c *= band;
-  o.w *= band;
-  o.w += 2.2 * siltDot(length(q), 0.028, aa);
-  return o;
-}
-
-fn siltStarLook(q: vec2f, s: vec2f, aa: f32) -> SiltLook {
-  var o = SiltLook(0.0, 0.0, 0.0, vec3f(0.0));
-  let st = siltStar(q, s);
-  let spoke = siltLine(st.spoke, 0.02, aa);
-  let mid = siltDot(st.mid, 0.045, aa);
-  let tip = siltDot(st.tip, 0.07, aa);
-  let web = siltLine(st.web, 0.006, aa) * smoothstep(0.2, 0.35, st.core);
-  o.c += 1.0 * spoke + 1.4 * mid + 1.9 * tip + 0.45 * web;
-  o.w += 0.5 * spoke + 0.8 * mid + 1.4 * tip + 0.15 * web;
-  // the bright centre
-  o.c += 1.6 * exp(-sqr(st.core / 0.16));
-  o.w += 5.0 * exp(-sqr(st.core / 0.11));
-  return o;
-}
-
-fn siltBurr(q: vec2f, s: vec2f, aa: f32, rpx: f32) -> SiltLook {
-  var o = SiltLook(0.0, 0.0, 0.0, vec3f(0.0));
-  let shell = siltBurrShell(q, s);
-  let r = length(q);
-  let a = atan2z(q.y, q.x);
-  // the translucent shell, a glassy mesh shading it, brighter toward its lobed edge
-  let mesh = mix(1.0, 0.55 + 0.9 * siltNoise(q * 7.0, 31u), smoothstep(12.0, 30.0, rpx));
-  o.c += select(0.0, 0.62 * mesh, shell < 0.0) + 0.6 * siltLine(shell + 0.03, 0.05, aa);
-  // the short soft spines
-  o.c += select(0.0, 0.55, shell >= 0.0) * smoothstep(0.0, -0.05, siltBurrSpines(q, s));
-  // a glowing white core with faint rays
-  o.c += 1.2 * exp(-sqr(r / 0.22));
-  o.w += 3.6 * exp(-sqr(r / 0.13));
-  let rays = exp(-sqr(sin((a - s.y * TAU) * 4.0) * r / 0.012)) * exp(-r / 0.35) * smoothstep(0.08, 0.16, r);
-  o.w += 0.9 * rays * smoothstep(10.0, 24.0, rpx);
-  return o;
-}
-
-fn siltCiliate(q: vec2f, s: vec2f, aa: f32, rpx: f32, seed: f32) -> SiltLook {
-  var o = SiltLook(0.0, 0.0, 0.0, vec3f(0.0));
-  let r = length(q);
-  let inside = select(0.0, 1.0, r < SILT_CILIA_IN);
-  // clear and dark inside, a soft pale haze toward the light
-  o.c += 0.03 * inside;
-  o.w += (0.03 + 0.12 * exp(-sqr(length(q - TO_LIGHT * 0.35) / 0.45))) * inside;
-  // a hairline membrane, brighter on the lit side
-  let lit = 0.35 + 0.9 * max(0.0, dot(q / max(r, 1e-4), TO_LIGHT));
-  let mem = siltLine(r - SILT_CILIA_IN + 0.012, 0.009, aa) * lit;
-  o.c += 0.8 * mem;
-  o.w += 1.1 * mem;
-  let resolve = smoothstep(12.0, 30.0, rpx);
-  // the fringe: short hairs from the membrane, mostly outward, each bent a little to one side and fading at its tip;
-  // below about 12 px a radius they merge into a faint ring
-  let a = atan2z(q.y, q.x);
-  let nh = 72.0;
-  let ai = floor(a / TAU * nh + 0.5);
-  let hh = renderHash(bitcast<u32>(i32(ai) + 4096) ^ 0x9e37u);
-  let along = (r - SILT_CILIA_IN) / (0.995 - SILT_CILIA_IN);
-  let lean = (0.25 + 0.35 * hh) * along * along;
-  let off = (a - (ai + lean * 1.2) * TAU / nh) * r;
-  let hair = siltLine(off, 0.006, aa) * smoothstep(-0.02, 0.05, along) * (1.0 - smoothstep(0.6, 1.0, along)) * (0.6 + 0.4 * hh);
-  let fringe = mix(0.3 * exp(-sqr((along - 0.3) / 0.35)) * select(0.0, 1.0, along > 0.0), hair, resolve) * lit;
-  o.c += 0.9 * fringe;
-  o.w += 0.6 * fringe;
-  // an off-centre granular mass: specks whose brightness is drawn steeply, most faint and a few near white
-  let mc = vec2f(0.24 + 0.1 * s.x, 0.04 - 0.1 * s.y);
-  let mm = 1.0 - smoothstep(0.26, 0.33, length(q - mc));
-  if (mm > 0.0) {
-    let g = q / 0.032;
-    let c = vec2i(floor(g));
-    let at = (vec2f(c) + 0.2 + 0.6 * vec2f(siltH(c, 21u), siltH(c, 22u))) * 0.032;
-    let b = pow(siltH(c, 23u), 5.0);
-    let speck = siltDot(length(q - at), 0.011, aa) * mm;
-    o.c += mix(0.5 * mm, speck * (0.4 + 2.4 * b), resolve);
-    o.w += speck * 2.2 * b * resolve;
-  }
-  // two or three ring-shaped vacuoles
-  let nv = select(2u, 3u, renderHash(bitcast<u32>(seed * 16777216.0) ^ 0x2545u) > 0.5);
+  // vacuoles: three thin rings with dark middles, across from the mass
+  let va = ga + 3.14159265 * (0.6 + 0.8 * siltR(c.seed, 3u));
+  let vc = 0.45 * vec2f(cos(va), sin(va));
   for (var k = 0u; k < 3u; k++) {
-    if (k >= nv) { break; }
-    let vc = vec2f(-0.40 + 0.17 * f32(k), 0.02 + select(0.0, 0.16, k == 2u));
-    let ring = siltLine(length(q - vc) - 0.095, 0.014, aa);
-    o.c += 0.9 * ring;
-    o.w += 0.8 * ring;
+    let rv = 0.07 + 0.05 * siltR(c.seed, 20u + k);
+    let dv = v - (vc + 0.06 * vec2f(siltN(c.seed, 30u + k), siltN(c.seed, 40u + k)));
+    if (max(abs(dv.x), abs(dv.y)) < 1.4 * rv) {
+      o.w += exp(-sqr2(length(dv) - rv) / (2.0 * sqr2(max(0.012, fl)))) * 0.55;
+    }
   }
-  // sparse dust
-  let gd = q / 0.11;
-  let cd = vec2i(floor(gd));
-  if (siltH(cd, 41u) > 0.8) {
-    let at = (vec2f(cd) + 0.2 + 0.6 * vec2f(siltH(cd, 42u), siltH(cd, 43u))) * 0.11;
-    let dust = siltDot(length(q - at), 0.009, aa) * inside * resolve;
-    o.c += 0.9 * dust;
-    o.w += 0.5 * dust;
+  // sparse dust: 90 specks
+  if (d < 0.96) {
+    let h = 0.17195;
+    let base = vec2i(floor(v / h));
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        let cc = base + vec2i(x, y);
+        let cs = siltCell(cc) ^ (c.seed * 3u + 17u);
+        let pc = (vec2f(cc) + siltR2(cs, 51u)) * h;
+        if (length(pc) > 0.92) { continue; }
+        let dv = v - pc;
+        o.w += siltSplat(dot(dv, dv), 0.005, 0.05 + 0.5 * pow(siltR(cs, 53u), 6.0), fl);
+      }
+    }
   }
   return o;
 }
 
-fn siltFilament(q: vec2f, aa: f32) -> SiltLook {
-  var o = SiltLook(0.0, 0.0, 0.0, vec3f(0.0));
-  let d = siltFilamentSD(q);
-  // dim inside, with a faint line along it
-  o.c += select(0.0, 0.28, d < 0.0);
-  let line = siltLine(q.y, 0.008, aa) * select(0.0, 1.0, d < -0.04);
-  o.c += 0.25 * line;
-  o.w += 0.3 * line;
-  // the bright double wall
-  let w1 = siltLine(d + 0.014, 0.013, aa);
-  let w2 = siltLine(d + 0.065, 0.010, aa) * smoothstep(0.08, 0.14, siltFilamentHW(q.x));
-  // (the caps' walls fade where a neighbour's tube overlaps, so the chain shows no cross walls; a chain's ends keep a
-  // dimmer cap)
-  let cap = 1.0 - 0.65 * smoothstep(0.72, 0.95, abs(q.x));
-  o.c += (0.9 * w1 + 0.6 * w2) * cap;
-  o.w += (1.3 * w1 + 0.9 * w2) * cap;
+// ---- lens() (draft.py): a = 1, x along its length
+fn siltLensSD(v: vec2f) -> f32 {
+  let b = 1.0 / 4.5;
+  let k = 0.22 * b;
+  let a2 = 1.0 - k;
+  let b2 = b - k;
+  let rho = (a2 * a2 + b2 * b2) / (2.0 * b2);
+  return max(length(vec2f(v.x, v.y - (rho - b2))) - rho, length(vec2f(v.x, v.y + (rho - b2))) - rho) - k;
+}
+fn siltLens(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  if (abs(v.x) > 1.08 || abs(v.y) > 1.08) { return o; }
+  let fl = c.fl;
+  let b = 1.0 / 4.5;
+  let sdf = siltLensSD(v);
+  let w = max(0.035 * b, fl);
+  let dlt = 1.1 * w;
+  let k = 0.035 * b / w;
+  let r0 = exp(-sdf * sdf / (2.0 * w * w)) * k;
+  let rp = exp(-sqr2(sdf - dlt) / (2.0 * w * w)) * k;
+  let rm = exp(-sqr2(sdf + dlt) / (2.0 * w * w)) * k;
+  let n = vec2f(v.x, v.y * 4.5);
+  let lit = 0.55 + 0.45 * clamp(dot(n, c.lt) / (length(n) + 1e-6), 0.0, 1.0);
+  // the bright wall, fringed: warmer outside, greener inside
+  o.xw += vec3f(0.35 * rp + 0.55 * r0, 0.60 * rm + 1.0 * r0, 0.30 * rp + 1.0 * r0) * (2.6 * lit);
+  let inside = 0.5 * (1.0 - siltTanh(sdf / max(w, fl)));
+  o.cov = inside;
+  // the translucent valve, finely striated across, dark across the middle
+  let striae = 1.0 + 0.35 * cos(TAU * v.x / max(0.022, 2.2 * fl));
+  let band = 1.0 - 0.85 * exp(-sqr2(v.x / 0.07));
+  o.p += inside * 0.30 * striae * band;
+  // the bright line along it, broken at the middle, a faint companion each side
+  let wl = max(0.012 * b, fl);
+  let span = smoothstep(0.06 - c.px, 0.06 + c.px, abs(v.x)) * (1.0 - smoothstep(0.88 - c.px, 0.88 + c.px, abs(v.x)));
+  let wav = 0.01 * b * sin(v.x / 0.2);
+  var lines = 0.9 * exp(-sqr2(v.y - wav) / (2.0 * wl * wl));
+  lines += 0.18 * exp(-sqr2(v.y - 0.22 * b - wav) / (2.0 * wl * wl));
+  lines += 0.18 * exp(-sqr2(v.y + 0.22 * b - wav) / (2.0 * wl * wl));
+  o.x += lines * span * inside * vec3f(0.85, 0.95, 1.0);
+  // the central nodule
+  o.x += siltSplat(dot(v, v), 0.06 * b, 0.8, fl) * vec3f(0.9, 0.95, 1.0);
   return o;
 }
 
-// A catalogue organism's light at q (its own frame), r px a radius (aa: a pixel in radii), as cellColor composes a
-// cell's light: its mean over the outline 1 (siltGain)
-fn siltLook(plan: u32, q: vec2f, s: vec2f, rpx: f32, aa: f32, seed: f32) -> SiltLook {
-  var o: SiltLook;
-  switch (plan) {
-    case 0u: { o = siltColony(q, aa, rpx, seed); }
-    case 1u: { o = siltStarLook(q, s, aa); }
-    case 2u: { o = siltBurr(q, s, aa, rpx); }
-    case 3u: { o = siltTwin(q, aa, rpx, seed); }
-    case 5u: { o = siltLens(q, aa, rpx); }
-    case 8u: { o = siltCiliate(q, s, aa, rpx, seed); }
-    default: { o = siltFilament(q, aa); }
+// ---- spokestar() (draft2.py): R = 1, 10 to 12 spokes
+fn siltStarN(seed: u32) -> f32 { return 10.0 + floor(siltR(seed, 5u) * 2.999); }
+fn siltStar(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let d = length(v);
+  if (d > 1.1) { return o; }
+  let fl = c.fl;
+  // the bright centre and its ring
+  o.x += siltSplat(d * d, 0.06, 3.0, fl) * vec3f(1.0, 1.0, 0.95);
+  var rw = 0.012;
+  var lv = 0.5;
+  if (rw < fl) { lv *= rw / fl; rw = fl; }
+  o.w += exp(-sqr2(d - 0.14) / (2.0 * rw * rw)) * lv;
+  o.cov = 0.5 * (1.0 - siltTanh((d - 0.14) / max(0.012, fl)));
+  let n = siltStarN(c.seed);
+  let a0 = siltR(c.seed, 6u) * TAU;
+  let sec = TAU / n;
+  let k0 = i32(round(siltWrap(atan2(v.y, v.x) - a0) / sec));
+  let wsig = max(0.004, fl);
+  for (var j = -1; j <= 1; j++) {
+    let k = u32((k0 + j + 3 * i32(n)) % i32(n));
+    let a = a0 + sec * f32(k) + 0.04 * siltN(c.seed, 60u + k);
+    let L = 0.85 + 0.15 * siltR(c.seed, 70u + k);
+    let u = vec2f(cos(a), sin(a));
+    let sp = siltSeg(v, 0.14 * u, L * u);
+    o.w += siltLine(sp.x, 0.006, 0.12, fl, siltStep(0.006, c.px));
+    // a bead midway, a brighter one at the tip
+    let m = v - 0.5 * L * u;
+    let e = v - L * u;
+    o.p += siltSplat(dot(m, m), 0.012, 0.9, fl) + siltSplat(dot(e, e), 0.018, 2.0, fl);
+    // the faint web to the next spoke, at mid length
+    let wb = siltSeg(v, 0.5 * L * u, 0.5 * L * vec2f(cos(a + sec), sin(a + sec)));
+    o.p += siltLine(wb.x, wsig, 0.05, fl, siltStep(wsig, c.px));
   }
-  let k = siltGain(plan);
-  return SiltLook(o.c * k, o.w * k, o.t * k, o.x * k);
+  return o;
 }
+
+// ---- burr() (draft2.py): R = 1
+fn siltBurrEdge(a: f32) -> f32 { return 0.72 * (1.0 + 0.07 * cos(9.0 * a + 1.3)); }
+fn siltBurr(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let d = length(v) + 1e-6;
+  if (d > 1.15) { return o; }
+  let fl = c.fl;
+  let ang = atan2(v.y, v.x);
+  let edge = siltBurrEdge(ang);
+  let inside = 0.5 * (1.0 - siltTanh((d - edge) / max(0.03, fl)));
+  let rw = max(0.025, fl);
+  let rim = exp(-sqr2(d - edge) / (2.0 * rw * rw)) * (0.025 / rw);
+  let tex = 1.0 + 0.4 * cos(d / max(0.05, 2.0 * fl)) * cos(5.0 * ang);
+  o.p += inside * 0.16 * tex + rim * 0.45;
+  o.cov = inside;
+  // 70 short soft spines
+  let ssig = max(0.012, fl);
+  let k0 = i32(floor(siltWrap(ang) / TAU * 70.0 + 70.0));
+  for (var j = -1; j <= 1; j++) {
+    let k = u32((k0 + j + 140) % 70);
+    let a = TAU * (f32(k) + siltR(c.seed, 500u + k)) / 70.0;
+    let e = siltBurrEdge(a);
+    let L = 0.15 + 0.17 * siltR(c.seed, 600u + k);
+    let u = vec2f(cos(a), sin(a));
+    let sp = siltSeg(v, e * u, (e + L) * u);
+    o.p += siltLine(sp.x, ssig, 0.18 * (1.0 - sp.y), fl, siltStep(ssig, c.px));
+  }
+  // the glowing core, and eight rays from it
+  o.x += siltSplat(d * d, 0.10, 2.2, fl) * vec3f(1.0, 0.98, 0.9);
+  if (d < 0.65) {
+    let r0 = i32(round(siltWrap(ang - 0.2) / (TAU / 8.0)));
+    for (var j = -1; j <= 1; j++) {
+      let a = TAU * f32(r0 + j) / 8.0 + 0.2;
+      let sp = siltSeg(v, vec2f(0.0), 0.6 * vec2f(cos(a), sin(a)));
+      o.w += siltLine(sp.x, 0.01, 0.25 * (1.0 - sp.y), fl, siltStep(0.01, c.px));
+    }
+  }
+  return o;
+}
+
+// ---- twin() (draft2.py): its lobes' R = 1, U along the pair, the lobes at +-0.465 (split 0.75)
+const SILT_TWIN_OFF = 0.465;
+fn siltTwinSD(v: vec2f) -> f32 {
+  let d1 = length(v - vec2f(SILT_TWIN_OFF, 0.0));
+  let d2 = length(v + vec2f(SILT_TWIN_OFF, 0.0));
+  let k = 0.25;
+  let h = clamp(0.5 + 0.5 * (d2 - d1) / k, 0.0, 1.0);
+  return d2 * (1.0 - h) + d1 * h - k * h * (1.0 - h) - 1.0;
+}
+fn siltTwin(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let fl = c.fl;
+  let sdf = siltTwinSD(v);
+  if (sdf > 0.45) { return o; }
+  let w = max(0.02, fl);
+  let jelly = exp(-sqr2(sdf - 0.22) / (2.0 * 0.05 * 0.05)) * 0.25;
+  let hull = exp(-sdf * sdf / (2.0 * w * w)) * 0.75 * (0.02 / w);
+  let inside = 0.5 * (1.0 - siltTanh(sdf / w));
+  let wl = exp(-v.x * v.x / (2.0 * w * w)) * select(0.0, 1.0, abs(v.y) < 0.8) * inside * 0.4;
+  o.w += jelly + hull + wl + inside * 0.05;
+  o.cov = inside;
+  // each cell's granules: 900 min(1, R / 60) + 40 within 0.78 R of its middle (R in the scripts' supersampled px),
+  // 1 in 12 warm, 1 in 12 cool, the rest its pigment (the +U cell's its second colour)
+  let side = select(-1.0, 1.0, v.x >= 0.0);
+  let gc = v - vec2f(side * SILT_TWIN_OFF, 0.0);
+  if (length(gc) < 0.81) {
+    let n = 900.0 * min(1.0, 2.0 * c.size / 60.0) + 40.0;
+    let h = 0.04508;
+    let base = vec2i(floor(gc / h));
+    for (var y = -1; y <= 1; y++) {
+      for (var x = -1; x <= 1; x++) {
+        let cc = base + vec2i(x, y);
+        let cs = siltCell(cc) ^ (c.seed + select(0u, 0x5bd1e995u, side > 0.0));
+        if (siltR(cs, 71u) * 940.0 > n) { continue; }
+        let pc = (vec2f(cc) + siltR2(cs, 73u)) * h;
+        if (length(pc) > 0.78 || side * (pc.x + side * SILT_TWIN_OFF) < 0.05) { continue; }
+        let dv = gc - pc;
+        let s = siltSplat(dot(dv, dv), 0.008, (0.10 + 1.2 * pow(siltR(cs, 75u), 6.0)) * (0.85 + 0.3 * siltR(cs, 77u)), fl);
+        let kk = siltR(cs, 79u);
+        if (kk < 1.0 / 12.0) { o.g.x += s; }
+        else if (kk < 2.0 / 12.0) { o.g.y += s; }
+        else if (side > 0.0) { o.s += s; }
+        else { o.p += s; }
+      }
+    }
+  }
+  return o;
+}
+
+// ---- colony() (draft.py), a cell's share, in radii: its lattice points (its part of the sphere's cells, seen
+// through, the back half dimmer and softer; planes: the kin it keeps to its side of, xy a normal and z where) and, well
+// fed (dg), a daughter colony, a bright pigmented disc (1 in 9 violet). As many cells per area as the script's 1700 on
+// its sphere, a colony's cell (a simulated one) about 0.29 of the colony's radius across.
+const SILT_LATTICE = 0.30;
+const SILT_CELLSIG = 0.0157;
+fn siltColony(v: vec2f, c: SiltCtx, planes: array<vec3f, 9>, nPlanes: u32, dg: f32) -> SiltL {
+  var o = siltZero();
+  var pl = planes;
+  let fl = c.fl;
+  let hy = SILT_LATTICE * 0.8660254;
+  let row = i32(round(v.y / hy));
+  for (var j = -1; j <= 1; j++) {
+    let r = row + j;
+    let shift = select(0.0, 0.5, (r & 1) != 0);
+    let col = i32(round(v.x / SILT_LATTICE - shift));
+    for (var i = -1; i <= 1; i++) {
+      let cc = vec2i(col + i, r);
+      let cs = siltCell(cc) ^ c.seed;
+      let pt = vec2f((f32(cc.x) + shift) * SILT_LATTICE, f32(r) * hy) + 0.06 * SILT_LATTICE * (siltR2(cs, 81u) * 2.0 - 1.0);
+      if (dot(pt, pt) > 1.0) { continue; }
+      var ok = true;
+      for (var q = 0u; q < nPlanes; q++) { if (dot(pt, pl[q].xy) > pl[q].z) { ok = false; } }
+      if (!ok) { continue; }
+      let back = siltR(cs, 83u) < 0.5;
+      let dv = v - pt;
+      o.w += siltSplat(dot(dv, dv), SILT_CELLSIG * select(1.0, 1.5, back), select(1.6, 0.55, back) * (0.8 + 0.4 * siltR(cs, 85u)), fl);
+    }
+  }
+  if (dg > 0.0) {
+    let rd = 0.38 + 0.21 * siltR(c.seed, 90u);
+    let ca = siltR(c.seed, 91u) * TAU;
+    let dc = 0.3 * siltR(c.seed, 92u) * vec2f(cos(ca), sin(ca));
+    let pick = u32(siltR(c.seed, 93u) * 4.0);
+    let blur = max(select(select(0.04, 0.12, pick == 2u), 0.25, pick == 3u) * rd, fl);
+    let violet = siltR(c.seed, 94u) < 1.0 / 9.0;
+    let level = select(0.55, 0.18, violet);
+    let tint = select(0.85 + 0.25 * siltR(c.seed, 95u), 0.6, violet);
+    let dd = length(v - dc);
+    let disc = 0.5 * (1.0 - siltTanh((dd - rd) / (1.2 * blur)));
+    let rim = exp(-sqr2(dd - 0.92 * rd) / (2.0 * sqr2(max(0.06 * rd, blur))));
+    var val = disc * level * (0.75 + 0.25 * clamp(dd / rd, 0.0, 1.0)) + 0.25 * level * rim;
+    // its own cells, faint, only where they can be resolved (rd over 20 of the scripts' supersampled px)
+    if (2.0 * rd * c.size > 20.0 && dd < 0.95 * rd) {
+      let h = 0.152 * rd;
+      let base = vec2i(floor((v - dc) / h));
+      for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+          let cc = base + vec2i(x, y);
+          let cs = siltCell(cc) ^ (c.seed * 5u + 3u);
+          let pc = (vec2f(cc) + siltR2(cs, 97u)) * h;
+          if (length(pc) > 0.9 * rd) { continue; }
+          let dv = v - dc - pc;
+          val += siltSplat(dot(dv, dv), max(0.03 * rd, 0.6 * blur), 0.35, fl);
+        }
+      }
+    }
+    if (violet) { o.s += val * tint * dg; } else { o.p += val * tint * dg; }
+  }
+  return o;
+}
+
+// ---- filament() (draft2.py), a cell's stretch, in radii: its links to its mother and its daughter (offsets, zero
+// for none) as one tube of halfwidth SILT_FIL_W, tapered by where along the chain each point lies (t: 0 at its first
+// cell's end, 1 at its last's; the cell's own place depth of n cells)
+const SILT_FIL_W = 0.42;
+fn siltFilHalf(t: f32) -> f32 {
+  let base = select(1.0, sqrt(clamp(t / 0.08, 0.0, 1.0)), t < 0.08);
+  let tip = select(1.0, 1.0 - 0.85 * pow(max(t - 0.6, 0.0) / 0.4, 1.3), t > 0.6);
+  return SILT_FIL_W * base * tip;
+}
+// the nearest point of the cell's stretch: its distance from the middle line, and where along the chain (t)
+fn siltFilNear(v: vec2f, mom: vec2f, kid: vec2f, depth: f32, n: f32) -> vec2f {
+  let hasM = dot(mom, mom) > 1e-6;
+  let hasK = dot(kid, kid) > 1e-6;
+  // an end runs on past its cell, half a link (its neighbour's, turned around)
+  let up = select(select(vec2f(-0.85, 0.0), -kid, hasK), mom, hasM);
+  let down = select(select(vec2f(0.85, 0.0), -mom, hasM), kid, hasK);
+  let a = siltSeg(v, vec2f(0.0), 0.5 * up);
+  let b = siltSeg(v, vec2f(0.0), 0.5 * down);
+  let ta = (depth + 0.5 - 0.5 * a.y) / n;
+  let tb = (depth + 0.5 + 0.5 * b.y) / n;
+  return select(vec2f(b.x, tb), vec2f(a.x, ta), a.x < b.x);
+}
+// whether v is on the cell's side of the halfway point along each link (the next cell draws the rest)
+fn siltFilMine(v: vec2f, mom: vec2f, kid: vec2f) -> bool {
+  return (dot(mom, mom) < 1e-6 || dot(v, mom) <= 0.5 * dot(mom, mom)) && (dot(kid, kid) < 1e-6 || dot(v, kid) <= 0.5 * dot(kid, kid));
+}
+fn siltFilament(v: vec2f, c: SiltCtx, mom: vec2f, kid: vec2f, depth: f32, n: f32) -> SiltL {
+  var o = siltZero();
+  if (!siltFilMine(v, mom, kid)) { return o; }
+  let fl = c.fl;
+  let near = siltFilNear(v, mom, kid, depth, n);
+  let t = near.y;
+  if (t < 0.0 || t > 1.0) { return o; }
+  let R = SILT_FIL_W;
+  let sdf = near.x - siltFilHalf(t);
+  let w = max(0.10 * R, fl);
+  let wall = exp(-sdf * sdf / (2.0 * w * w)) * (0.10 * R / w);
+  let inside = 0.5 * (1.0 - siltTanh(sdf / w));
+  o.w += wall * 0.9;
+  o.p += inside * 0.12;
+  // a faint gut line
+  o.p += exp(-near.x * near.x / (2.0 * sqr2(max(0.15 * R, fl)))) * inside * select(0.0, 0.25, t > 0.1 && t < 0.7);
+  o.cov = inside;
+  return o;
+}
+`;
+export const SILT_ORGANISMS_WGSL = siltOrganismsWGSL();
+
+// A catalogue species' cell in Tidemote's point pipeline (needs from DRAW_WGSL: PO, Particle, view, detailLOD,
+// localPoint, renderHash, SPRITE_COVER); siltColor takes cellColor's place for it in pointColor
+export const SILT_DRAW_WGSL = /* wgsl */ `// i18n-ignore (WGSL)
+// ---- SILT's organisms drawn (src/silt/organisms.js)
+// A drawing's light as colours: SILT_REF scales the absolute tints with the colour's brightness
+fn siltRgb(L: SiltL, col: vec3f, wall: vec3f, second: vec3f, xs: f32) -> vec3f {
+  let mean = (col.r + col.g + col.b) / 3.0;
+  let wn = wall / max(max(wall.r, max(wall.g, wall.b)), 1e-6);
+  return col * L.p + wall * L.w + second * L.s + (vec3f(1.15, 0.98, 0.75) * L.g.x + vec3f(0.75, 0.9, 1.2) * L.g.y) * mean
+    + (L.x + L.xw * wn) * xs;
+}
+// the kin a colony's cell keeps its lattice to its side of (its contacts, its bonds' halfway points)
+struct SiltPlanes { p: array<vec3f, 9>, n: u32 };
+fn siltPlanes(i: PO) -> SiltPlanes {
+  var o: SiltPlanes;
+  o.n = 0u;
+  for (var c = 0u; c < 6u; c++) {
+    let word = select(i.contact2[c % 3u], i.contact[c % 3u], c < 3u);
+    if ((word >> 31u) == 0u) { break; }
+    if ((word & 0x40000000u) == 0u) { continue; }
+    let ang = f32(word & 4095u) * (TAU / 4096.0);
+    let t = f32((word >> 12u) & 1023u) * (2.5 / 1023.0);
+    o.p[o.n] = vec3f(cos(ang), sin(ang), t);
+    o.n++;
+  }
+  for (var b = 0u; b < 3u; b++) {
+    let d = unpack2x16float(i.bondOffset[b]);
+    let l2 = dot(d, d);
+    if (l2 < 1e-6) { continue; }
+    let l = sqrt(l2);
+    o.p[o.n] = vec3f(d / l, 0.5 * l);
+    o.n++;
+  }
+  return o;
+}
+fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
+  let px = i.geom.x;
+  let lod = detailLOD(min(px, view.pointSize));
+  if (lod <= 0.0) { return vec4f(i.col * far, far * SPRITE_COVER); }
+  let col = i.col;
+  let lum = max(dot(col, SILT_LUMA), 1e-6);
+  // rule 1: the outline ring until 6 px a radius, the full drawing in from 6 to 9 px; rule 3: its walls' colour
+  let full = smoothstep(6.0, 9.0, px);
+  let wall = siltWall(col, mix(0.85, 0.45, full));
+  let second = siltSecond(col);
+  let xs = lum / SILT_REF;
+  let seed = u32(renderHash(p.id) * 16777215.0);
+  let dir = i.geom.zw;
+  let unit = siltScale(org);
+  // a pixel and the stroke, in the drawing's units
+  let pxu = 1.0 / (px * unit);
+  var ctx = SiltCtx(SILT_STROKE * pxu, pxu, seed, SILT_LIGHT, px * unit);
+  var L = siltZero();
+  var sums = siltSums(org);
+  // how much of its drawing the cell holds, in the drawing's units squared against radii (the twin's lobes squared,
+  // halved for a pair; the filament's length)
+  var area = unit * unit;
+  // the middle tier: the outline's distance (radii), or a colony cell's part evenly lit
+  var sd = 1e9;
+  var even = 0.0;
+  let uv = i.uv;
+  switch (org) {
+    case 0u: {
+      let pl = siltPlanes(i);
+      let dg = smoothstep(0.7, 0.95, i.neck.w);
+      L = siltColony(uv, ctx, pl.p, pl.n, dg);
+      var mine = select(0.0, 1.0, dot(uv, uv) < 1.0);
+      for (var q = 0u; q < pl.n; q++) { if (dot(uv, pl.p[q].xy) > pl.p[q].z) { mine = 0.0; } }
+      L.cov = mine;
+      sums.p += dg * ${F(SILT_SUMS.colony.dp)} * 8.0 / 9.0;
+      sums.s += dg * ${F(SILT_SUMS.colony.ds)} / 9.0;
+      even = mine;
+    }
+    case 1u: {
+      // the twin it makes with its partner (morph.x 1 paired, morph.y the partner's seed; bond 0 its offset): its half
+      // (the lower seed's the -U half), or, alone, the whole twin about itself
+      let o = unpack2x16float(i.bondOffset[0]);
+      let paired = i.morph.x > 0.5 && dot(o, o) > 1e-4;
+      var mid = vec2f(0.0);
+      var ax = dir;
+      var R = 1.0 / (1.0 + SILT_TWIN_OFF);
+      var side = 0.0;
+      var pairSeed = seed;
+      let own = renderHash(p.id);
+      if (paired) {
+        let dl = length(o);
+        let first = own < i.morph.y;
+        ax = select(-o, o, first) / dl;
+        mid = 0.5 * o;
+        R = (0.5 * dl + 1.0) / (1.0 + SILT_TWIN_OFF);
+        side = select(1.0, -1.0, first);
+        pairSeed = u32(renderHash(u32(min(own, i.morph.y) * 16777215.0) ^ u32(max(own, i.morph.y) * 4194303.0)) * 16777215.0);
+      }
+      let w = localPoint(uv - mid, ax) / R;
+      ctx = SiltCtx(SILT_STROKE / (px * R), 1.0 / (px * R), pairSeed, SILT_LIGHT, px * R);
+      if (side == 0.0 || w.x * side >= 0.0) {
+        L = siltTwin(w, ctx);
+        sd = siltTwinSD(w) * R;
+      }
+      area = R * R * select(1.0, 0.5, paired);
+    }
+    case 2u: {
+      let w = localPoint(uv, dir) / unit;
+      L = siltLens(w, ctx);
+      sd = siltLensSD(w) * unit;
+    }
+    case 3u: {
+      let w = localPoint(uv, dir) / unit;
+      L = siltStar(w, ctx);
+      // (its outline: its centre's ring and its spokes)
+      let n = siltStarN(seed);
+      let a0 = siltR(seed, 6u) * TAU;
+      let a = a0 + TAU / n * round(siltWrap(atan2(w.y, w.x) - a0) / (TAU / n));
+      let u = vec2f(cos(a), sin(a));
+      sd = min(abs(length(w) - 0.14), siltSeg(w, 0.14 * u, 0.92 * u).x) * unit;
+    }
+    case 4u: {
+      let w = localPoint(uv, dir) / unit;
+      L = siltBurr(w, ctx);
+      sd = (length(w) - siltBurrEdge(atan2(w.y, w.x))) * unit;
+    }
+    case 5u: {
+      let w = localPoint(uv, dir);
+      // (the ciliate's light in the image's frame, turned into its own)
+      ctx.lt = localPoint(SILT_LIGHT, dir);
+      L = siltCiliate(w, ctx);
+      sd = length(w) - 1.0;
+    }
+    default: {
+      // the filament (morph.x its depth along the chain, morph.y the chain's last; bonds 0 and 1 its mother and
+      // daughter)
+      let mom = unpack2x16float(i.bondOffset[0]);
+      let kid = unpack2x16float(i.bondOffset[1]);
+      let n = max(i.morph.y + 1.0, 1.0);
+      L = siltFilament(uv, ctx, mom, kid, i.morph.x, n);
+      let near = siltFilNear(uv, mom, kid, i.morph.x, n);
+      if (siltFilMine(uv, mom, kid) && near.y >= 0.0 && near.y <= 1.0) { sd = near.x - siltFilHalf(near.y); }
+      // (its share of the tube: half of each link)
+      area = 0.5 * (select(0.85, length(mom), dot(mom, mom) > 1e-6) + select(0.85, length(kid), dot(kid, kid) > 1e-6));
+    }
+  }
+  // light conserved: the drawing's sum is the sprite's, pi/3 of its colour
+  let lightTo = 1.0471976 * lum;
+  let sumLum = max(dot(siltRgb(sums, col, wall, second, xs), SILT_LUMA) * area, 1e-6);
+  let rgbFull = siltRgb(L, col, wall, second, xs) * (lightTo / sumLum);
+  // the middle tier: its outline as a ring of Tidemote's stroke, in its wall's colour, its light the sprite's
+  let fl = SILT_STROKE / px;
+  var rgbRing = vec3f(0.0);
+  var covRing = 0.0;
+  if (full < 1.0) {
+    if (org == 0u) {
+      rgbRing = col * (lightTo / lum) * even / 3.14159265;
+      covRing = even;
+    } else {
+      let len = siltRingLen(org) * select(unit, sqrt(area), org == 1u) * select(1.0, area, org == 6u);
+      rgbRing = wall * exp(-sd * sd / (2.0 * fl * fl)) * (lightTo / (max(dot(wall, SILT_LUMA), 1e-6) * max(len, 0.1) * fl * SILT_RT2PI));
+      covRing = 0.5 * (1.0 - siltTanh(sd / fl));
+    }
+  }
+  let rgb = mix(rgbRing, rgbFull, full);
+  let cv = clamp(mix(covRing, L.cov, full), 0.0, 1.0);
+  return vec4f(mix(i.col * far, rgb, lod), mix(far * SPRITE_COVER, cv, lod));
+}
+`;
+
+// What a catalogue cell's record carries for its body, from pointCell (DRAW_WGSL) to siltColor: a twin's partner (its
+// offset in bonds0[0], morph.x 1 and morph.y its seed), a filament's mother and daughter (bonds0[0] and [1], morph.x
+// its depth along the chain, morph.y the chain's last depth). Needs: intent, bondsIn, parts, swayAt, swayFresh,
+// drawnPosWith, wrapd, view, renderHash.
+export const SILT_BODY_WGSL = /* wgsl */ `// i18n-ignore (WGSL)
+// ---- SILT's bodies, for a catalogue cell's drawing (src/silt/organisms.js)
+fn siltMother(ii: u32, k: u32) -> u32 {
+  let m = intent[ii].z;
+  if (m < arrayLength(&parts) && m != ii && parts[m].kind == k) { return m; }
+  return 0xffffffffu;
+}
+fn siltChild(ii: u32, k: u32) -> u32 {
+  let inN = min(bondsIn[ii * 5u], 4u);
+  for (var c = 0u; c < inN; c++) {
+    let j = bondsIn[ii * 5u + 1u + c];
+    if (j < arrayLength(&parts) && j != ii && parts[j].kind == k && intent[j].z == ii) { return j; }
+  }
+  return 0xffffffffu;
+}
+fn siltOffset(index: u32, at: vec2f, px: f32) -> vec2f {
+  let q = parts[index];
+  let st = swayAt(q.id);
+  let has = swayFresh(st, q.id);
+  return wrapd(drawnPosWith(q, st, has) - at) * view.ppu / px;
+}
+struct SiltBody { bonds: vec2u, morph: vec4f, has: bool };
+fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
+  var b = SiltBody(vec2u(0u), vec4f(0.0), false);
+  let NO = 0xffffffffu;
+  if (org == 1u) {
+    // a twin: a cell an odd number of mothers from its body's first pairs with its mother, if it is that mother's
+    // first daughter; any other with its own first daughter
+    b.has = true;
+    var depth = 0u;
+    var x = ii;
+    for (var s = 0u; s < 48u; s++) { let m = siltMother(x, k); if (m == NO) { break; } depth++; x = m; }
+    var partner = NO;
+    if ((depth & 1u) == 1u) {
+      let m = siltMother(ii, k);
+      if (m != NO && siltChild(m, k) == ii) { partner = m; }
+    } else {
+      partner = siltChild(ii, k);
+    }
+    if (partner != NO) {
+      let o = siltOffset(partner, at, px);
+      if (dot(o, o) < 16.0) {
+        b.bonds.x = pack2x16float(o);
+        b.morph = vec4f(1.0, renderHash(parts[partner].id), 0.0, 0.0);
+      }
+    }
+  } else if (org == 6u) {
+    // a filament: its place along the chain, from its first cell to its last
+    b.has = true;
+    var depth = 0u;
+    var x = ii;
+    for (var s = 0u; s < 64u; s++) { let m = siltMother(x, k); if (m == NO) { break; } depth++; x = m; }
+    var rest = 0u;
+    x = ii;
+    for (var s = 0u; s < 64u; s++) { let c = siltChild(x, k); if (c == NO) { break; } rest++; x = c; }
+    let m = siltMother(ii, k);
+    let c = siltChild(ii, k);
+    if (m != NO) { let o = siltOffset(m, at, px); if (dot(o, o) < 16.0) { b.bonds.x = pack2x16float(o); } }
+    if (c != NO) { let o = siltOffset(c, at, px); if (dot(o, o) < 16.0) { b.bonds.y = pack2x16float(o); } }
+    b.morph = vec4f(f32(depth), f32(depth + rest), 0.0, 0.0);
+  }
+  return b;
+}
+`;
+
+// ---- the copepod (copepod() in draft3.py), in its own pass over the scene's cells: one instance a copepod (its
+// place, heading and length in world units; how far its antennae are swept back, 0 spread at rest, 1 swept back mid
+// hop; its brightness; its gut). Its light conserved as a cell's, summed over it a sprite's of its half-length.
+export const siltPodWGSL = (POD_MAX, sums = SILT_SUMS.copepod) => /* wgsl */ `// i18n-ignore (WGSL)
+const TAU = 6.28318530718;
+fn renderHash(v: u32) -> f32 {
+  var h = v * 747796405u + 2891336453u;
+  h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+  h = (h >> 22u) ^ h;
+  return f32(h) / 4294967296.0;
+}
+${SILT_COMMON_WGSL}
+struct PodView {
+  cam: vec2f, world: vec2f, res: vec2f,
+  ppu: f32, pointSize: f32, pointGain: f32, lineGain: f32,
+  linkR: f32, time: f32, selId: u32, matterGain: f32,
+  focusOn: u32, roleMask: u32, stateMode: u32, mute: f32,
+  memberKind: u32, memberN: u32, detail: u32, culled: u32,
+};
+// a: x, y, heading, length; b: sweep, brightness, gut, 0
+struct PodOne { a: vec4f, b: vec4f };
+// how many; its colours (draft6.py's for the copepod): its body's pigment, its gut, its eye, its edge
+struct PodDraw { n: vec4u, pig: vec4f, gut: vec4f, eye: vec4f, edge: vec4f, pods: array<PodOne, ${POD_MAX}> };
+@group(0) @binding(0) var<uniform> view: PodView;
+@group(0) @binding(1) var<uniform> pd: PodDraw;
+struct PodVO {
+  @builtin(position) pos: vec4f,
+  @location(0) v: vec2f,
+  @location(1) @interpolate(flat) k: u32,
+};
+struct PodOut { @location(0) all: vec4f, @location(1) live: vec4f };
+@vertex fn vsPod(@builtin(vertex_index) vi: u32, @builtin(instance_index) k: u32) -> PodVO {
+  var o: PodVO;
+  o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
+  o.v = vec2f(0.0);
+  o.k = k;
+  if (k >= pd.n.x) { return o; }
+  let q = pd.pods[k];
+  var dc = q.a.xy - view.cam;
+  dc -= view.world * round(dc / view.world);
+  let mid = dc * view.ppu;
+  let half = 1.1 * q.a.w * view.ppu;
+  if (any(abs(mid) > view.res * 0.5 + vec2f(half))) { return o; }
+  let corner = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
+  let scr = mid + corner * half;
+  o.pos = vec4f(scr.x / (view.res.x * 0.5), -scr.y / (view.res.y * 0.5), 0.0, 1.0);
+  // its own frame, in lengths: u toward the head, v to its side
+  let h = q.a.z;
+  let w = corner * 1.1;
+  o.v = vec2f(w.x * cos(h) + w.y * sin(h), -w.x * sin(h) + w.y * cos(h));
+  return o;
+}
+fn podBez(p0: vec2f, p1: vec2f, p2: vec2f, t: f32) -> vec2f { return (1.0 - t) * (1.0 - t) * p0 + 2.0 * (1.0 - t) * t * p1 + t * t * p2; }
+// its prosome: a long egg (the distance from its outline, across)
+fn podBody(v: vec2f) -> f32 {
+  let tt = clamp((v.x + 0.08) / 0.56, 0.0, 1.0);
+  let halfw = 0.16 * sqrt(max(4.0 * tt * (1.0 - tt) * (0.55 + 0.45 * tt) / 0.62, 0.0));
+  return select(1e3, abs(v.y) - halfw, v.x > -0.1 && v.x < 0.48);
+}
+// its light at v (lengths): x in its edge colour, y its pigment, z its gut's, w its eye's; and its body's coverage.
+// fl the floor and px a pixel, in lengths; size its length in px
+struct PodL { l: vec4f, cov: f32 };
+fn podLight(v: vec2f, sweep: f32, gut: f32, fl: f32, px: f32, size: f32) -> PodL {
+  var o = PodL(vec4f(0.0), 0.0);
+  let U = v.x;
+  let V = v.y;
+  let back = -0.08;
+  let sdf = podBody(v);
+  let w = max(0.0055, fl);
+  // (the scripts' LIGHT in its own frame, as draft3.py takes it)
+  let nrm = clamp((V * SILT_LIGHT.y + U * SILT_LIGHT.x) / (abs(V) + abs(U) + 1e-6), 0.0, 1.0);
+  let rim = exp(-sdf * sdf / (2.0 * w * w)) * (0.0055 / w) * (0.55 + 0.9 * nrm);
+  let inside = 0.5 * (1.0 - siltTanh(sdf / w));
+  // faint segment lines across the front
+  var seg = exp(-sqr2(U - 0.05) / (2.0 * w * w)) + exp(-sqr2(U - 0.15) / (2.0 * w * w));
+  seg += exp(-sqr2(U - 0.24) / (2.0 * w * w)) + exp(-sqr2(U - 0.33) / (2.0 * w * w));
+  o.l.x += rim * 0.9 + seg * inside * 0.10;
+  o.l.y += inside * 0.10;
+  // the gut: a streak along the axis
+  o.l.z += exp(-V * V / (2.0 * 0.045 * 0.045)) * inside * clamp((U - back) / 0.4, 0.0, 1.0) * 0.45 * gut;
+  o.cov = inside;
+  // its eye: one small red spot at the front
+  o.l.w += siltSplat(sqr2(U - 0.42) + V * V, 0.012, 1.6, fl);
+  // the tail: four narrowing segments, then two short forks with long fine bristles
+  var u = back;
+  for (var s = 0u; s < 4u; s++) {
+    let ln = select(select(select(0.05, 0.055, s == 2u), 0.06, s == 1u), 0.07, s == 0u);
+    let wd = select(select(select(0.032, 0.038, s == 2u), 0.045, s == 1u), 0.055, s == 0u);
+    let uc = u - 0.5 * ln;
+    if (abs(U - uc) < 0.08 && abs(V) < 0.08) {
+      let e = sqrt(sqr2((U - uc) / (0.5 * ln)) + sqr2(V / wd));
+      let ew = max(w, fl) / wd;
+      o.l.x += exp(-sqr2(e - 1.0) / (2.0 * ew * ew)) * 0.4 + (1.0 - smoothstep(1.0 - ew, 1.0 + ew, e)) * 0.08;
+    }
+    u -= ln;
+  }
+  for (var si = 0u; si < 2u; si++) {
+    let side = select(-1.0, 1.0, si == 1u);
+    let tip = vec2f(u - 0.06, side * 0.04);
+    o.l.x += siltLine(siltSeg(v, vec2f(u, side * 0.02), tip).x, 0.004, 0.4, fl, siltStep(0.004, px));
+    for (var b = 0u; b < 3u; b++) {
+      let sg = siltSeg(v, tip, vec2f(u - (0.25 + 0.08 * f32(b)), side * (0.06 + 0.07 * f32(b))));
+      o.l.x += siltLine(sg.x, 0.0025, 0.25 * (1.0 - 0.6 * sg.y), fl, siltStep(0.0025, px));
+    }
+    // legs: four pairs of short strokes along the sides of the front
+    for (var k = 0u; k < 4u; k++) {
+      let u0 = 0.08 + 0.07 * f32(k);
+      let sg = siltSeg(v, vec2f(u0, side * 0.145), vec2f(u0 - 0.07, side * 0.23));
+      o.l.x += siltLine(sg.x, 0.0022, 0.20, fl, siltStep(0.0022, px));
+    }
+    // the antennae: long, thin, jointed, spread sideways at rest or swept back along the body mid hop
+    let p0 = vec2f(0.40, side * 0.07);
+    let p2 = mix(vec2f(0.45, side * 0.95), vec2f(-0.45, side * 0.32), sweep);
+    let p1 = p0 + (1.0 - sweep) * vec2f(0.15, side * 0.45) + sweep * vec2f(0.05, side * 0.28);
+    // (the script's row of max(30, 3 L / max(floor, 0.6)) spots along it, L in its supersampled px)
+    let nSpots = max(30.0, floor(3.0 * 2.0 * size / 0.7));
+    var prev = p0;
+    var arc = 0.0;
+    var best = vec2f(1e9, 0.0);
+    for (var s = 1u; s <= 16u; s++) {
+      let q = podBez(p0, p1, p2, f32(s) / 16.0);
+      arc += length(q - prev);
+      let sg = siltSeg(v, prev, q);
+      if (sg.x < best.x) { best = vec2f(sg.x, (f32(s - 1u) + sg.y) / 16.0); }
+      prev = q;
+    }
+    let ta = best.y;
+    o.l.x += siltLine(best.x, 0.0026 * (1.0 - 0.4 * ta), 0.40 * (1.0 - 0.4 * ta), fl, arc / (nSpots - 1.0));
+    // its joints
+    for (var j = 1u; j < 12u; j++) {
+      let q = podBez(p0, p1, p2, f32(j) / 12.0);
+      o.l.x += siltSplat(dot(v - q, v - q), 0.0045, 0.25, fl);
+    }
+    // bristles at the tip
+    let back3 = podBez(p0, p1, p2, 1.0 - 3.0 / (nSpots - 1.0));
+    let ta0 = atan2(p2.y - back3.y, p2.x - back3.x);
+    let bs = max(0.0025, fl);
+    for (var b = 0u; b < 3u; b++) {
+      let a = ta0 + (f32(b) - 1.0) * 0.5;
+      let sg = siltSeg(v, p2, p2 + 0.09 * vec2f(cos(a), sin(a)));
+      o.l.x += siltLine(sg.x, bs, 0.25 * (1.0 - sg.y), fl, siltStep(bs, px));
+    }
+  }
+  return o;
+}
+@fragment fn fsPod(i: PodVO) -> PodOut {
+  let q = pd.pods[i.k];
+  let L = q.a.w * view.ppu;
+  let r = 0.5 * L;
+  let bright = q.b.y * view.pointGain;
+  let pig = pd.pig.rgb * bright;
+  let lum = max(dot(pig, SILT_LUMA), 1e-6);
+  // rule 1: below 2.8 px a radius a soft point in its body's colour (Tidemote's sprite, radius half its length)
+  let uv = i.v / 0.5;
+  let t = max(0.0, 1.0 - dot(uv, uv) / 0.7225);
+  let far = t * t / 0.7225;
+  let lod = smoothstep(2.8, 6.0, r);
+  if (lod <= 0.0) { let c = vec4f(pig * far, far * 0.6); return PodOut(c, c); }
+  // its light as the sprite's (pi/3 of its colour in radii squared: in lengths, a quarter of that)
+  let lightTo = 1.0471976 * lum * 0.25;
+  let px = 1.0 / L;
+  let fl = SILT_STROKE * px;
+  let edge = pd.edge.rgb * bright;
+  let gutc = pd.gut.rgb * bright;
+  let eye = pd.eye.rgb * bright;
+  let f = podLight(i.v, q.b.x, q.b.z, fl, px, L);
+  let sums = ${F(sums.edge)} * dot(edge, SILT_LUMA) + ${F(sums.pig)} * lum + ${F(sums.gut)} * q.b.z * dot(gutc, SILT_LUMA)
+    + ${F(sums.eye)} * dot(eye, SILT_LUMA);
+  let rgbFull = (edge * f.l.x + pig * f.l.y + gutc * f.l.z + eye * f.l.w) * (lightTo / max(sums, 1e-6));
+  // the middle tier: its body's outline as a ring, in its edge's colour
+  let full = smoothstep(6.0, 9.0, r);
+  let sdf = podBody(i.v);
+  let rgbRing = edge * exp(-sdf * sdf / (2.0 * fl * fl)) * (lightTo / (max(dot(edge, SILT_LUMA), 1e-6) * ${F(sums.o)} * fl * SILT_RT2PI));
+  let rgb = mix(rgbRing, rgbFull, full);
+  let cov = mix(0.5 * (1.0 - siltTanh(sdf / fl)), f.cov, full);
+  let c = vec4f(mix(pig * far, rgb, lod), mix(far * 0.6, cov, lod));
+  return PodOut(c, c);
+}
+// (tools/silt/organisms.mjs: its light summed by term, over a grid of lengths, at size px a length)
+fn podSum(v: vec2f, sweep: f32, size: f32) -> vec4f { let px = 1.0 / size; return podLight(v, sweep, 1.0, SILT_STROKE * px, px, size).l; }
 `;

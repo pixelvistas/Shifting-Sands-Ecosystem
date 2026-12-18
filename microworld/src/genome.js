@@ -9,12 +9,19 @@ import { mutateHue, sparkHue } from './silt/palette.js';
 export const CELL_SHAPES = [tr('genome.shape.lobose', 'lobose'), tr('genome.shape.filose', 'filose'), tr('genome.shape.radiate', 'radiate'), tr('genome.shape.desmid', 'desmid'),
   tr('genome.shape.horned', 'horned'), tr('genome.shape.spindle', 'spindle'), tr('genome.shape.slipper', 'slipper'), tr('genome.shape.whorl', 'whorl'),
   tr('genome.shape.vacuolate', 'vacuolate'), tr('genome.shape.bell', 'bell'), tr('genome.shape.bead-chain', 'bead chain'), tr('genome.shape.lattice', 'lattice')];
+// i18n: SILT's catalogue organisms (docs/ORGANISMS.md, section 4), the specimen panel's Shape for a catalogue species
+export const ORGANISM_NAMES = [tr('genome.organism.colony', 'colonial sphere'), tr('genome.organism.twin', 'twin jelly cell'),
+  tr('genome.organism.lens', 'lens'), tr('genome.organism.star', 'spoked star'), tr('genome.organism.burr', 'glass burr'),
+  tr('genome.organism.ciliate', 'ciliated sphere'), tr('genome.organism.filament', 'filament'), tr('genome.organism.copepod', 'copepod')];
 const visualHash = (id) => {
   let h = (Math.imul(id, 747796405) + 2891336453) >>> 0;
   h = Math.imul((h >>> ((h >>> 28) + 4)) ^ h, 277803737) >>> 0;
   return ((h >>> 22) ^ h) >>> 0;
 };
 export function cellShape(g, role = 0) {
+  // (SILT: a catalogue species, shape 16 + its organism, has no shape of these: drawn as itself, src/silt/organisms.js;
+  // its emblem the first's)
+  if (g.shape >= 16) return 0;
   const gene = (Math.floor(g.shape) + (SILT ? 0 : role * 5)) % 12;
   // (SILT: a species is drawn in the shape its gene names, its catalogue organism's, never biased by its traits;
   // choosePlan in shaders.js)

@@ -1,4 +1,4 @@
-import { roleShares, roleColor, affinity, CELL_SHAPES, cellShape, thermalPerf, thermalGuild, divEnergy, growPlan, describeGrowth, hasTails, sheathOf, pierceOf, bondKindLike, BOND_KINDS } from './genome.js';
+import { roleShares, roleColor, affinity, CELL_SHAPES, ORGANISM_NAMES, cellShape, thermalPerf, thermalGuild, divEnergy, growPlan, describeGrowth, hasTails, sheathOf, pierceOf, bondKindLike, BOND_KINDS } from './genome.js';
 import { byId } from './silt.js';
 import { FIRST_LIFE } from './engine.js';
 import { FRAMBOID, CYST, stoneGrain } from './shaders.js';
@@ -444,7 +444,7 @@ export function createSpecimen(api) {
     if (sheathOf(g)) b += kv(tr('spec.body.jelly', 'Jelly'), (g.adhesion || 0) > K.adhMin && !growPlan(g, K) && ((g.adhesion || 0) - K.tightFrom) / K.tightSpan <= 0.9 ? tr('spec.body.jelly-value', 'enclosed in protective jelly that blocks other species') : tr('spec.body.jelly-latent', 'has the jelly gene, but does not form a body that holds it'), 'jelly');
     else if (g.photo <= 0.4) b += kv(tr('spec.body.pierce', 'Pierces jelly'), pierceOf(g) ? tr('spec.body.pierce-value', 'yes (breaks through jelly when hungry, tearing it open)') : tr('spec.body.pierce-no', 'no'), 'jelly');
     b += trait(tr('spec.body.size', 'Size'), g.size, 0.45, 2.6, fmtLen(0.17 * g.size), 'size');
-    b += kv(tr('spec.body.shape', 'Shape'), CELL_SHAPES[cellShape(g, role)], 'size');
+    b += kv(tr('spec.body.shape', 'Shape'), g.shape >= 16 ? ORGANISM_NAMES[Math.floor(g.shape) - 16] : CELL_SHAPES[cellShape(g, role)], 'size');
     h += blk(tr('spec.body', 'Body'), b);
     let m = trait(tr('spec.move.swimming', 'Swimming'), g.swim * (1 - g.photo), 0, 3, (g.swim * (1 - g.photo)).toFixed(2), 'swimming');
     if ((g.adhesion || 0) > K.adhMin) {

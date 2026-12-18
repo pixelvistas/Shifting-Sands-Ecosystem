@@ -1020,3 +1020,28 @@ It leaves out the main view's trails and its eyepiece field stop and dust, which
 - Unit tests: 424 pass. Only the card-page test (`test/linked.test.mjs`) fails, as it did before this change.
 - Electron (SwiftShader), fed by SILT's test terrain: no WebGPU errors.
 - Not verified here: how the zoomed-in desktop view looks. Under SwiftShader that view stays black, as it did before this change (see the glass entry), and the world grows too slowly here to show cells on the shore.
+
+## 2026-12-18: microworld, the catalogue's organisms drawn from Shelby's scripts
+
+Shelby's instruction overrides the catalogue's earlier "do not port the scripts": `docs/lookdev/organisms/draft.py`, `draft2.py` and `draft3.py` define each organism's geometry, and that geometry is now ported into Tidemote's renderer in WGSL (`microworld/src/silt/organisms.js`). Tidemote's twelve cell shapes and its tree-growth plans are no longer used for catalogue species: a catalogue genome's `shape` is `16 + index` (`SILT_SHAPE0`), `cellShape`, `choosePlan` and `choosePlanAt` return the plain plan for it, and flagella are not drawn for it. The earlier plan-slot hooks in `bodySD`, `bodyEdge`, `bodyArea`, `appendages` and `cellColor` were removed.
+
+### How each organism is drawn
+
+- The scripts' strokes become gaussian splats and chains of splats (`siltSplat`, `siltLine`), each splat's width floored at Tidemote's stroke weight (0.75 px as a gaussian, `SILT_STROKE`), so fine lines keep their light as they narrow below a pixel. Random counts in the scripts (granules, hairs, spines, spokes) are drawn from jittered grids and angular sectors seeded per cell, so the drawing is stable from frame to frame.
+- Single-cell organisms (lens, spoked star, glass burr, ciliated sphere) draw the whole organism from `lens()`, `spokestar()`, `burr()` and `ciliate()` on each cell. The scripts' light direction is kept: in the image frame for the ciliate, in the body frame for the lens and the copepod, as the scripts place it.
+- Colonial sphere (`colony()`): drawn per body. The hull is Tidemote's jelly rim; each member cell draws its share of the lattice of small points, clipped by the planes to its kin neighbours and bond partners (`siltPlanes`), and the best-fed cells are drawn as daughter colonies (bright pigmented discs).
+- Twin jelly cell (`twin()`): cells are paired by mother and daughter (`siltBody`), and each pair is drawn as one twin cell, both halves granular, joined at a waist inside one envelope with its halo; the lower seed of the pair draws one half and the higher the other.
+- Filament (`filament()`): each cell draws its stretch of one continuous tapering tube with a bright double wall, taking its mother and daughter from the body walk and its depth along the chain for the taper.
+- Copepod (`copepod()` in `draft3.py`): a pass of its own in the engine's scene (`siltPodWGSL`, `Engine.setPodLooks`), drawn in both views, the pose blending from antennae spread at rest to swept back during a hop. The 2D overlay drawing that preceded it was removed.
+
+### Level of detail and light
+
+Detail follows the catalogue's section 2: Tidemote's sprite below about 3 px, the outline tier when somewhat closer, the full drawing from about 6 to 9 px a radius. At every tier the drawn light is scaled so that its sum equals the sprite's (π/3 × luminance), from per-term integrals measured once on the GPU by `microworld/tools/silt/organisms.mjs` and kept as `SILT_SUMS`; zooming therefore resolves an organism without brightening or dimming it.
+
+### Open points
+
+- `docs/ORGANISMS.md` section 4 begins "One particle is one organism", but this instruction draws the colony, the twin and the filament per body, across several particles. The newer instruction was followed; the catalogue text was not changed.
+- Tidemote has no two-cell limit on the twin's bonds, so a twin body can hold more than two cells; the drawing pairs them by mother and daughter.
+- The colony's hull is still Tidemote's jelly rim pass, not restyled to the script's hull.
+- The copepod was not rendered in the measuring sheet, so its look has not been checked here.
+- Fixed while checking: a stale reference to the removed copepod overlay (`deskGL`) stopped the page from starting.

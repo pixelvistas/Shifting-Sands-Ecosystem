@@ -32,7 +32,7 @@ import { Director } from './director.js';
 import { Notes } from './notes.js';
 import { createNoteView } from './noteview.js';
 import { NoteCanvas } from './gpunotes.js';
-import { createCopepods, drawCopepods } from './silt/copepod.js';
+import { createCopepods, podLooks, POD_COLOURS } from './silt/copepod.js';
 import { createChronicler, watchMap, durWords } from './chronicler.js';
 import { earned, reached, worthy, worldFacts, createPacer, PACE, EVENT_BITS } from './achievements.js';
 import { createCards, strangerCard, PORTRAIT_BOX, PORTRAIT_SHOWN, CARD_SCALE, CARD_W, CARD_H } from './card.js';
@@ -7092,14 +7092,6 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // overlay keeps a view of its own for the subject's line under its plate
   const noteGL = new NoteCanvas(device, eng.format), noteView = createNoteView(noteGL), plateView = createNoteView(octx);
   eng.noteLayer = noteGL;
-  // SILT: the copepods drawn over the desktop window's close-up as over the projector's frame (its own recording)
-  const deskGL = SILT ? new NoteCanvas(device, eng.format) : null;
-  function withPods(c, now) {
-    if (!c || !copepods || !deskGL) return c;
-    deskGL.begin(1);
-    drawCopepods(deskGL, copepods.list, (x, y) => [c.w / 2 + (x - c.cx) * c.ppu, c.h / 2 + (y - c.cy) * c.ppu], c.ppu, now / 1000);
-    return { ...c, overlay: deskGL };
-  }
   let notesShown = false, notesSince = 0, noteGridL = null, noteOpen = { l: 0, t: 0, r: innerWidth, b: innerHeight }, plateRect = null;
   eng.onNotes = (scan) => { if (!notesShown) return; const t0 = performance.now(); notes.ingest(scan); const ms = performance.now() - t0; notes.ms.ingest += ms; notes.worst('ingest', ms, { n: scan.n }); };
   const notesOn = () => !SILT && state.ui && state.phase === 'running' && (state.notes === 2 || (state.notes === 1 && director.active));
@@ -7316,12 +7308,11 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     }
     eng.display = ready ? plan.display : { ...plan.display, peak: 1 };
     noteGL.p3 = plan.p3;
-    if (deskGL) deskGL.p3 = plan.p3;
     if (!ready && !dspBusy) {
       dspBusy = true;
       eng.prepareFormat(plan.format).then((commit) => {
         dspBusy = false;
-        if (commit) { commit(); noteGL.setFormat(eng.format); deskGL?.setFormat(eng.format); }
+        if (commit) { commit(); noteGL.setFormat(eng.format); }
         applyDisplay();
       }, (e) => { dspBusy = false; console.error('[tidemote] display', e?.message || e); });
     }
@@ -7688,10 +7679,10 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // (the notes drawn into this frame itself, with its own camera and moment: they no longer trail the world it shows)
       noteGL.begin(canvas.width / innerWidth);
       if (notesShown) drawNotes(fdt, L);
-      // SILT's copepods: their simulated seconds this frame, then drawn into it (over the world, under no panel)
+      // SILT's copepods: their simulated seconds this frame, and what the engine's copepod pass draws of them
       if (copepods) {
         podTick(state.phase === 'running' && !state.paused && step.steps ? step.dt * step.steps : 0);
-        drawCopepods(noteGL, copepods.list, toShown, cssPPU(), now / 1000);
+        eng.setPodLooks(podLooks(copepods.list), POD_COLOURS);
       }
       specimen.drawViewerUI(now);
       specimen.mindTick(now);
@@ -7719,7 +7710,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         loupe: L ? { x: L.sx * dpr, y: L.sy * dpr, r: L.R * dpr, ppu: L.cssPPU * dpr, cx: L.cx, cy: L.cy } : null,
         // the close-up only when the world is drawn: a canvas not given a new texture keeps its last image
         // (a portrait takes the close-up's place for one frame)
-        specimen: hold === false ? null : portraitParams() || withPods(deskView?.closeup(), now) || specimenParams(),
+        specimen: hold === false ? null : portraitParams() || deskView?.closeup() || specimenParams(),
         hold,
         split,
       });
