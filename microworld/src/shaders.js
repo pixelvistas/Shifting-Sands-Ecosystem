@@ -4,6 +4,7 @@
 
 import { SEA, SEA_N, SEA_CASCADES, SEA_LAYERS } from './sea.js';
 import { SRGB_WGSL } from './hdr.js';
+import { PALETTE_WGSL } from './silt/palette.js';
 
 export const MAXK = 1024;
 export const FIRST_LIFE = 5;
@@ -574,6 +575,10 @@ export const EDGE_SWAY_W = [0.7, 0.45, 1.3];
 // What every module shares, with the tunables K (tailCell's adhMin): the simulation's with its run's (simWGSL), the
 // passes that only show or hear the world (COMMON) with the defaults, as they read the heat (shownThermal).
 const commonWGSL = (K) => /* wgsl */ `
+// SILT: each species keeps the shape its gene names (choosePlan), and colour stays near the catalogue's palette
+// (nearPalette, sparkHue: src/silt/palette.js)
+const SILT_PLANS = true;
+${PALETTE_WGSL}
 // x squared: pow(x, 2.0) is undefined for negative x (NaN, drawn black, on Metal and Vulkan), so never use it to square
 fn sqr(x: f32) -> f32 { return x * x; }
 // an angle: atan2(0, 0) is NaN on Metal (0 on Windows), and a NaN mixed in at weight 0 is still NaN, so the drawing's
@@ -2428,12 +2433,15 @@ fn mutateInto(slot: u32, parentKind: u32, s: ptr<function, u32>) {
   g.dHusk = max(pg.dHusk + gauss(s) * m * 0.3, 0.0);
   g.dFlesh = max(pg.dFlesh + gauss(s) * m * 0.3, 0.0);
   g.mutRate = clamp(pg.mutRate * exp(gauss(s) * m * 0.5), 0.002, 0.08);
-  g.hue = fract(pg.hue + gauss(s) * m * 0.35 + 1.0);
+  // (SILT: a mutant's hue moves at most SILT_HUE_STEP and stays within SILT_DRIFT of the nearest palette hue)
+  g.hue = mutateHue(pg.hue, gauss(s) * m * 0.35);
   g.sat = clamp(pg.sat + gauss(s) * m * 0.1, 0.4, 1.0);
   g.lum = clamp(pg.lum + gauss(s) * m * 0.08, 0.45, 0.8);
   g.size = clamp(pg.size * exp(gauss(s) * m * 0.35), 0.45, 2.6);
   g.shape = pg.shape;
-  if (rnd(s) < m * 0.6) { g.shape = floor(rnd(s) * 12.0); }
+  // (SILT: the shape is the catalogue organism's and never mutates; the draws are kept, so the rest of the genome's
+  // randomness is as before)
+  if (rnd(s) < m * 0.6) { _ = rnd(s); }
   g.pulse = clamp(pg.pulse + gauss(s) * m * 0.2, 0.0, 1.0);
   g.roleHue = clamp(pg.roleHue + gauss(s) * m * 0.1, -0.35, 0.35);
   g.advect = clamp(pg.advect + gauss(s) * m * 0.15, 0.03, 1.0);
@@ -2505,7 +2513,8 @@ fn randomInto(slot: u32, s: ptr<function, u32>, t: f32) {
   let fl = rnd(s);
   g.dFlesh = fl * fl;
   g.mutRate = mix(0.005, 0.025, rnd(s));
-  g.hue = rnd(s);
+  // (SILT: a spark takes a palette hue, spread a little)
+  g.hue = sparkHue(rnd(s));
   g.sat = mix(0.6, 1.0, rnd(s));
   g.lum = mix(0.5, 0.72, rnd(s));
   g.size = mix(0.6, 1.6, rnd(s));
@@ -6261,8 +6270,9 @@ fn localPoint(v: vec2f, dir: vec2f) -> vec2f {
 }
 fn choosePlan(g: Genome, role: u32) -> u32 {
   let gene = (u32(g.shape) + role * 5u) % 12u;
-  // Only a minority are trait-biased; every plan remains available to every guild.
-  if (renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
+  // Only a minority are trait-biased; every plan remains available to every guild. (SILT: none is, so a species keeps
+  // its catalogue organism's shape: cellShape in genome.js)
+  if (SILT_PLANS || renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
   if (g.calcify > 0.55) { return select(7u, 4u, gene % 2u == 0u); }
   if (g.adhesion > 0.7) { return select(10u, 3u, gene % 2u == 0u); }
   if (g.advect < 0.18 && g.swim < 0.25) { return 9u; }
@@ -6274,7 +6284,7 @@ fn choosePlan(g: Genome, role: u32) -> u32 {
 fn choosePlanAt(k: u32, role: u32) -> u32 {
   let g = &genomes[k];
   let gene = (u32(g.shape) + role * 5u) % 12u;
-  if (renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
+  if (SILT_PLANS || renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
   if (g.calcify > 0.55) { return select(7u, 4u, gene % 2u == 0u); }
   if (g.adhesion > 0.7) { return select(10u, 3u, gene % 2u == 0u); }
   if (g.advect < 0.18 && g.swim < 0.25) { return 9u; }
@@ -8756,7 +8766,8 @@ fn cellColor(i: PO, p: Particle, kind: u32, far: f32) -> vec4f {
         let stateBody = mix(1.0, (0.84 + 0.22 * full) * (1.0 - 0.30 * isNewborn) * interiorType, shown) * (1.0 - 0.45 * dying);
         let glassDepth = select(1.0, 1.0 - 0.38 * smoothstep(16.0, 90.0, rpx) * (1.0 - 0.30 * rho2), DETAIL_TIER >= 2u);
         let hz = (haze - share) * glassDepth * clamp(stateBody, 0.35, 1.20);
-        let pale = (1.0 - photo) * 0.52 * shown;
+        // (SILT, the catalogue's rule 5: an eater's interior is a dim cool grey, its colour only in its wall and granules)
+        let pale = (1.0 - photo) * 0.9 * shown;
 
         var hole = 0.0;
         if (nucleus > 0.0) {
@@ -11700,7 +11711,8 @@ fn reefGrainSurf(u: vec2f, ax: vec2f, ay: vec2f, H: vec2f, ty: u32, gpx: f32, fi
   let share = max(haze - bodyFloor, 0.0) * given;
   let glassDepth = 1.0 - 0.38 * smoothstep(16.0, 90.0, effPx) * (1.0 - 0.30 * rho2);
   let hz = (haze - share) * glassDepth * mix(1.0, 0.84 + 0.22 * full, shown);
-  let pale = (1.0 - photo) * 0.52 * shown;
+  // (SILT, the catalogue's rule 5: an eater's interior is a dim cool grey, its colour only in its wall and granules)
+        let pale = (1.0 - photo) * 0.9 * shown;
   let nr = nucleusAt(q, species, seed, plan, 0.12);
   let hole = smoothstep(6.0, 13.0, effPx) * (1.0 - smoothstep(0.65, 1.10 + aaNorm * 3.0, nr)) * (0.36 + 0.24 * photo);
   let hzn = hz * clamp(0.84 + 0.36 * (nClump - 0.5) + relief3D * 0.34, 0.55, 1.38) * (1.0 - 0.36 * hole) * (1.0 - 0.62 * trough);

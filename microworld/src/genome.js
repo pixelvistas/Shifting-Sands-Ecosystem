@@ -1,5 +1,7 @@
 import { DEFAULT_K, G_WORDS } from './shaders.js';
 import { tr } from './i18n.js';
+import { SILT } from './silt.js';
+import { mutateHue, sparkHue } from './silt/palette.js';
 
 
 // Cosmetic names and selection mirror DRAW_WGSL; never consume ecological randomness.
@@ -14,6 +16,9 @@ const visualHash = (id) => {
 };
 export function cellShape(g, role = 0) {
   const gene = (Math.floor(g.shape) + role * 5) % 12;
+  // (SILT: a species is drawn in the shape its gene names, its catalogue organism's, never biased by its traits;
+  // choosePlan in shaders.js)
+  if (SILT) return gene;
   if (visualHash(g.serial ^ packSnorm(g.roles[0].surf.slice(0, 4))) / 4294967296 > 0.28) return gene;
   if (g.calcify > 0.55) return gene % 2 === 0 ? 4 : 7;
   if (g.adhesion > 0.7) return gene % 2 === 0 ? 3 : 10;
@@ -227,7 +232,7 @@ export function randomGenome(r = Math.random, K = DEFAULT_K, t = 19) {
     radius: mix(0.5, 0.95, r()), beta: mix(0.2, 0.4, r()), force: mix(2, 10, r()), drag: mix(0.03, 0.15, r()),
     lifespan: mix(50, 220, r()), reproE: mix(0.9, 2.2, r()), share: mix(0.35, 0.55, r()),
     dGlint: r(), dHusk: r() * 0.6, dFlesh: r() ** 2, mutRate: mix(0.005, 0.025, r()),
-    hue: r(), sat: mix(0.6, 1, r()), lum: mix(0.5, 0.72, r()), size: mix(0.6, 1.6, r()), shape: Math.floor(r() * 12),
+    hue: sparkHue(r()), sat: mix(0.6, 1, r()), lum: mix(0.5, 0.72, r()), size: mix(0.6, 1.6, r()), shape: Math.floor(r() * 12),
     pulse: r() ** 2, roleHue: (r() - 0.5) * 0.3, advect: mix(0.1, 0.9, r()), swim: r() ** 2 * 1.6, align: r() * 0.8,
     photo: ((ph) => (ph > 0.5 ? ph : 0))(r()), adhesion: ((a) => (a > 0.5 ? a : 0))(r()), calcify: ((c) => (c > 0.7 ? c : 0))(r()),
     topt: clamp(t + gaussOf(r) * 3, 0, 45), tol: mix(3, 10, r()),
@@ -310,9 +315,9 @@ export function mutateLike(g, r = Math.random, K = DEFAULT_K) {
   h.reproE = ln(h.reproE, 0.3, 0.6, 4); h.share = clamp(h.share + gauss() * m * 0.08, 0.2, 0.7);
   h.dGlint = Math.max(h.dGlint + gauss() * m * 0.3, 0); h.dHusk = Math.max(h.dHusk + gauss() * m * 0.3, 0); h.dFlesh = Math.max(h.dFlesh + gauss() * m * 0.3, 0);
   h.mutRate = ln(h.mutRate, 0.5, 0.002, 0.08);
-  h.hue = fract(h.hue + gauss() * m * 0.35 + 1); h.sat = clamp(h.sat + gauss() * m * 0.1, 0.4, 1); h.lum = clamp(h.lum + gauss() * m * 0.08, 0.45, 0.8);
+  h.hue = mutateHue(h.hue, gauss() * m * 0.35); h.sat = clamp(h.sat + gauss() * m * 0.1, 0.4, 1); h.lum = clamp(h.lum + gauss() * m * 0.08, 0.45, 0.8);
   h.size = ln(h.size, 0.35, 0.45, 2.6);
-  if (r() < m * 0.6) h.shape = Math.floor(r() * 12);
+  if (r() < m * 0.6) r(); // (SILT: the shape never mutates; the draw is kept, as mutateInto keeps it)
   h.pulse = clamp(h.pulse + gauss() * m * 0.2, 0, 1); h.roleHue = clamp(h.roleHue + gauss() * m * 0.1, -0.35, 0.35);
   h.advect = clamp(h.advect + gauss() * m * 0.15, 0.03, 1); h.swim = clamp(h.swim + gauss() * m * 0.5, 0, 3);
   h.align = clamp(h.align + gauss() * m * 0.3, 0, 1); h.photo = clamp(h.photo + gauss() * m * 0.25, 0, 1);

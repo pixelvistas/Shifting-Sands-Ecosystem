@@ -791,3 +791,45 @@ Replaces the original step 4 with the interface design: SILT sends hand position
 - The thresholds (40 mm hand, 6 mm finger, 25 mm touch) against real Kinect noise and real hands.
 - Whether the fingertip found is the one that touches when a whole hand is laid flat.
 - Whether the carried organisms, drawn at the palm, are large enough to see on a hand at the projector's distance.
+
+## 2026-12-18: microworld step 5, the catalogue's founders
+
+The catalogue's organisms (`docs/ORGANISMS.md`, section 4) replace Tidemote's founders. They are built from Tidemote's own system, as the direction asks, rather than from the catalogue's "one particle is one organism" layout: a colonial sphere is a body of many cells, as Tidemote's bodies are.
+
+### The organisms (`microworld/src/silt/catalogue.js`)
+
+Each founder starts from one of Tidemote's body plans (`archetypeGenome`) with its genes set to the catalogue's entry. Every cell is of the first type except in the filament, whose two alternating types hold its chain together. Only the filament grows as a tree.
+
+| Organism | Built from | Shape | Joint (bond kind) | Other genes |
+|---|---|---|---|---|
+| Colonial sphere | reef plan, not calcifying, drifting | lobose | jelly: a packed body of small cells in a jelly hull | adhesion 0.82–0.88, jelly gene, small cells |
+| Twin jelly cell | reef plan, not calcifying, drifting | desmid (two semicells joined at a waist) | jelly | adhesion 0.7–0.8, jelly gene |
+| Lens | plankton plan | spindle (the diatom's pointed ellipse) | none (no adhesion) | aligns with its heading, glides slowly |
+| Spoked star | reef plan, drifting | filose | thread: glassy threads between cells (a loose calcifier) | calcify 0.35–0.5, adhesion 0.35–0.55 |
+| Glass burr | reef plan, drifting | radiate | thread | calcify 0.45–0.55 (a calcified cell's wall is drawn doubled: the mineral wall), adhesion 0.2–0.35 |
+| Ciliated sphere | grazer plan | vacuolate (ring vacuoles) | none | swims (Tidemote draws a swimmer's cilia) |
+| Filament | filament plan, eating husks (scavenger) | bead chain | hypha: a tree grown as a single filament (no branching) | adhesion 0.75–0.85 |
+
+- Close but not exact: the twin jelly cell is drawn by the desmid's twin outline within a jelly body, and its bodies are not limited to two cells. The spoked star's spokes are its cells' fine projections and the threads between cells, not one particle's spokes. No new shape or joint was added, because each organism had one close enough.
+- Sizes follow the catalogue's sizes on the sand, relative to each other (the size and radius genes).
+- Shapes: Tidemote draws about a quarter of species in a shape biased by their traits (`choosePlan`) and lets the shape gene mutate. In SILT, every species is drawn in its gene's shape (`SILT_PLANS`, `cellShape`), and the shape never mutates (`mutateInto` keeps its random draw, so the rest of the genome's randomness is unchanged). The shape therefore identifies a lineage's catalogue organism, which stands for the species table's organism index (a genome has no free word to store it).
+- New worlds are founded with the chosen organisms only (Microworld window, Founders: checkboxes, applied to the next new world; none chosen means all). Each world draws its own mix of them, as Tidemote's founding does. No random sparks are among the founders, and Tidemote's niche rules (at least two of each niche, the cap on hunters) do not apply. The copepod is not founded from cells (step 6). Abiogenesis keeps making sparks.
+
+### Colour (`microworld/src/silt/palette.js`)
+
+- Each founder's colour is the catalogue's Oklab lightness and chroma at its palette colour's Oklab hue (the glass burr's is turned 25°), converted to the genome's HSL. All of them lie inside sRGB except the glass burr, whose chroma is lowered from 0.13 to 0.125 (the nearest in gamut). Its HSL lightness, 0.41, is below the lower bound Tidemote's mutation clamps to (0.45), so its first mutant is a little lighter.
+- Drift near the palette: a mutant's hue moves at most 10° from its parent's (`SILT_HUE_STEP`) and stays within 30° of the palette hue nearest its parent (`mutateHue`, the same in WGSL and JS).
+  - Mismatch with the catalogue: it asks for up to about 60° from a lineage's own founder. A genome has no free word to remember the founder's hue (`Genome.tail.w`, commented as spare, holds the jelly gene), and 60° about the nearest of the seven palette hues covers almost the whole wheel. The limit is therefore taken about the palette.
+  - In a check of 20 lineages × 500 mutations per founder, lineages stayed within 30° to 93° of their founder's hue. They cross into a neighbouring palette hue only where two lie close (green, teal and blue-teal; rose, orange and cream).
+- Sparks of abiogenesis take a palette hue, spread up to 15° either way (`sparkHue` in `randomInto` and `randomGenome`).
+
+### Drawing rules taking precedence
+
+- Rule 5 (producers glow; eaters stay pale): an eater's interior haze is now 90 % of the cell's cool white, up from 52 % (`pale` in `cellColor` and the studio's cell), so its colour shows mostly in its wall and granules. A producer's interior is unchanged: Tidemote already fills it with its pigment.
+- The palette: founders' colours above. Other section 2 rules (the level-of-detail tiers, light conservation, energy-driven brightness) are Tidemote's own look and are left as they are.
+
+### Checks
+
+- The page builds. All 414 unit tests pass, including the i18n audit.
+- Both programs ran together under Xvfb (WebGPU on SwiftShader, 8,192 particles): the changed shaders compiled, and the first cells were in the palette's teal and rose.
+- On Windows: whether each organism reads as its catalogue entry when zoomed in on the desktop window, and whether the mats form.
