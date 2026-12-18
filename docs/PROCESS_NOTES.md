@@ -833,3 +833,68 @@ Each founder starts from one of Tidemote's body plans (`archetypeGenome`) with i
 - The page builds. All 414 unit tests pass, including the i18n audit.
 - Both programs ran together under Xvfb (WebGPU on SwiftShader, 8,192 particles): the changed shaders compiled, and the first cells were in the palette's teal and rose.
 - On Windows: whether each organism reads as its catalogue entry when zoomed in on the desktop window, and whether the mats form.
+
+## 2026-12-18: microworld step 6, the copepod
+
+The catalogue's one animal (`docs/ORGANISMS.md`, section 4, Copepod) is a new kind of creature in the engine. It is not grown from cells. Each copepod is a single creature with a fixed body plan, simulated on the page (`microworld/src/silt/copepod.js`) and given two powers in the engine: eating and sensing.
+
+### In the engine (`src/shaders.js`, `src/engine.js`)
+
+- `Sim.pods` (four `vec4f`, appended to the uniform struct; the buffer grew from 912 to 976 bytes, within `SIM_STRIDE`) holds each copepod's mouth, its reach and its sensing range. All zero in Tidemote and in every headless run.
+- In `resolveCount`, after the needle and the pipette:
+  - a living cell of the catalogue's prey within a mouth's reach is eaten whole. The prey is told by the shape it is drawn in: a colonial sphere (lobose) or a ciliated sphere (vacuolate), since step 5 fixes a lineage's shape.
+  - The meal is counted as a kill in the death ledger. The cell's matter is left where it was as a grain of silt (the copepod's pellet), so silt is conserved, as with the pipette.
+  - Every prey cell within a copepod's sensing range adds its offset from the mouth to that copepod's sum (fixed point).
+- Four words a copepod (meals, prey sensed, and the two sums) follow the ride list in the hand's ledger region (`H_PODS`; `HAND_WORDS` grew). That region is never saved, so saves are unaffected. The words are copied and cleared every frame while copepods exist (`_podCopy`, `_podRead`, `Engine.onPods`).
+
+### Behaviour (`src/silt/copepod.js`)
+
+- Size: 7 to 10 mm long, in world units through the catalogue's cell scale (a 1.3 mm cell radius is 0.085 units at size 1).
+- Hopping:
+  - It rests, then hops: a thrust that dies away exponentially (time constant 0.09 s), carrying it 1.5 to 3 body lengths.
+  - It rests 0.5 to 2 s between hops, twice as long when well fed.
+  - A hop heads toward the centroid of the prey it senses (within 5 lengths, scattered by up to 30°), else turns by up to 60° at random.
+  - A hop must stay in water along its whole path. If it would not, the nearest way that does is taken.
+- Eating: while resting and hopping, prey within its mouth's reach (0.12 of its length, at the front of the body) is eaten.
+- Startling: a hand (its palm or fingertip, from SILT's hand frames) lower than 150 mm over the sand and within 3 lengths plus its own size sends it on an escape hop of 4 to 6 lengths away from the hand. It cannot startle again for 0.4 s.
+- Stranding: when the sand under it rises above the water, it hops at random to look for water. It dies after 3 s on dry sand.
+- Energy:
+  - it spends 1/150 a second and gains 0.05 a meal;
+  - above 0.9 it lays a young one beside it, at a cost of 0.45, while the pool holds fewer than its limit;
+  - at zero it dies;
+  - when none is left, one comes in at the water's edge after 45 s.
+  - All these values are starting values for Shelby's testing.
+- The limit is set in SILT's Microworld window (Founders: "Copepods (at most)", 0 to 4, default 2). A new world places that many at wet places.
+- Section 7's open decision ("How the copepod responds to hands and to changes in the sand") is answered here provisionally by startling and stranding, as the direction asks. It remains Shelby's to settle.
+
+### Drawing
+
+- Copepods are drawn by the page's GPU overlay (`src/gpunotes.js`, otherwise the annotations' layer, which is off in SILT) into the world's frame, after the look, in both windows:
+  - the projector's frame (so the desktop window's mirror shows them too);
+  - the desktop window's live close-up, through a second overlay that `Engine.frame` encodes over the close-up (`specimen.overlay`).
+- They are not lit by the look's bloom or optics, because they are drawn over its result.
+- Body plan, after the catalogue:
+  - a see-through egg-shaped front body with a hairline wall, brighter on its upper-left side, and faint segment lines;
+  - an orange gut (the founder colour `#e08a4f`) that dims as the copepod starves, and a rose eye at the front;
+  - four narrowing tail segments ending in two forks with long fine bristles;
+  - four pairs of short legs beating in a wave;
+  - two long jointed antennae with bristles at the tips, spread wide at rest and swept back along the body mid hop.
+- Level of detail and light, after drawing rules 1 and 2:
+  - below a radius of 2.8 px, a soft orange point;
+  - below 6 px, the egg's ring and the tail's line in orange;
+  - above that, full detail;
+  - every line narrower than 0.35 px is drawn at 0.35 px, dimmed by the ratio of the widths.
+- Brightness follows energy (0.55 to 1).
+
+### Limitations
+
+- At most four copepods (`POD_MAX`), and none in Tidemote's own modes.
+- The prey is recognised by drawn shape. A spark of abiogenesis drawn lobose or vacuolate is prey too.
+- The copepod has no body in the physics: cells do not collide with it, and it does not push water.
+- Copepods are not kept in saved worlds. A loaded world is given new ones.
+
+### Checks
+
+- The page builds. All 421 unit tests pass, including 8 new ones for the copepod (`test/copepod.test.js`: placement, hopping in water only, startling, steering and meals, laying, starving, arriving, stranding, slots, drawing at every level of detail).
+- SILT and the microworld ran together under Xvfb (WebGPU on SwiftShader, 8,192 particles) for 30 s with no shader or page errors. A copepod was drawn in full detail on the projector.
+- On Windows: whether copepods find and eat colonies and ciliates, whether their hops read well at the projector's scale, and whether hands startle them.

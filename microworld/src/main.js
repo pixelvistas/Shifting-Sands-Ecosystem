@@ -32,6 +32,7 @@ import { Director } from './director.js';
 import { Notes } from './notes.js';
 import { createNoteView } from './noteview.js';
 import { NoteCanvas } from './gpunotes.js';
+import { createCopepods, drawCopepods } from './silt/copepod.js';
 import { createChronicler, watchMap, durWords } from './chronicler.js';
 import { earned, reached, worthy, worldFacts, createPacer, PACE, EVENT_BITS } from './achievements.js';
 import { createCards, strangerCard, PORTRAIT_BOX, PORTRAIT_SHOWN, CARD_SCALE, CARD_W, CARD_H } from './card.js';
@@ -1072,6 +1073,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [] };
   // SILT's hands as the world's hand (src/silthands.js), made with the pipette's functions below
   let siltHands = null;
+  // SILT's copepods (src/silt/copepod.js): the catalogue's one animal, and the world they were placed in
+  let copepods = null, podGen = -1;
   function seedWorld(n) {
     eng.seed(n, { aspect: sand.aspect ?? innerWidth / Math.max(1, innerHeight) });
     if (sand.aspect) sand.seededGen = eng.worldGeneration;
@@ -1122,6 +1125,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         case 'event': if (running && climate && EVENT_TYPES.includes(m.type) && !climate.event) { climate.force(m.type); climate.event.silt = true; } break;
         case 'endEvent': if (climate?.event) climate.event = null; break;
         case 'autoEvents': silt.autoEvents = !!m.on; break;
+        // (how many copepods the pool holds at most)
+        case 'copepods': copepods?.setLimit(+m.value || 0); break;
         // (the catalogue's organisms the next new world is founded with: their indices, src/silt/catalogue.js)
         case 'founders': {
           const list = Array.isArray(m.list) ? [...new Set(m.list.map(Number).filter((i) => FOUNDABLE.includes(i)))] : [];
@@ -1163,6 +1168,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       event: climate?.event ? { type: climate.event.type, phase: climate.phase || 'coming', silt: !!climate.event.silt } : null,
       autoEvents: silt.autoEvents, events: EVENT_TYPES, founders: eng.siltFounders || FOUNDABLE, organisms: ORGANISMS.map((o) => o.id),
       look: { glow: s.bloom, microscope: state.look, grain: state.grain, specks: !!s.specks, trails: s.trails, exposure: s.exposure },
+      copepods: copepods ? { n: copepods.list.length, limit: copepods.limit } : null,
       water: eng.pondLevel, sand: !!eng.sand, desk: !!deskView?.open, fps: perf?.fps ?? null,
     } });
   }
@@ -4644,15 +4650,48 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   function pipetteUp() { pull.on = false; spit.held = false; }
   // SILT: the hands over the sandbox drive the hand (src/silthands.js): the shade, the rod, the pipette's draw where a
   // hand lifts out of the water, and setting down where it touches again
+  // whether the floor at world point x, y lies under the water
+  const siltWet = (x, y) => {
+    const g = eng.grid, r = eng.relief;
+    if (!g || !r) return true;
+    const i = Math.min(g[1] - 1, Math.max(0, Math.floor(y))) * g[0] + Math.min(g[0] - 1, Math.max(0, Math.floor(x)));
+    return r[i] < eng.pondLevel;
+  };
+  // a wet place inside the rim at random (edge: one beside dry sand, the water's edge), or null
+  function podSpot(edge) {
+    const g = eng.grid;
+    if (!g || !eng.relief) return null;
+    for (let k = 0; k < 400; k++) {
+      const x = SAND_RIM + Math.random() * (g[0] - 2 * SAND_RIM), y = SAND_RIM + Math.random() * (g[1] - 2 * SAND_RIM);
+      if (!siltWet(x, y)) continue;
+      if (!edge) return [x, y];
+      for (let a = 0; a < 8; a++) if (!siltWet(x + Math.cos(a * 0.785) * 1.5, y + Math.sin(a * 0.785) * 1.5)) return [x, y];
+    }
+    return null;
+  }
+  // the hands over the sand, as the copepods meet them: each one's palm and fingertip, in world units
+  function podHands() {
+    const g = eng.grid, out = [];
+    if (!g) return out;
+    for (const h of sand.hands || []) {
+      out.push({ x: h.palmX * g[0], y: h.palmY * g[1], r: h.radius * g[0], mm: Number.isFinite(h.topMm) ? h.topMm : 0 });
+      out.push({ x: h.tipX * g[0], y: h.tipY * g[1], r: 0, mm: Number.isFinite(h.tipMm) ? h.tipMm : 0 });
+    }
+    return out;
+  }
+  // each frame: a new world's copepods placed, their simulated seconds, and their mouths handed to the engine
+  function podTick(dt) {
+    if (!copepods || !eng.grid || !eng.relief) return;
+    if (podGen !== eng.worldGeneration) { podGen = eng.worldGeneration; copepods.reset(() => podSpot(false)); }
+    copepods.tick(dt, podHands());
+    eng.setPods(copepods.slots());
+  }
   if (SILT) {
+    copepods = createCopepods({ rng: Math.random, wetAt: siltWet, world: () => eng.grid || [1, 1], edgeSpot: () => podSpot(true) });
+    eng.onPods = (r) => copepods.sensed(r);
     siltHands = createSiltHands({
       hand, simTime: () => eng.simTime, grid: () => eng.grid || [1, 1], rim: SAND_RIM, minReach: REACH.min,
-      wetAt: (x, y) => {
-        const g = eng.grid, r = eng.relief;
-        if (!g || !r) return true;
-        const i = Math.min(g[1] - 1, Math.max(0, Math.floor(y))) * g[0] + Math.min(g[0] - 1, Math.max(0, Math.floor(x)));
-        return r[i] < eng.pondLevel;
-      },
+      wetAt: siltWet,
       pipetteCount: () => pipette.count,
       pipetteFits: () => pipette.fits(1),
       pullBusy: () => !!hand.suck || pull.got.length > 0 || performance.now() < pull.until,
@@ -7051,6 +7090,14 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // overlay keeps a view of its own for the subject's line under its plate
   const noteGL = new NoteCanvas(device, eng.format), noteView = createNoteView(noteGL), plateView = createNoteView(octx);
   eng.noteLayer = noteGL;
+  // SILT: the copepods drawn over the desktop window's close-up as over the projector's frame (its own recording)
+  const deskGL = SILT ? new NoteCanvas(device, eng.format) : null;
+  function withPods(c, now) {
+    if (!c || !copepods || !deskGL) return c;
+    deskGL.begin(1);
+    drawCopepods(deskGL, copepods.list, (x, y) => [c.w / 2 + (x - c.cx) * c.ppu, c.h / 2 + (y - c.cy) * c.ppu], c.ppu, now / 1000);
+    return { ...c, overlay: deskGL };
+  }
   let notesShown = false, notesSince = 0, noteGridL = null, noteOpen = { l: 0, t: 0, r: innerWidth, b: innerHeight }, plateRect = null;
   eng.onNotes = (scan) => { if (!notesShown) return; const t0 = performance.now(); notes.ingest(scan); const ms = performance.now() - t0; notes.ms.ingest += ms; notes.worst('ingest', ms, { n: scan.n }); };
   const notesOn = () => !SILT && state.ui && state.phase === 'running' && (state.notes === 2 || (state.notes === 1 && director.active));
@@ -7267,11 +7314,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     }
     eng.display = ready ? plan.display : { ...plan.display, peak: 1 };
     noteGL.p3 = plan.p3;
+    if (deskGL) deskGL.p3 = plan.p3;
     if (!ready && !dspBusy) {
       dspBusy = true;
       eng.prepareFormat(plan.format).then((commit) => {
         dspBusy = false;
-        if (commit) { commit(); noteGL.setFormat(eng.format); }
+        if (commit) { commit(); noteGL.setFormat(eng.format); deskGL?.setFormat(eng.format); }
         applyDisplay();
       }, (e) => { dspBusy = false; console.error('[tidemote] display', e?.message || e); });
     }
@@ -7638,6 +7686,11 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // (the notes drawn into this frame itself, with its own camera and moment: they no longer trail the world it shows)
       noteGL.begin(canvas.width / innerWidth);
       if (notesShown) drawNotes(fdt, L);
+      // SILT's copepods: their simulated seconds this frame, then drawn into it (over the world, under no panel)
+      if (copepods) {
+        podTick(state.phase === 'running' && !state.paused && step.steps ? step.dt * step.steps : 0);
+        drawCopepods(noteGL, copepods.list, toShown, cssPPU(), now / 1000);
+      }
       specimen.drawViewerUI(now);
       specimen.mindTick(now);
       // Max and coarse speeds draw the world only when due (step.world), carrying it with the camera between
@@ -7664,7 +7717,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         loupe: L ? { x: L.sx * dpr, y: L.sy * dpr, r: L.R * dpr, ppu: L.cssPPU * dpr, cx: L.cx, cy: L.cy } : null,
         // the close-up only when the world is drawn: a canvas not given a new texture keeps its last image
         // (a portrait takes the close-up's place for one frame)
-        specimen: hold === false ? null : portraitParams() || deskView?.closeup() || specimenParams(),
+        specimen: hold === false ? null : portraitParams() || withPods(deskView?.closeup(), now) || specimenParams(),
         hold,
         split,
       });

@@ -56,6 +56,7 @@ void MicroworldControl::update()
 		// a microworld (re)connected: it starts with pool events off; SILT's choice goes to it
 		send({{"cmd", "autoEvents"}, {"on", autoEvents}});
 		sendFounders();
+		send({{"cmd", "copepods"}, {"value", copepods}});
 		send({{"cmd", "listSaves"}});
 	}
 	if (n == 0) status = ofJson();
@@ -171,6 +172,16 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 		ImGui::BeginDisabled(!on);
 		if (ImGui::SmallButton("New world now")) send({{"cmd", "newWorld"}});
 		ImGui::EndDisabled();
+
+		// the copepod: the catalogue's one animal, not founded from cells (microworld/src/silt/copepod.js)
+		ImGui::Separator();
+		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+		if (ImGui::SliderInt("Copepods (at most)", &copepods, 0, 4)) send({{"cmd", "copepods"}, {"value", copepods}});
+		const ofJson pods = on && status.contains("copepods") ? status["copepods"] : ofJson();
+		if (pods.is_object() && pods.contains("n")) {
+			ImGui::SameLine();
+			ImGui::TextDisabled("%d in the pool", pods["n"].get<int>());
+		}
 	}
 
 	// ---- Saved worlds

@@ -1,6 +1,6 @@
 import {
   simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
-  MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
+  MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
   archetypeGenome, randomGenome, writeGenome, parseParticle,
@@ -324,7 +324,9 @@ class Engine {
     // (bloom, the sea and the microscope's optics and look fade in and out over a second or so as fx turns them, never
     // flipping: _fadeFx; the close-up keeps the look whole, so a card's portrait never has it faded)
     this.fxFade = { bloom: 1, sea: 1, look: 1, t: null };
-    this.simData = new ArrayBuffer(912);
+    this.simData = new ArrayBuffer(976);
+    // SILT's copepods (sim.pods: mouth, reach, sensing range), set by the page (setPods); zero in Tidemote
+    this.pods = new Float32Array(4 * POD_MAX);
     // the viewer's hand (docs/hand.md; the page's src/hand.js sets it): Hand in simWGSL, its words as floats and
     // as ids. Zero, its ids NONE, in every headless run.
     this.hand = new Float32Array(116);
@@ -394,7 +396,7 @@ class Engine {
 
     const d = device;
     const b = this.b;
-    b.sim = d.createBuffer({ size: 912, usage: U.UNIFORM | U.COPY_DST });
+    b.sim = d.createBuffer({ size: 976, usage: U.UNIFORM | U.COPY_DST });
     // each substep's index (bodyTick), one 256-byte slot apiece, for steps of up to SUB_TICKS ticks
     b.subU = d.createBuffer({ size: SUB_TICKS * 256, usage: U.UNIFORM | U.COPY_DST });
     for (let k = 0; k < SUB_TICKS; k++) d.queue.writeBuffer(b.subU, k * 256, new Uint32Array([k]));
@@ -837,6 +839,7 @@ class Engine {
     this.censusN = 0;
     this.pickStage = [0, 1].map(() => ({ buf: d.createBuffer({ size: PICK_BYTES, usage: U.COPY_DST | U.MAP_READ }), busy: false }));
     // the pipette (docs/hand.md): the cells taken at its tip, and what came of setting cells down
+    this.podStage = [0, 1].map(() => ({ buf: d.createBuffer({ size: 16 * POD_MAX, usage: U.COPY_DST | U.MAP_READ }), busy: false }));
     this.takeStage = [0, 1].map(() => ({ buf: d.createBuffer({ size: (2 + PIPE_TAKE * PIPE_TAKE_W) * 4, usage: U.COPY_DST | U.MAP_READ }), busy: false }));
     this.setDownStage = d.createBuffer({ size: (1 + PIPE_SP + PIPE_MAX) * 4, usage: U.COPY_DST | U.MAP_READ });
     this.setDownJob = null; // one at a time (set, then sent, until read back)
@@ -2240,6 +2243,7 @@ class Engine {
     u[217] = useFxWatch ? 0xffffffff : this.watchBites;
     f.set(clk.edgePh, 220);
     u[224] = Math.floor(this.simTime / SIM_CLOCK) >>> 0;
+    f.set(this.pods, 228);
     // the needle pricks once
     this.handU[20] = 0xffffffff;
   }
@@ -2752,6 +2756,32 @@ class Engine {
     this._clear(enc, this.b.ledger, cuts, 4);
     return st;
   }
+  /** SILT's copepods (src/silt/copepod.js): each one's mouth [x, y], reach and sensing range, or null for none. */
+  setPods(list) {
+    this.pods.fill(0);
+    (list || []).slice(0, POD_MAX).forEach((q, k) => this.pods.set([q.x, q.y, q.reach, q.sense], 4 * k));
+  }
+  // what the copepods ate and sensed since the last copy (read back: onPods), the words cleared
+  _podCopy(enc) {
+    const st = this.podStage.find((x) => !x.busy);
+    if (!st) return null;
+    st.busy = true;
+    const at = this._handAt() + H_PODS * 4;
+    enc.copyBufferToBuffer(this.b.ledger, at, st.buf, 0, 16 * POD_MAX);
+    this._clear(enc, this.b.ledger, at, 16 * POD_MAX);
+    return st;
+  }
+  _podRead(st, generation) {
+    st.buf.mapAsync(GPUMapMode.READ).then(() => {
+      const u = new Uint32Array(st.buf.getMappedRange().slice(0));
+      st.buf.unmap();
+      st.busy = false;
+      if (generation !== this.worldGeneration || !this.onPods) return;
+      const i = new Int32Array(u.buffer), out = [];
+      for (let k = 0; k < POD_MAX; k++) out.push({ meals: u[4 * k], sensed: u[4 * k + 1], dx: i[4 * k + 2] / POD_FIX, dy: i[4 * k + 3] / POD_FIX });
+      this.onPods(out);
+    }).catch(() => { st.busy = false; });
+  }
   _takenRead(st, generation) {
     st.buf.mapAsync(GPUMapMode.READ).then(() => {
       const copy = st.buf.getMappedRange().slice(0);
@@ -2919,6 +2949,7 @@ class Engine {
     if (pre > 1) d.queue.writeBuffer(b.simRing, 0, this.ringData, 0, pre * SIM_STRIDE);
     // while the pipette draws, what its tip took; while the needle cuts, how many bonds
     const takeJob = done > 0 && (this.hand[26] > 0 || this.hand[17] > 0) ? this._takenCopy(enc) : null;
+    const podJob = done > 0 && this.pods.some((v) => v > 0) ? this._podCopy(enc) : null;
     const listenJob = done > 0 ? this._listenCopy(enc, cam) : null;
     const mindJob = this._mindCopy(enc);
     const surveyJob = done > 0 ? this._surveyCopy(enc) : null;
@@ -3091,6 +3122,7 @@ class Engine {
     if (this.carryDone) { this.carryDone.destroy(); this.carryDone = null; }
     if (setDown) this._setDownRead(setDown, generation);
     if (takeJob) this._takenRead(takeJob, generation);
+    if (podJob) this._podRead(podJob, generation);
 
     if (timed) {
       slot.busy = true;
@@ -4090,6 +4122,8 @@ class Engine {
       if (live) this._drawBloom(enc, this.specBloom);
       pass = enc.beginRenderPass({ colorAttachments: [{ view: specimen.target, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
       pass.setPipeline(this.pPlain); pass.setBindGroup(0, this.specBG); pass.draw(3); pass.end();
+      // (SILT: what the page draws over the close-up, its copepods: a NoteCanvas, src/gpunotes.js)
+      if (specimen.overlay?.count) specimen.overlay.encode(enc, specimen.target, specimen.w, specimen.h);
     }
 
     this._drawBloom(enc, this.bloom);

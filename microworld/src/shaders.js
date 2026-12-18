@@ -120,7 +120,12 @@ export const H_CUTS = H_OUT + 1 + PIPE_SP + 2 * PIPE_MAX; // the bonds the needl
 // The ridden body (docs/hand.md, Riding): how many of its cells, then their IDs, sorted; every one takes on the will.
 export const RIDE_MAX = 4096;
 export const H_RIDE = H_CUTS + 1;
-export const HAND_WORDS = H_RIDE + 1 + RIDE_MAX;
+// SILT's copepods (src/silt/copepod.js): POD_MAX at once, each with 4 words: meals since the page last looked, then
+// how many prey it senses and the sum of their offsets from its mouth (fixed point, POD_FIX a world unit; i32)
+export const POD_MAX = 4;
+export const POD_FIX = 256;
+export const H_PODS = H_RIDE + 1 + RIDE_MAX;
+export const HAND_WORDS = H_PODS + 4 * POD_MAX;
 // Energy ledger per diet guild, in thousandths: light, (glint: unused), plant bites, husks, kills, upkeep,
 // children, heat-making. META_ENERGY + 40.. holds the thermal sample (THERMAL_LEDGER).
 export const ENERGY_SLOTS = ['light', 'glint', 'plant', 'husk', 'flesh', 'upkeep', 'children', 'heat'];
@@ -1788,6 +1793,8 @@ struct Sim {
   edgePh: vec4f,
   // x: how many times the clock has wrapped (modulo 2^32; beatFold)
   wraps: vec4u,
+  // SILT's copepods: each one's mouth (xy), its reach (z; 0: none) and how far it senses prey (w); zero in Tidemote
+  pods: array<vec4f, ${POD_MAX}>,
 };
 // The viewer's hand (docs/hand.md): a local cause the world could have made itself, all zero (its ids NONE) in
 // every headless run. Centers in world units, reaches the radius of a disc (disc).
@@ -1862,6 +1869,8 @@ const PIPE_EARLIER = ${PIPE_EARLIER}u;
 const H_LINKS = ${H_LINKS}u;
 const H_OUT = ${H_OUT}u;
 const H_CUTS = ${H_CUTS}u;
+const H_PODS = ${H_PODS}u;
+const POD_FIX = ${f(POD_FIX)};
 const PIPE_MAX = ${PIPE_MAX}u;
 fn handAt() -> u32 { return arrayLength(&ledger) - HAND_WORDS - NOTE_WORDS - HEAT_ACC_WORDS; }
 // The annotations' ring of events in view (NOTE_* in shaders.js), between the hand's words and the heat deposits.
@@ -2675,6 +2684,31 @@ fn jellyBody(p: Particle, i: u32) -> bool {
   if ((*g).tail.w < 0.5 || (*g).photo <= 0.55 || (*g).dev.x >= 0x80000000u || adh <= ${f(K.adhMin)} || (adh - ${f(K.tightFrom)}) / ${f(K.tightSpan)} > 0.9) { return false; }
   return (p.info & JELLY_TORN) != 0u || intent[i].z != NONE || intent[i].w != NONE;
 }
+// SILT's copepods (sim.pods): the catalogue's prey, told by the shape it is drawn in (a colonial sphere, lobose 0, or
+// a ciliated sphere, vacuolate 8); and the copepod whose mouth takes cell p (its index + 1; 0: none). Every copepod
+// that senses p adds p's offset from its mouth to its sum (ledger, H_PODS), which the page steers its next hop by.
+fn podPrey(p: Particle) -> bool {
+  if (p.kind < FIRST_LIFE) { return false; }
+  let s = u32(genomes[p.kind].shape);
+  return s == 0u || s == 8u;
+}
+fn podTakes(p: Particle) -> u32 {
+  var by = 0u;
+  for (var k = 0u; k < ${POD_MAX}u; k++) {
+    let q = sim.pods[k];
+    if (q.z <= 0.0) { continue; }
+    let d = handD(p.pos, q.xy);
+    let l = length(d);
+    let o = handAt() + H_PODS + 4u * k;
+    if (by == 0u && l < q.z) { by = k + 1u; atomicAdd(&ledger[o], 1u); }
+    else if (l < q.w) {
+      atomicAdd(&ledger[o + 1u], 1u);
+      atomicAdd(&ledger[o + 2u], bitcast<u32>(i32(round(d.x * POD_FIX))));
+      atomicAdd(&ledger[o + 3u], bitcast<u32>(i32(round(d.y * POD_FIX))));
+    }
+  }
+  return by;
+}
 @compute @workgroup_size(256)
 fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_index) l: u32) {
   for (var k = l; k < MAXK; k += 256u) { atomicStore(&hist[k], 0u); }
@@ -2714,6 +2748,15 @@ fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoca
         intent[i].z = NONE; intent[i].w = NONE;
         parts[i] = p;
       }
+    }
+    // a copepod's meal: the cell eaten whole (counted as killed), its matter left where it was as a grain of silt
+    // (the copepod's pellet), so the silt about the world stays as it was
+    else if (podPrey(p) && podTakes(p) > 0u) {
+      atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(genomes[p.kind]) + 3u], 1u);
+      splCause(p.kind, 3u);
+      p.kind = SILT; p.energy = 0.0; p.vel = vec2f(0.0); p.age = 0.0; p.info = p.info & 0xffffffc0u;
+      intent[i].z = NONE; intent[i].w = NONE;
+      parts[i] = p;
     }
     let c = atomicLoad(&ledger[META_CLAIM + i]);
     if (c != 0u) {

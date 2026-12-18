@@ -52,4 +52,5 @@ private:
 	// the copepod is not founded from cells)
 	static const int FounderCount = 7;
 	bool founders[FounderCount] = {true, true, true, true, true, true, true};
+	int copepods = 2;         // how many copepods the pool holds at most (0 to 4)
 };
