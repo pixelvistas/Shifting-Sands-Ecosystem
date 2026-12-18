@@ -630,3 +630,30 @@ Sizes on the sand: each founder has the catalogue's size. The species radius is 
 The twin jelly cell's and the copepod's elongations are SILT's choices (two cells side by side; a body with its tail); the catalogue gives their sizes but not their proportions. Mutation now keeps the radius within 0.4 to 6 mm (it was 1.5 to 4 mm, which would have pushed the lens to twice its size at its first mutation). Metabolism still scales with each founder's area, so the smaller founders divide sooner; the simulation's balance waits until the look is settled.
 
 Build: Linux, release; the shaders compile at launch and a short run draws the new founders.
+
+## 2026-12-18: catalogue step 3, the organisms in the detail tier
+
+Each of the catalogue's eight organisms is drawn in the detail tier (rule 1, r >= 6 px) after its zoomed tile in `docs/lookdev/organisms/silt_organisms_draft6.png`, in SILT's own GLSL (`bin/data/shaders/microworlds/tidepool/organism_draw.glsl`, included by `cell.frag`; `cell.vert` passes the organism, its id, the second cell type's colour, the vacuole count and the copepod's antenna sweep). The Python sketches were not ported and no noise field is used: every part is placed by the organism's id hash, so each organism keeps its pattern as it moves.
+
+Coordinates are the organism's own frame (x along its heading, y across) in units of its larger semi-axis A. Every part is a normalised profile: lines carry light in proportion to their width and dots in proportion to their area, and both are drawn no narrower than the smallest spot (rule 2), so hairs, bristles and granules lose brightness rather than glow when small.
+
+Colours inside the detail tier: P the pigment, P2 the second cell type (12 degrees further in hue, 0.06 darker, section 3), G the cool grey of the same luminance, O the resolved outline (45 % colour, rule 3), W the wall (the pigment 60 % toward the cool grey, rule 4). Granules take P, with one in twelve warm gold and one in twelve cool blue (rule 7).
+
+| Organism | Drawn as |
+|---|---|
+| Colonial sphere | a thin wall with a double row of points at the rim; a dark interior behind a jittered hexagonal lattice of tiny cells, denser in light toward the rim; 3 to 9 daughter colonies as bright pigmented discs with a faint dot pattern, about a third soft as if out of focus, one in five of the second cell type |
+| Twin jelly cell | two cells joined at a waist (a smooth union of two circles), a straight wall between them, fine granules in the pigment; the jelly envelope (its joint) as a faint band with an edge and a halo beyond |
+| Lens | a pointed ellipse with blunt tips; a very bright wall with a warm fringe outside and a green fringe inside; translucent pigment with cross-striations; a bright axial line broken at the middle; a dark central band with a bright point |
+| Spoked star | 8 to 12 spokes (its joint: glassy threads) from a bright white centre, a bead midway along each and a brighter bead at the tip, and a faint web joining the mid beads |
+| Glass burr | a nine-lobed translucent shell with a glassy mesh shading, brighter toward its rim; about thirty short soft spines; a glowing white core with eight faint rays |
+| Ciliated sphere | a hairline membrane brighter on the lit side (toward the top left of the image, whatever the organism's heading); a clear grey interior shaded the same way; seventy-two short hairs curving as they leave the membrane; an off-centre granular mass whose specks are drawn steeply (most faint, a few near white); two ring-shaped vacuoles (the vacuole gene); sparse dust |
+| Filament | a gently bending body tapering to a point at the front and rounded at the back, with a bright double wall, a dim grey interior and a faint central line |
+| Copepod | a see-through egg-shaped front body with faint segment lines, an orange gut and a rose eye; four narrowing tail segments ending in two short forks with long bristles; four pairs of legs; two jointed antennae with bristles at the tips, spread wide at rest and swept back along the body when it moves faster than its cruising speed (from 1.2 times, fully at 2.2 times) |
+
+The sprite is enlarged to cover each organism's drawing (the envelope's halo, the hairs and the antennae reach up to 1.25 A).
+
+Light: the point and ring tiers keep their exact light budget (step 1). The detail tier draws each part at a level in units of the organism's colours, chosen so that an organism's mean level over its outline is of the order of the evenly filled shape's; its light is close to, but not exactly, the other tiers'. The ring tier's outline and middle now use the ring parameters only; the wall width and wall share sliders of step 1 are removed.
+
+The eaters' colours appear where rule 5 puts them: in their walls, granules and the copepod's gut, with grey interiors.
+
+Build: Linux, release; the shaders compile at launch. A test-only render with radii enlarged five times was compared by eye with draft6's tiles; the twin jelly cell's waist was widened and the ciliated sphere's membrane and hairs brightened after that comparison.

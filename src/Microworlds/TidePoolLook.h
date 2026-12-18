@@ -36,8 +36,6 @@ public:
 		float minSpot = 0.35f;        // smallest drawable spot (Gaussian sigma), output pixels
 		float ringWidth = 0.08f;      // ring tier (R 2.8 to 6 px): the ring's sigma, share of R
 		float ringShare = 0.8f;       // ring tier: the ring's share of the cell's light (the rest fills the dark middle)
-		float wallWidth = 0.025f;     // detail tier (R from 6 px): the wall's sigma, share of R
-		float wallShare = 0.5f;       // detail tier: the wall's share of the cell's light
 		// Colour (docs/ORGANISMS.md, rules 3 to 6; cell.vert, cell.frag)
 		float outlineColourSmall = 0.85f;    // rule 3: the outline's share of species colour while small (the rest cool grey)
 		float outlineColourResolved = 0.45f; // rule 3: the same, once the interior resolves (detail tier)

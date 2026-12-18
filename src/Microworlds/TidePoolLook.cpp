@@ -117,8 +117,6 @@ void TidePoolLook::drawScene(const Frame& frame, const glm::ivec2& size, float p
 		cellShader.setUniform1f("minSpot", params.minSpot);
 		cellShader.setUniform1f("ringWidth", params.ringWidth);
 		cellShader.setUniform1f("ringShare", params.ringShare);
-		cellShader.setUniform1f("wallWidth", params.wallWidth);
-		cellShader.setUniform1f("wallShare", params.wallShare);
 		cellShader.setUniform1f("cellVariation", params.cellVariation);
 		cellShader.setUniform1f("simTime", frame.simTime);
 		cellShader.setUniform1f("outlineColourSmall", params.outlineColourSmall);
@@ -436,8 +434,6 @@ void TidePoolLook::drawGui(const ofAppBaseWindow* mainWindow, const ofAppBaseWin
 	ImGui::SliderFloat("Smallest spot (px)", &params.minSpot, 0.2f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Ring width (of R)", &params.ringWidth, 0.02f, 0.3f, "%.3f");
 	ImGui::SliderFloat("Ring share of light", &params.ringShare, 0.0f, 1.0f, "%.2f");
-	ImGui::SliderFloat("Wall width (of R)", &params.wallWidth, 0.005f, 0.1f, "%.3f");
-	ImGui::SliderFloat("Wall share of light", &params.wallShare, 0.0f, 1.0f, "%.2f");
 	ImGui::SliderFloat("Cell brightness variation", &params.cellVariation, 0.0f, 0.5f, "%.2f");
 	ImGui::SeparatorText("Colour (catalogue rules 3 to 6)");
 	ImGui::SliderFloat("Outline colour, small", &params.outlineColourSmall, 0.0f, 1.0f, "%.2f");

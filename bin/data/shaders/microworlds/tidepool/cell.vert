@@ -31,8 +31,10 @@
 #pragma include "look_hash.glsl"
 #pragma include "species.glsl"
 #pragma include "organism.glsl"
+#pragma include "organism_draw.glsl"
 
 layout(location = 0) in vec2 position;   // mm
+layout(location = 1) in vec2 velocity;   // mm/s
 layout(location = 5) in uint flags;
 layout(location = 6) in uint id;
 layout(location = 7) in uint species;
@@ -57,18 +59,26 @@ uniform float grownSize;
 uniform float dryTime;         // s
 uniform float minSpot;         // smallest drawable spot (Gaussian sigma), px
 uniform float ringWidth;       // ring tier: the ring's sigma, share of R
-uniform float wallWidth;       // detail tier: the wall's sigma, share of R
 
 flat out vec3 pigment;         // linear light per pixel of an evenly filled shape, in the species' colour
 flat out vec3 coolGrey;        // the same light in the cool grey of the same luminance
 flat out float producer;       // 1: lives by light (interior of pigment); 0: an eater
+flat out vec3 pigment2;        // the second cell type: 12 degrees further in hue, 0.06 darker (section 3)
+flat out uint organism;        // the catalogue's organism (organism.glsl), or NoOrganism
+flat out uint organismId;      // places each organism's parts (organism_draw.glsl)
+flat out uint vacuoles;
+flat out float sweep;          // the copepod's antennae: 0 spread at rest, 1 swept back mid hop
 flat out vec2 axis;            // heading (unit)
 flat out vec2 semiAxes;        // A, B (px)
 flat out float spritePx;
 
 void main()
 {
-	pigment = coolGrey = vec3(0.0);
+	pigment = coolGrey = pigment2 = vec3(0.0);
+	organism = NoOrganism;
+	organismId = id;
+	vacuoles = 0u;
+	sweep = 0.0;
 	producer = 0.0;
 	axis = vec2(1.0, 0.0);
 	semiAxes = vec2(0.0);
@@ -107,13 +117,20 @@ void main()
 	float brightness = (1.0 + cellVariation * (2.0 * lookRandom(id, 2u) - 1.0))
 	                 * (brightnessLaw.x + brightnessLaw.y * pow(fed, 1.5)) * pulse * flash * (1.0 - 0.5 * dry);
 	pigment = c * brightness;
+	pigment2 = oklabLchToLinearSrgb(vec3(lch.x - 0.06, lch.y, lch.z + radians(12.0)))
+	         * brightness * (1.0 - 0.5 * dry);
+	organism = organismOf(sp);
+	vacuoles = vacuolesOf(sp);
+	sweep = smoothstep(1.2, 2.2, length(velocity) / max(sp.motion.x, 0.1));
 	coolGrey = grey * brightness;
 	producer = sp.metabolism.x >= 0.25 ? 1.0 : 0.0;
 
-	// The sprite covers the widest tier: the soft point's or the ring's tails
+	// The sprite covers the widest tier: the soft point's, the ring's tails or
+	// the organism's drawing (organism_draw.glsl)
 	float point = max(0.5 * semiAxes.x, minSpot);
-	float ring = max(max(ringWidth, wallWidth) * radiusPx, minSpot);
-	spritePx = ceil(2.0 * (max(semiAxes.x + 3.0 * ring, 3.0 * point) + 1.5));
+	float ring = max(ringWidth * radiusPx, minSpot);
+	float detail = organism < 8u ? drawExtent(organism) * semiAxes.x + 3.0 * max(0.04 * semiAxes.x, minSpot) : 0.0;
+	spritePx = ceil(2.0 * (max(max(semiAxes.x + 3.0 * ring, 3.0 * point), detail) + 1.5));
 
 	vec2 uv = (position - domain.xy) / domain.zw;
 	gl_Position = vec4(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, 0.0, 1.0);
