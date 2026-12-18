@@ -2,6 +2,10 @@
 
 Never add Co-Authored-By or Claude-Session lines to commit messages.
 
+## Testing
+
+Do not run tests, gates, benchmarks, measurements or headless simulations, and do not stop for screenshots. Make each change, make sure it builds (`SENTRY_DSN=off npm run build` in `microworld/`, then restore the tracked `dist/`), commit and push to `ss/toolkit-app-imgui193`. Shelby pulls and tests on her own machine. Tidemote's developer rules and tools, formerly `microworld/CLAUDE.md`, are kept for reference in `microworld/docs/dev-tools.md`; its coding rules (WGSL safety, i18n through `tr()` with `node tools/i18n/extract.mjs`, which is a code generator and not a test) still apply, but its test and lab commands are not run.
+
 ## What this branch is
 
 `ss/toolkit-app` is the foundation of SILT (formerly Shifting Sands), a fork of Magic Sand (Thomas Wolf, GPL) on openFrameworks 0.12.1 with an ofxImGui interface. It was assembled on 2026-12-12 from:
@@ -1045,3 +1049,7 @@ Detail follows the catalogue's section 2: Tidemote's sprite below about 3 px, th
 - The colony's hull is still Tidemote's jelly rim pass, not restyled to the script's hull.
 - The copepod was not rendered in the measuring sheet, so its look has not been checked here.
 - Fixed while checking: a stale reference to the removed copepod overlay (`deskGL`) stopped the page from starting.
+
+## 2026-12-18: the testing rule
+
+On Shelby's instruction, testing stopped: the unit tests then running were stopped, and no test, gate, benchmark or headless simulation is run from now on (see Testing, at the top). `microworld/CLAUDE.md` was moved with `git mv` to `microworld/docs/dev-tools.md`, with a header saying it is kept as a reference, and its references in `microworld/docs/development.md`, `microworld/docs/performance.md` and `microworld/tools/adapter.mjs` now name the new file.

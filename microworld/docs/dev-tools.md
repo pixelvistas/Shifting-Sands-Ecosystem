@@ -1,4 +1,6 @@
-# Tidemote
+# Tidemote: developer tools and rules
+
+This file was `microworld/CLAUDE.md`, Tidemote's guide for coding agents. In SILT it is kept as a reference for the code's rules and tools only. SILT does not run these tests, gates, benchmarks or headless simulations: see `docs/PROCESS_NOTES.md` at the repository root, Testing.
 
 GPU biosphere simulation (WebGPU, WGSL) with a browser page and headless tools. See docs/README.md for the docs index (docs/simulation.md for the design); README.md is a short overview. Dated plans and studies live in docs/archive/ and do not describe the current code: keep topic docs current, and move a plan there once it is built or set aside.
 

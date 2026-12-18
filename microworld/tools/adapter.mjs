@@ -1,6 +1,6 @@
 // The Dawn adapter (the webgpu npm package) for headless tools, refusing a software one (Mesa's llvmpipe, all plain
 // node finds under WSL) unless cpu is asked for: there a run crawls, and Dawn on lavapipe aborts after a few thousand
-// frames whenever async readbacks are used (CLAUDE.md, Headless caveats). Under WSL run tools through tools/gpu-node.sh.
+// frames whenever async readbacks are used (docs/dev-tools.md, Headless caveats). Under WSL run tools through tools/gpu-node.sh.
 
 /** The adapter's name ("vendor / architecture / device / description"); exits if it is software and cpu is not set. */
 export function refuseSoftware(adapter, cpu) {

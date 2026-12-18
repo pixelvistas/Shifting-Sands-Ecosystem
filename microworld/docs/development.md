@@ -1,6 +1,6 @@
 # Developing Tidemote
 
-Building the page, where the code lives, testing, and running the ecology headlessly. `CLAUDE.md` at the root lists
+Building the page, where the code lives, testing, and running the ecology headlessly. `docs/dev-tools.md` lists
 every check and lab tool with the command that runs it; this page is the orientation.
 
 ## Building
@@ -49,7 +49,7 @@ More of the page's modules, each described where it matters: `src/hand.js`, `src
 
 `npm test` runs the unit tests (`test/*.test.js`) and a short headless smoke run; the smoke test uses Chromium when
 an executable is available and falls back to Dawn with `--cpu` if it is missing or cannot launch. Browser checks
-of the built page (UI audit, keys, controller, menu, ride, PWA, speeds, HDR) are listed in `CLAUDE.md`; run the ones
+of the built page (UI audit, keys, controller, menu, ride, PWA, speeds, HDR) are listed in `docs/dev-tools.md`; run the ones
 that cover what you changed.
 
 Every ecological change goes through the balance regression gate (`npm run gate`, 32 seeds × 30 minutes against

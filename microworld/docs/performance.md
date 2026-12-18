@@ -1150,7 +1150,7 @@ take two steps to keep time (main.js's clock), so a world just past the budget s
    after the scan; drop sums only DIAG reads from the non-DIAG build if any survive), or splitting the scan's sums
    between two passes that each walk the neighbors (only if each runs much faster than the whole: probe first with a
    kernel that keeps half the sums). Any of these touches `lifeMain`: ensemble before and after, the gate if
-   arithmetic changes, and 6-tick runs (CLAUDE.md). (Since 2026-11-13 the scan is a kernel of its own, `senseMain`,
+   arithmetic changes, and 6-tick runs (docs/dev-tools.md). (Since 2026-11-13 the scan is a kernel of its own, `senseMain`,
    for a phone's registers: The step in two kernels.)
 2. **Cells' shading close up** (3.1 ms at 71 px a unit). Most of it is the cell's own outline (`cellOutline`, six
    sines, `atan2`, `bodySD`'s twelve plans) at every pixel of its quad; quads reach 1.35+ radii for hairs, tails and
