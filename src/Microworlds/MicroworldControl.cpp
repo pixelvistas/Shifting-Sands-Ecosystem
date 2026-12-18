@@ -220,11 +220,41 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 		if (ImGui::SliderFloat("Water level", &bridge->params.water, 0.0f, 1.0f, "%.3f")) waterChosen = true;
 		ImGui::SameLine();
 		ImGui::TextDisabled("%.0f mm", bridge->rangeMinMm() + bridge->params.water * range);
+		ImGui::Text("Hands: %d", (int)bridge->hands().size());
+		ImGui::SameLine();
+		ImGui::Checkbox("Test hand on the preview", &testHand);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("The mouse over the preview is a hand: hovering it shades the water, holding the left button touches.\n"
+			                  "Touch the water, lift, and touch again elsewhere to carry organisms.");
 		const float pw = ImGui::GetContentRegionAvail().x;
+		const ImVec2 size(pw, pw * bridge->height() / std::max(1, bridge->width()));
+		const ImVec2 at = ImGui::GetCursorScreenPos();
 		const ofTexture& t = bridge->preview();
-		if (t.isAllocated())
-			ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)t.getTextureData().textureID),
-				ImVec2(pw, pw * bridge->height() / std::max(1, bridge->width())));
+		bool over = false, pressed = false;
+		if (t.isAllocated()) {
+			ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)t.getTextureData().textureID), size);
+			// (an invisible button over it, so a press is the test hand's and does not move the window)
+			ImGui::SetCursorScreenPos(at);
+			ImGui::InvisibleButton("##preview", size);
+			over = ImGui::IsItemHovered();
+			pressed = ImGui::IsItemActive();
+			// the hands found, and the test hand: the palm's size, the fingertip (green: touching)
+			ImDrawList* dl = ImGui::GetWindowDrawList();
+			const ImU32 touchCol = ImGui::GetColorU32(SiltStyle::statusColor(Status::Ok));
+			const ImU32 hoverCol = ImGui::GetColorU32(SiltStyle::statusColor(Status::Warning));
+			for (const SandBridge::Hand& a : bridge->hands()) {
+				const ImU32 col = a.touching(bridge->params.touchMm) ? touchCol : hoverCol;
+				dl->AddCircle(ImVec2(at.x + a.palm.x * size.x, at.y + a.palm.y * size.y), std::max(3.0f, a.radius * size.x), col, 0, 1.5f);
+				dl->AddCircleFilled(ImVec2(at.x + a.tip.x * size.x, at.y + a.tip.y * size.y), 3.0f, col);
+			}
+		}
+		const bool test = testHand && (over || pressed);
+		glm::vec2 m(0.0f);
+		if (test) {
+			const ImVec2 mp = ImGui::GetMousePos();
+			m = glm::clamp(glm::vec2((mp.x - at.x) / size.x, (mp.y - at.y) / size.y), glm::vec2(0.0f), glm::vec2(1.0f));
+		}
+		bridge->setTestHand(test, m, test && pressed);
 		if (ImGui::TreeNode("Filter")) {
 			auto& p = bridge->params;
 			ImGui::SliderFloat("Smoothing", &p.smoothing, 0.02f, 1.0f, "%.2f");
@@ -233,6 +263,9 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 			ImGui::SliderFloat("Hand rise (mm)", &p.handRiseMm, 10.0f, 200.0f, "%.0f");
 			ImGui::SliderFloat("Hand settle (s)", &p.handSettleSeconds, 0.5f, 10.0f, "%.1f");
 			ImGui::SliderInt("Hand margin", &p.handMargin, 0, 8);
+			ImGui::SliderFloat("Finger rise (mm)", &p.fingerMm, 2.0f, 30.0f, "%.0f");
+			ImGui::SliderInt("Finger reach (texels)", &p.fingerTexels, 0, 40);
+			ImGui::SliderFloat("Touch below (mm)", &p.touchMm, 5.0f, 80.0f, "%.0f");
 			ImGui::TreePop();
 		}
 	}

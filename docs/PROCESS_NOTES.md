@@ -754,3 +754,40 @@ Replaces the original step 3 with the interface design: a projector view of the 
   - the sand preview showed the test terrain.
 - Not checked here: the loupe's image, selecting a cell (the click in the test fell on empty water), and save, load and the pool events from SILT. The step 2 note that WebGPU could not run here is superseded: it runs, slowly, on SwiftShader.
 - A Chromium window that is entirely off screen stops drawing, and the page's status stops with it. On the rig the projector window is always visible.
+
+## 2026-12-18: microworld step 4, hands
+
+Replaces the original step 4 with the interface design: SILT sends hand positions and their height above the sand, and the microworld turns them into Tidemote's shade, Touch rod and pipette.
+
+### SILT: finding hands (SandBridge)
+
+- A hand is a 4-connected body of texels more than `handRiseMm` (40 mm) above the floor, grown out over the texels next to it that have risen more than `fingerMm` (6 mm), up to `fingerTexels` (16) away. Fingers lying on the sand are lower than the hand's body but are hand all the same: the grown texels are held out of the floor with it, so fingers resting on the sand never become sand.
+- Settling, corrected: in step 2 any hand texel still for `handSettleSeconds` (3 s) became sand, so an arm held still in the water would have been sanded into the floor. Now a body that reaches the map's edge is an arm coming in over the sandbox's side and stays a hand however still it is held. Only a body that does not reach the edge, and is still for 3 s, is a heap of sand dropped from a hand.
+- Each hand is sent with:
+  - its fingertip: the hand's texel farthest from where the arm comes in (its texels on the map's edge, or else its highest texel);
+  - the tip's height above the sand: the lowest within 3 texels of the tip;
+  - its palm: the mean of the body's texels within 16 texels (about 10 cm) of the tip;
+  - its size there, its mean height above the sand there, and whether it touches (the tip lower than `touchMm`, 25 mm).
+- A hand keeps its id from frame to frame: the nearest palm of the last frame, within 15 % of the map.
+- The frame's version is now 2. Each hand is nine floats after the heights (`microworld/src/sand.js` documents the layout).
+- Drawing on the hand: SILT's map is in projector space (the calibrated mesh projected through `kinectProjMatrix`), so a hand's palm in the map is where the projector's pixels fall on the hand itself, at its height. No separate correction for the height is needed, and the height is sent for the microworld's use.
+- Test hand, without a Kinect: in the Microworld window's Sand section, "Test hand on the preview" makes the mouse over the preview a hand. Hovering it is a hand in the air, and holding the left button is a touch. The preview marks each hand (a circle at the palm, a dot at the fingertip; green touching, amber hovering). The filter gains finger rise, finger reach and the touch height.
+- Checked here: a scratch build of SILT laid a synthetic arm over the test terrain from the map's left edge, with fingers lying on the sand (+12 mm) and then lifted (+80 mm). The frames read back had the fingertip at the fingers' end, touching at 12 mm and then hovering at 80 mm, with the palm on the arm, one id throughout, and nothing after the arm left.
+
+### The microworld: hands as Tidemote's hand (`src/silthands.js`)
+
+- Hovering over the sand is the shade, pressed (full strength, up to 90 % of the light taken), under the palm, the hand's size.
+- Touching the sand or the water is the Touch rod at the fingertip, a fingertip's reach (1.2 % of the sandbox's width). It pushes the cells and grains under it aside and stirs the water with its wake, as Tidemote's rod does.
+- Touching the water and lifting away is the pipette's draw at the place the hand left. It runs for 0.45 s as a press held for as long as the hand stayed in the water (Tidemote's pressure: from 0.35 units at 1.5 units a second, to the hand's size at 16 units a second after 1.5 s). So a brief dip takes a cell or a few, and a hand held in takes everything within its reach. A touch of less than 0.15 s, or a dry touch, draws nothing.
+- What was drawn up is carried on the hand while it is in the air: drawn at the palm as the cells they are (Tidemote's tube records, `setTube`), in focus, packed in a spiral at a cell's spacing. The shade stays under the hand meanwhile.
+- They are set down where the hand next touches, all of them, at Tidemote's dispense rate rising with the time held (10 to 600 cells a second). If the hand leaves the sandbox (its palm within 2 % of the map's edge, or missing for 0.6 s) or has carried them for 20 s, they are set down where it is. The hand that set them down then does nothing until it lifts, so it neither pushes them away nor draws them up again.
+- Hands are kept inside the sandbox's wall (the rim, `SAND_RIM`), so the rod never pushes anything across the torus's seam.
+- Nothing is drawn for the instruments on the projector (no needle, glass or rod), and no reticle: the participant's hand is the instrument.
+- One hand at a time is the world's hand, because Tidemote's hand words hold one tool. The hand followed is the one carrying, else the one already followed, else the lowest touching, else the largest. A second hand does nothing meanwhile. Several hands at once would need the engine's hand words repeated per hand.
+- `test/silthands.test.js` drives the sequence against a stand-in page: hover, touch, a lift that draws, carrying, setting down, the hand still touching after, a dry touch, a hand that leaves, and a carry held too long.
+
+### To check on the rig
+
+- The thresholds (40 mm hand, 6 mm finger, 25 mm touch) against real Kinect noise and real hands.
+- Whether the fingertip found is the one that touches when a whole hand is laid flat.
+- Whether the carried organisms, drawn at the palm, are large enough to see on a hand at the projector's distance.

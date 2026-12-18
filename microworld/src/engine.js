@@ -183,7 +183,7 @@ const SEA_U_BYTES = 16 * (SEA_CASCADES + SEA.systems.length + 4 + SEA_LAYERS);
 const FLOOR_MS = 2;
 // SILT's sand floor (setSand): the sandbox's wall, this many grid cells wide around the world, always dry, and the
 // height the highest sand reaches below it (the wall stands above any water the sandbox sends)
-const SAND_RIM = 4;
+export const SAND_RIM = 4;
 const SAND_TOP = 0.95;
 
 // the real-time clock's period on the GPU (= SIM_WRAP in ANIM_WGSL, which the sway pass corrects for)

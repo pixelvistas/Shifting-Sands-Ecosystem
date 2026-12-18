@@ -2,13 +2,14 @@ import { createSound, songClip, DEFAULT_VOLUME } from './audio/sound.js';
 import { voiceOf } from './audio/mapping.js';
 import { signalAt } from './audio/motif.js';
 import { V_SCALE } from './audio/listen.js';
-import { createEngine, MAXK, FIRST_LIFE, MAX_STEPS, compactState, particleBindBytes } from './engine.js';
+import { createEngine, MAXK, FIRST_LIFE, MAX_STEPS, compactState, particleBindBytes, SAND_RIM } from './engine.js';
 import { genomeSerial, readGenome, writeGenome, parseParticle, thermalGuild, dietGuild, mobilityGuild, growPlan, hasTails } from './genome.js';
 import { seasonAt, createClimate, abioRate, EVENT_TYPES, EVENT_NAME, excursionAt, eraName, eventSpan } from './climate.js';
 import { countPools } from './geography.js';
 import { sandUrl, connectSand } from './sand.js';
 import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
 import { createDeskView } from './deskview.js';
+import { createSiltHands } from './silthands.js';
 import { createLab } from './lab.js';
 import { createSpecimen } from './specimen.js';
 import { section, block, wireTabRow } from './ui.js';
@@ -1068,6 +1069,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // SILT's sandbox (src/sand.js): the aspect of the sandbox the world spans (null: none connected, the window's), and
   // the world generation seeded with it
   const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [] };
+  // SILT's hands as the world's hand (src/silthands.js), made with the pipette's functions below
+  let siltHands = null;
   function seedWorld(n) {
     eng.seed(n, { aspect: sand.aspect ?? innerWidth / Math.max(1, innerHeight) });
     if (sand.aspect) sand.seededGen = eng.worldGeneration;
@@ -1163,6 +1166,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         sand.aspect = f.extent[0] / f.extent[1];
         sand.hands = f.hands;
         if (!eng.grid || !eng.count) return;
+        siltHands?.frame(f.hands, performance.now() / 1000);
         const off = Math.abs(Math.log(eng.grid[0] / eng.grid[1] / sand.aspect));
         if (state.phase === 'running' && !state.busy && sand.seededGen !== eng.worldGeneration && off > 0.05) seedWorld(eng.count);
         eng.setSand(f);
@@ -4631,6 +4635,52 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (down) startSpit(e.clientX, e.clientY); else startPull(e.clientX, e.clientY);
   }
   function pipetteUp() { pull.on = false; spit.held = false; }
+  // SILT: the hands over the sandbox drive the hand (src/silthands.js): the shade, the rod, the pipette's draw where a
+  // hand lifts out of the water, and setting down where it touches again
+  if (SILT) {
+    siltHands = createSiltHands({
+      hand, simTime: () => eng.simTime, grid: () => eng.grid || [1, 1], rim: SAND_RIM, minReach: REACH.min,
+      wetAt: (x, y) => {
+        const g = eng.grid, r = eng.relief;
+        if (!g || !r) return true;
+        const i = Math.min(g[1] - 1, Math.max(0, Math.floor(y))) * g[0] + Math.min(g[0] - 1, Math.max(0, Math.floor(x)));
+        return r[i] < eng.pondLevel;
+      },
+      pipetteCount: () => pipette.count,
+      pipetteFits: () => pipette.fits(1),
+      pullBusy: () => !!hand.suck || pull.got.length > 0 || performance.now() < pull.until,
+      // (drawn up as a press held for as long as the hand stayed in, from the hand's reach at most)
+      startDraw: (x, y, reach, held) => {
+        startPull(...toScreen(x, y));
+        const now = performance.now();
+        Object.assign(pull, { on: false, at: now - Math.min(PRESSURE, held) * 1000, until: now + 450 });
+        hand.reach = reach;
+      },
+      spitAt: (x, y) => startSpit(...toScreen(x, y)),
+      spitting: () => spit.on,
+      stopSpit: () => { pipetteUp(); spit.on = false; },
+    });
+  }
+  // SILT: what the hand carries, drawn on it: the pipette's cells (the bore's order) laid out about the palm, in focus
+  function drawCarry() {
+    const c = siltHands?.carried();
+    if (!c || !pipette.count) { if (eng.tubeN) eng.setTube(null, 0); return; }
+    const seq = boreCells(TUBE_N), f = new Float32Array(bore.rec), u = new Uint32Array(bore.rec), genomes = [];
+    let m = 0;
+    for (let i = 0; i < seq.length && m < TUBE_N; i++) {
+      const cell = seq[i];
+      let k = genomes.indexOf(cell.w);
+      if (k < 0) { if (genomes.length >= TUBE_K) continue; k = genomes.push(cell.w) - 1; }
+      // (a sunflower's spiral: as many as there are, packed about the palm at a cell's spacing)
+      const d = 2.1 * radiusOf(cell.w) * Math.sqrt(m + 0.5), a = m * 2.399963;
+      const o = m++ * (P_BYTES / 4);
+      f.set([c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1e-4, 0], o);
+      u[o + 4] = FIRST_LIFE + k; f[o + 5] = cell.e; f[o + 6] = cell.a; u[o + 7] = i >>> 0; u[o + 8] = cell.col; u[o + 9] = cell.info;
+    }
+    const fresh = genomes.length !== bore.genomes.length || genomes.some((w, k) => w !== bore.genomes[k]);
+    if (fresh) bore.genomes = genomes;
+    eng.setTube(bore.rec, m, fresh ? Uint32Array.from(genomes.flatMap((w) => [...w])) : null);
+  }
   // what a press would do now, or is doing: Load or Dispense (⇧ held, the other, before the press too)
   let shiftHeld = false;
   for (const ev of ['keydown', 'keyup']) addEventListener(ev, (e) => { shiftHeld = e.shiftKey; }, true);
@@ -6416,7 +6466,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       octx.beginPath(); octx.arc(sx, sy, 1.2, 0, TAU); octx.fill();
       octx.lineCap = 'butt';
     }
-    if (R) drawReticle(R);
+    if (R && !SILT) drawReticle(R);
     drawSongMarks(now, L);
   }
   // The will as drawn, from the ridden cell (screen px: WILL_PX at the throttle full open), eased as the specimen's
@@ -6445,6 +6495,13 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // The tool in hand's reticle: where the pointer is (a finger while it is down), its reach a ticked ring (the
   // needle's a point), a cross at its center, and a readout naming the tool and what it is doing.
   function reticleAt() {
+    // (SILT: the hands' point, from src/silthands.js; the projector's pointer does nothing)
+    if (SILT) {
+      const p = state.phase === 'running' ? siltHands?.reticle() : null;
+      if (!p || !inHand()) return null;
+      const [sx, sy] = toScreen(p.x, p.y);
+      return { sx, sy, r: clamp(p.r * cssPPU(), 10, Math.hypot(innerWidth, innerHeight)) };
+    }
     if (!inHand() || state.phase !== 'running' || !state.ui) return null;
     const f = ptr.down?.apply && ptr.pointers.size === 1 ? [...ptr.pointers.values()][0] : null;
     if (!f && !hover.on) return null;
@@ -6535,7 +6592,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // (pressed by the mouse, a finger, or the pad's A: input.apply)
     const pressed = !!(ptr.down?.apply || ptr.down?.pip || input.apply);
     toolFocus += ((pressed ? 1 : 0) - toolFocus) * (1 - Math.exp(-dt / 0.12));
-    if (!it || !R) { eng.tool.fill(0); toolFocus = 0; return; }
+    // (SILT: no instrument is drawn; the participant's own hand is the rod and the pipette)
+    if (!it || !R || SILT) { eng.tool.fill(0); toolFocus = 0; return; }
     // (the rod comes into focus as it dips into the water, and lifts out under the pointer)
     eng.tool.set([...toWorld(R.sx, R.sy), ...it.dir, it.kind, hand.tool === 'touch' ? hand.dip : toolFocus, hand.tool === 'cold' ? hand.level : 0, hand.tool === 'needle' ? hand.wet : hand.reach]);
   }
@@ -7532,6 +7590,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // SILT: the projector's view is fixed, the whole sandbox (the world has its aspect; zoom 1 fits it)
       if (SILT && eng.grid) { cam.x = eng.grid[0] / 2; cam.y = eng.grid[1] / 2; cam.zoom = cam.zoomTarget = 1; cam.anchor = null; state.follow = false; }
       const L = loupeGeom();
+      if (siltHands) { siltHands.tick(performance.now() / 1000); const p = siltHands.reticle(); if (p) hand.reach = p.r; }
       const R = reticleAt();
       canvas.classList.toggle('lens', !!L || !!R);
       steerRide(fdt);
@@ -7545,7 +7604,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       hand.update(fdt / 1000, eng.simTime);
       hearHand(R, fdt / 1000);
       showInstrument(R, fdt / 1000);
-      drawBore(R, fdt);
+      if (SILT) drawCarry(); else drawBore(R, fdt);
       // the warm stage and the cold probe show the water's warmth inside their reach
       if (R && (hand.tool === 'warm' || hand.tool === 'cold') && K.heat) eng.lens.set([...toWorld(R.sx, R.sy), (1.5 * R.r) / cssPPU(), 1]);
       else eng.lens.fill(0);

@@ -15,9 +15,16 @@ Keeping only the sand:
     noise band for settleSeconds without a break, so shorelines change
     when the sand does and do not flicker;
   - hands: a texel more than handRiseMm above the floor is a hand (with
-    a margin around it) and is never committed, unless it stays still
-    for handSettleSeconds, which a hand does not and a dropped heap of
-    sand does.
+    a margin around it) and is never committed. A body of such texels
+    that reaches the map's edge is an arm coming in and stays a hand
+    however still it is held; one that does not, and stays still for
+    handSettleSeconds, is a heap of sand dropped from a hand.
+  - hand positions: each hand (a connected body of hand texels, grown
+    out over the fingers lying lower than handRiseMm) is sent with its
+    fingertip (the point farthest from where the arm comes in), the
+    tip's height above the sand, its palm and its size. Positions are
+    in projector space, so the projector's pixels at a hand's palm land
+    on the hand itself.
 
 This file is part of SILT, a fork of the Magic Sand, and is distributed
 under the GNU General Public License, version 2 or later (see COPYING).
@@ -38,6 +45,10 @@ public:
 		float handRiseMm = 40.0f;       // above the floor by more than this: a hand
 		float handSettleSeconds = 3.0f; // a "hand" still for this long is sand after all
 		int handMargin = 2;             // texels around a hand also held
+		float fingerMm = 6.0f;          // next to a hand, texels risen more than this are its fingers
+		int fingerTexels = 16;          // how far from the hand's body fingers are followed (texels)
+		float touchMm = 25.0f;          // a fingertip lower than this above the sand touches it
+		int minHandTexels = 4;          // smaller bodies of hand texels are noise
 		float water = 0.35f;            // the water's height on the normalised scale (0..1)
 		float rateHz = 30.0f;           // frames sent per second
 	};
@@ -66,12 +77,27 @@ public:
 	float rangeMaxMm() const { return lastMax; }
 	int framesSent() const { return sent; }
 
+	// The hands in the last frame (positions normalised to the map, 0..1, row 0 the top).
+	struct Hand {
+		int id = 0;
+		glm::vec2 tip{0.0f}, palm{0.0f};
+		float tipMm = 0.0f;   // the fingertip's height above the sand
+		float topMm = 0.0f;   // the hand's mean height above the sand about its palm
+		float radius = 0.0f;  // the hand's size about its palm, as a share of the map's width
+		bool touching(float touchMm) const { return tipMm < touchMm; }
+	};
+	const std::vector<Hand>& hands() const { return found; }
+	// A hand made by the mouse on the Microworld window's preview (testing without a Kinect):
+	// set every frame it is there, at (x, y) normalised, touching or hovering.
+	void setTestHand(bool on, glm::vec2 at = glm::vec2(0.0f), bool touching = false);
+
 	// Text messages from the microworld (the control channel) and to it.
 	std::vector<std::string> takeMessages() { return server.takeMessages(); }
 	void sendText(const std::string& text) { server.sendText(text); }
 
 private:
 	void filter(const std::vector<float>& raw, double now, float dt);
+	void findHands(const std::vector<float>& raw, std::vector<uint8_t>& core);
 	void send(float minMm, float maxMm, glm::vec2 extent);
 	void updatePreview(float minMm, float maxMm);
 
@@ -79,6 +105,11 @@ private:
 	int w = 0, h = 0;
 	std::vector<float> avg, floor, pendingSince, still, lastRaw;
 	std::vector<uint8_t> hand;
+	std::vector<int> label;
+	std::vector<Hand> found;
+	int nextHandId = 1;
+	bool testOn = false, testTouching = false;
+	glm::vec2 testAt{0.0f};
 	bool primed = false;
 	double lastNow = 0, lastSend = -1;
 	float lastMin = 0, lastMax = 1;

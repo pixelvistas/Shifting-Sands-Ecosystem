@@ -46,4 +46,5 @@ private:
 	int particleChoice = 2;
 	float speed = 1.0f;
 	std::string launchNote;
+	bool testHand = false;    // the mouse on the preview stands in for a hand
 };
