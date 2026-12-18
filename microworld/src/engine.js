@@ -920,7 +920,7 @@ class Engine {
     b.holdU = d.createBuffer({ size: REPROJ_BYTES, usage: U.UNIFORM | U.COPY_DST });
     const holdDesc = (fmt = format) => rpDesc(this.postModule, 'vsFull', 'fsReproj', 'triangle-list', undefined, fmt);
     this.pHold = rPipe(holdDesc());
-    // the panels' frosted glass (setGlass): blurred across into glassTex[1], then down into the view, faded as its panel
+    // the panels' frosted glass (setGlass): blurred across into a texture of its own (_glassRes), then down into the view, faded as its panel
     const glassMod = await shader({ code: GLASS_WGSL, label: 'glass' });
     const glassFade = { color: { srcFactor: 'constant', dstFactor: 'one-minus-constant', operation: 'add' }, alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
     const glassDesc = (blend, fmt = format) => ({ layout: 'auto', label: 'fsGlass', primitive: { topology: 'triangle-list' },
@@ -940,7 +940,8 @@ class Engine {
       [glassDesc(undefined, fmt), (p) => { this.pGlass[0] = p; }],
       [glassDesc(glassFade, fmt), (p) => { this.pGlass[1] = p; }],
     ];
-    this.glassU = [0, 1].map(() => d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    // (each target the glass is drawn into, its own textures and uniforms: the view, and SILT's desktop close-up)
+    this._glassRes = {};
     this.glass = [];
 
     // the main view's micro-suspension: specks found per frame, then drawn as quads (MICRO_WGSL)
@@ -1035,8 +1036,8 @@ class Engine {
       this.compBG = this.compClearBG = this.compLeanBG = this.compClearLeanBG = null;
       for (const q of this.compParts) q.bg = [null, null];
       this.loupeBG = this.specBG = null;
-      this.glassTex?.forEach((t) => t.destroy());
-      this.glassTex = null;
+      for (const g of Object.values(this._glassRes || {})) g.tex?.forEach((t) => t.destroy());
+      this._glassRes = {};
       if (this.holdTex) this._holdTarget(this.holdTex.width, this.holdTex.height);
       this._rebindLate();
     };
@@ -1385,36 +1386,39 @@ class Engine {
     } else enc.clearBuffer(buf, off, size);
   }
 
-  // each panel's strip of the view (with the blur's reach about it) copied out, blurred across into glassTex[1] (the
+  // each panel's strip of the view (with the blur's reach about it) copied out, blurred across into a texture of its own (_glassRes) (the
   // rows the blur down will read), then down into the view under the panel
-  _glass(enc, tex, view) {
+  // list: the panels' rects in tex's pixels (setGlass's, or the close-up's own); slot: which resources ('main', 'close')
+  _glass(enc, tex, view, list = this.glass, sigma = this.glassSigma, slot = 'main') {
     const d = this.device, W = tex.width, H = tex.height;
-    if (!this.glassTex || this.glassTex[0].width !== W || this.glassTex[0].height !== H) {
-      this.glassTex?.forEach((t) => t.destroy());
+    let R = this._glassRes[slot];
+    if (!R) R = this._glassRes[slot] = { u: [0, 1].map(() => d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST })) };
+    if (!R.tex || R.tex[0].width !== W || R.tex[0].height !== H) {
+      R.tex?.forEach((t) => t.destroy());
       const U = GPUTextureUsage;
-      this.glassTex = [U.COPY_DST, U.RENDER_ATTACHMENT].map((u) => d.createTexture({ size: [W, H], format: this.format, usage: U.TEXTURE_BINDING | u }));
-      this.glassBG = [0, 1].map((k) => d.createBindGroup({ layout: this.pGlass[k].getBindGroupLayout(0), entries: [
-        { binding: 0, resource: this.glassTex[k].createView() }, { binding: 1, resource: this.sampler }, { binding: 2, resource: { buffer: this.glassU[k] } }] }));
+      R.tex = [U.COPY_DST, U.RENDER_ATTACHMENT].map((u) => d.createTexture({ size: [W, H], format: this.format, usage: U.TEXTURE_BINDING | u }));
+      R.bg = [0, 1].map((k) => d.createBindGroup({ layout: this.pGlass[k].getBindGroupLayout(0), entries: [
+        { binding: 0, resource: R.tex[k].createView() }, { binding: 1, resource: this.sampler }, { binding: 2, resource: { buffer: R.u[k] } }] }));
     }
-    const sigma = this.glassSigma, m = Math.ceil(3 * sigma) + 2;
-    d.queue.writeBuffer(this.glassU[0], 0, new Float32Array([1, 0, sigma, 0]));
-    d.queue.writeBuffer(this.glassU[1], 0, new Float32Array([0, 1, sigma, 0]));
+    const m = Math.ceil(3 * sigma) + 2;
+    d.queue.writeBuffer(R.u[0], 0, new Float32Array([1, 0, sigma, 0]));
+    d.queue.writeBuffer(R.u[1], 0, new Float32Array([0, 1, sigma, 0]));
     const rects = [];
-    for (const g of this.glass) {
+    for (const g of list) {
       const x = Math.max(0, Math.floor(g.x)), y = Math.max(0, Math.floor(g.y));
       const x1 = Math.min(W, Math.ceil(g.x + g.w)), y1 = Math.min(H, Math.ceil(g.y + g.h));
       if (x1 <= x || y1 <= y || !(g.o > 0)) continue;
       const r = { x, y, x1, y1, o: Math.min(1, g.o), ox: Math.max(0, x - m), oy: Math.max(0, y - m), ox1: Math.min(W, x1 + m), oy1: Math.min(H, y1 + m) };
-      enc.copyTextureToTexture({ texture: tex, origin: [r.ox, r.oy] }, { texture: this.glassTex[0], origin: [r.ox, r.oy] }, [r.ox1 - r.ox, r.oy1 - r.oy]);
+      enc.copyTextureToTexture({ texture: tex, origin: [r.ox, r.oy] }, { texture: R.tex[0], origin: [r.ox, r.oy] }, [r.ox1 - r.ox, r.oy1 - r.oy]);
       rects.push(r);
     }
     if (!rects.length) return;
-    let pass = enc.beginRenderPass({ colorAttachments: [{ view: this.glassTex[1].createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
-    pass.setPipeline(this.pGlass[0]); pass.setBindGroup(0, this.glassBG[0]);
+    let pass = enc.beginRenderPass({ colorAttachments: [{ view: R.tex[1].createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+    pass.setPipeline(this.pGlass[0]); pass.setBindGroup(0, R.bg[0]);
     for (const r of rects) { pass.setScissorRect(r.x, r.oy, r.x1 - r.x, r.oy1 - r.oy); pass.draw(3); }
     pass.end();
     pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'load', storeOp: 'store' }] });
-    pass.setPipeline(this.pGlass[1]); pass.setBindGroup(0, this.glassBG[1]);
+    pass.setPipeline(this.pGlass[1]); pass.setBindGroup(0, R.bg[1]);
     for (const r of rects) { pass.setBlendConstant([r.o, r.o, r.o, r.o]); pass.setScissorRect(r.x, r.y, r.x1 - r.x, r.y1 - r.y); pass.draw(3); }
     pass.end();
   }
@@ -4124,6 +4128,8 @@ class Engine {
       pass.setPipeline(this.pPlain); pass.setBindGroup(0, this.specBG); pass.draw(3); pass.end();
       // (SILT: what the page draws over the close-up, its copepods: a NoteCanvas, src/gpunotes.js)
       if (specimen.overlay?.count) specimen.overlay.encode(enc, specimen.target, specimen.w, specimen.h);
+      // (and the frosted glass of the panels that lie over it in its own window: rects in its pixels)
+      if (specimen.glass?.length && specimen.targetTex) this._glass(enc, specimen.targetTex, specimen.target, specimen.glass, specimen.glassSigma, 'close');
     }
 
     this._drawBloom(enc, this.bloom);

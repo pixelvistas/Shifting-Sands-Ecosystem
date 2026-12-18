@@ -3194,7 +3194,9 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     device, mainCanvas: canvas, eng,
     canvasConfig: () => canvasConfig(device, canvasSetup.format, canvasSetup.config),
     onPick: (w, cssPpu) => selectAt(0, 0, cssPpu, w),
-    onOpen: (doc) => setDeskDocument(doc),
+    // (the panels left the page for the window: the projector's glass tracker reads them again, and skips them)
+    onOpen: (doc) => { setDeskDocument(doc); glass?.mark(); },
+    onClose: () => glass?.mark(),
   }) : null;
   let deskTried = false;
 

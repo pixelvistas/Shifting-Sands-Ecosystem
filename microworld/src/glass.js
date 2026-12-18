@@ -9,6 +9,10 @@
 // their own transitions runs, and when the canvas's pixel size changes (the render scale and pixel density resize it
 // with its CSS box unchanged, which no observer sees, and the rects are in its pixels). poll() returns the rects in
 // the canvas's pixels and the blur's sigma there, or null when nothing changed.
+//
+// Only panels in the canvas's own document count: a panel moved into another window (SILT's desktop window,
+// src/deskview.js, adopts the Field Lab and the specimen panel) lies over that window's view, not this canvas, and is
+// left to a tracker of that window's canvas. Call mark() when panels move between documents (no observer sees it).
 
 const GLASS_BLUR = 6; // CSS pixels, as the panels' backdrop-filter: blur(6px) had it
 
@@ -20,7 +24,8 @@ export function trackGlass(panels, canvas) {
   const ro = new ResizeObserver(mark);
   const mo = new MutationObserver(mark);
   ro.observe(canvas);
-  mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  const doc = canvas.ownerDocument, win = doc.defaultView;
+  mo.observe(doc.body, { attributes: true, attributeFilter: ['class'] });
   for (const el of panels) {
     ro.observe(el);
     mo.observe(el, { attributes: true, attributeFilter: ['class', 'hidden', 'style', 'data-tab'] });
@@ -29,7 +34,7 @@ export function trackGlass(panels, canvas) {
     el.addEventListener('transitionend', done);
     el.addEventListener('transitioncancel', done);
   }
-  addEventListener('resize', mark);
+  win.addEventListener('resize', mark);
   return {
     poll() {
       if (!dirty && !moving && canvas.width === cw && canvas.height === ch) return null;
@@ -39,8 +44,9 @@ export function trackGlass(panels, canvas) {
       const sx = canvas.width / view.width, sy = canvas.height / view.height;
       const rects = [];
       for (const el of panels) {
+        if (el.ownerDocument !== doc || !el.isConnected) continue;
         if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-        const o = +getComputedStyle(el).opacity;
+        const o = +win.getComputedStyle(el).opacity;
         const r = el.getBoundingClientRect();
         if (!(o > 0) || !r.width || !r.height) continue;
         rects.push({ x: (r.left - view.left) * sx, y: (r.top - view.top) * sy, w: r.width * sx, h: r.height * sy, o });

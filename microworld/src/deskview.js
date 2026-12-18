@@ -14,6 +14,7 @@
 // The specimen panel and the Field Lab are moved into this window (their elements are found in either document:
 // byId, src/silt.js).
 import { tr } from './i18n.js';
+import { trackGlass } from './glass.js';
 
 export const MIRROR_MAX = 1.25;       // the zoom up to which the projector's frame is shown (enlarged)
 const LOUPE_PX = 300;                 // the loupe's diameter (CSS px)
@@ -24,6 +25,10 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
   const cam = { x: 0, y: 0, zoom: 1 };
   const ptr = { x: -1, y: -1, in: false, down: null };
   let loupeOn = false, used = null; // used: which of view and loupe took the close-up this frame
+  // the frosted glass of the panels moved here (src/glass.js), over the close-up view: the engine blurs the view under
+  // them there (the close-up's own glass pass); in mirror mode they blur the mirror themselves (CSS backdrop-filter,
+  // body.desk-mirror), since the mirror is a 2D canvas the engine does not draw
+  let glass = null, glassNow = { rects: [], sigma: 0 };
 
   const grid = () => eng.grid || [1, 1];
   const dpr = () => Math.min(win?.devicePixelRatio || 1, 2);
@@ -53,7 +58,8 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
         font: 12px/1.2 system-ui, sans-serif; color: #ece4ea; }
       #desk-bar button { background: rgba(30, 26, 38, 0.9); color: #ece4ea; border: 1px solid #2e2838; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
       #desk-bar button[aria-pressed="true"] { border-color: #7bc491; color: #7bc491; }
-      #desk-bar span { background: rgba(21, 18, 27, 0.8); padding: 5px 8px; border-radius: 6px; }`;
+      #desk-bar span { background: rgba(21, 18, 27, 0.8); padding: 5px 8px; border-radius: 6px; }
+      body.desk-mirror #lab, body.desk-mirror #spec { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }`;
     doc.head.appendChild(st);
     doc.body.innerHTML = '';
     mirror = doc.createElement('canvas'); mirror.id = 'desk-mirror';
@@ -64,7 +70,8 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     doc.body.append(mirror, view, loupe, bar);
     m2d = mirror.getContext('2d');
     vctx = view.getContext('webgpu');
-    vctx.configure(canvasConfig());
+    // (the close-up's glass pass copies out of the view's texture)
+    vctx.configure({ ...canvasConfig(), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     lctx = loupe.getContext('webgpu');
     lctx.configure(canvasConfig());
     bar.addEventListener('click', (e) => {
@@ -132,13 +139,19 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       win = window.open('', 'silt-desk', 'width=1440,height=900');
       if (!win) return false;
       build();
-      for (const id of panels) { const el = document.getElementById(id); if (el) doc.body.appendChild(doc.adoptNode(el)); }
+      const moved = [];
+      for (const id of panels) { const el = document.getElementById(id); if (el) { doc.body.appendChild(doc.adoptNode(el)); moved.push(el); } }
+      glass = trackGlass(moved, view);
       onOpen?.(doc);
       return true;
     },
     close() { if (win && !win.closed) win.close(); win = null; },
     /** The display changed (HDR, wide color): the window's canvases take the page's new setup. */
-    reconfigure() { if (!win || win.closed) return; vctx.configure(canvasConfig()); lctx.configure(canvasConfig()); },
+    reconfigure() {
+      if (!win || win.closed) return;
+      vctx.configure({ ...canvasConfig(), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      lctx.configure(canvasConfig());
+    },
     /**
      * Before the page's frame: the close-up this window asks of the engine (Engine.frame's `specimen`), or null: the
      * view itself when zoomed in, else the loupe while it is on and the pointer is over the world.
@@ -150,7 +163,11 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       if (closeupMode()) {
         if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
         used = 'view';
-        return { target: vctx.getCurrentTexture().createView(), w, h, cx: cam.x, cy: cam.y, ppu: ppu(), dpr: dpr(), live: true };
+        const g = glass?.poll();
+        if (g) glassNow = g;
+        const tex = vctx.getCurrentTexture();
+        return { target: tex.createView(), targetTex: tex, w, h, cx: cam.x, cy: cam.y, ppu: ppu(), dpr: dpr(), live: true,
+          glass: glassNow.rects, glassSigma: glassNow.sigma };
       }
       if (loupeOn && ptr.in) {
         const d = Math.round(LOUPE_PX * dpr());
@@ -165,10 +182,11 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     present() {
       if (!win || win.closed || !eng.grid) return;
       // the page's state classes (the specimen panel and the Field Lab are styled by them), but the projector's own
-      const cls = document.body.className.replace(/\bsilt-projector\b/, '').trim();
-      if (doc.body.className !== cls) doc.body.className = cls;
       const [w, h] = size();
       const zoomed = closeupMode();
+      const mirrorOn = !(zoomed && used === 'view');
+      const cls = (document.body.className.replace(/\bsilt-projector\b/, '') + (mirrorOn ? ' desk-mirror' : '')).trim();
+      if (doc.body.className !== cls) doc.body.className = cls;
       view.style.display = zoomed && used === 'view' ? '' : 'none';
       mirror.style.display = zoomed && used === 'view' ? 'none' : '';
       loupe.style.display = used === 'loupe' ? 'block' : 'none';

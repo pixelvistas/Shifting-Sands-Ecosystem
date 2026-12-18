@@ -898,3 +898,26 @@ The catalogue's one animal (`docs/ORGANISMS.md`, section 4, Copepod) is a new ki
 - The page builds. All 421 unit tests pass, including 8 new ones for the copepod (`test/copepod.test.js`: placement, hopping in water only, startling, steering and meals, laying, starving, arriving, stranding, slots, drawing at every level of detail).
 - SILT and the microworld ran together under Xvfb (WebGPU on SwiftShader, 8,192 particles) for 30 s with no shader or page errors. A copepod was drawn in full detail on the projector.
 - On Windows: whether copepods find and eat colonies and ciliates, whether their hops read well at the projector's scale, and whether hands startle them.
+
+## 2026-12-18: microworld, the panels' frosted glass off the projector
+
+The projector showed two blurred rectangles: the frosted glass of the Field Lab and the specimen panel. This was also the "dim band" noted at steps 3 and 5.
+
+Cause: the desktop window (`src/deskview.js`) moves those panels into its own document (`adoptNode`). The page's glass tracker (`trackGlass` in `src/glass.js`, over `['lab', 'spec', 'bench', 'held']`) still followed them. It read their rectangles in the desktop window's coordinates, and the engine blurred those rectangles on the projector's canvas.
+
+Fix:
+- **Projector.** The tracker counts only panels in its canvas's own document (`el.ownerDocument === canvas.ownerDocument`, connected). It observes that document's body and listens to that window's resizes. The page marks it for re-reading when the desktop window opens or closes (`onOpen`, `onClose`), since no observer sees a node move between documents. The projector's glass list is therefore empty in SILT, and the projector's frame has no glass.
+- **Desktop window, close-up mode** (zoomed in past the mirror range):
+  - The window keeps a tracker of its own over its close-up canvas, for the panels moved into it.
+  - `closeup()` hands their rectangles (in that canvas's pixels) and the blur's sigma to `Engine.frame` with the canvas's texture.
+  - The engine runs its glass pass over the close-up after drawing it (`_glass`, now taking a list, a sigma and a slot).
+  - The pass keeps separate textures and uniforms per target (`_glassRes`: the view and the close-up), so the two targets do not overwrite each other's uniforms or recreate textures every frame.
+  - The close-up canvas is configured with `COPY_SRC`, which the pass needs.
+- **Desktop window, mirror mode.** The mirror is a 2D canvas that the engine does not draw, so the panels blur it themselves with CSS `backdrop-filter: blur(6px)`, under `body.desk-mirror`. The window sets that class only while the mirror is shown. In close-up mode the class is off, so the engine's pass is the only blur and the view is not blurred twice.
+
+Checks:
+- The page builds. All 421 unit tests pass.
+- Under Xvfb (SwiftShader), with the desktop window open:
+  - the projector frame shows no blurred rectangle;
+  - the desktop window in mirror mode shows the Field Lab frosted over the mirrored frame.
+- Not verified here: the close-up glass. The desktop window's close-up draws nothing (all black, read back from its canvas) under SwiftShader at ×3.3, with or without the new glass call. The empty close-up is a separate problem, not caused by this change. It needs a check on Windows, both for the close-up itself and for its glass.
