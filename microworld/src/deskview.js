@@ -166,7 +166,8 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
         const g = glass?.poll();
         if (g) glassNow = g;
         const tex = vctx.getCurrentTexture();
-        return { target: tex.createView(), targetTex: tex, w, h, cx: cam.x, cy: cam.y, ppu: ppu(), dpr: dpr(), live: true,
+        // (world: the whole world drawn as the projector's view draws it, dry floor, water's surface and murk included)
+        return { target: tex.createView(), targetTex: tex, w, h, cx: cam.x, cy: cam.y, ppu: ppu(), dpr: dpr(), live: true, world: true,
           glass: glassNow.rects, glassSigma: glassNow.sigma };
       }
       if (loupeOn && ptr.in) {
@@ -174,7 +175,7 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
         if (loupe.width !== d || loupe.height !== d) { loupe.width = d; loupe.height = d; }
         const [cx, cy] = toWorld(ptr.x, ptr.y);
         used = 'loupe';
-        return { target: lctx.getCurrentTexture().createView(), w: d, h: d, cx, cy, ppu: fitPPU() * LOUPE_ZOOM, dpr: dpr(), live: true };
+        return { target: lctx.getCurrentTexture().createView(), w: d, h: d, cx, cy, ppu: fitPPU() * LOUPE_ZOOM, dpr: dpr(), live: true, world: true };
       }
       return null;
     },

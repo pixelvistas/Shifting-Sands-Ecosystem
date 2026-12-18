@@ -22,6 +22,15 @@ export const ICE_SHOWN_ANY = ICE_SHOWN + MAX_CELLS;
 // the grid's cells: ICE_GS is over a unit)
 export const ICE_AXES = ICE_SHOWN_ANY + 4;
 export const ICE_WORDS = ICE_AXES + MAX_CELLS;
+// SILT: then the sandbox's floor at its own resolution (Engine.setSand), never saved: SAND_FINE_HEAD words (on, the
+// height map's w and h, the grid's w and h, the height's scale, the rim in grid units), then w x h heights on the
+// relief's scale, row 0 at the world's y 0; at most SAND_FINE_MAX (a larger map is resampled to fit). The drawing and
+// the simulation's wall read the floor from here (sandFloor), bicubic, so a shore is curved at every zoom; the
+// simulation's other fields stay on the grid.
+export const SAND_FINE = ICE_WORDS;
+export const SAND_FINE_HEAD = 8;
+export const SAND_FINE_MAX = MAX_CELLS;
+export const THERMAL_BUFFER_WORDS = SAND_FINE + SAND_FINE_HEAD + SAND_FINE_MAX;
 // the ice's grains' spacing (world units; iceLook's ICE_GS)
 const ICE_GRAIN = 2.0;
 // The water seen in tiles (TILES × TILES of them over the world, a word a row and a bit a column): which hold ice and
@@ -886,11 +895,60 @@ fn swayK(k: vec2f) -> vec2f {
   return round(k / q) * q;
 }
 `;
+// SILT: the sandbox's floor at its own resolution (SAND_FINE), read from the thermal buffer as arr
+export const sandFineWGSL = (arr) => /* wgsl */ `
+fn sandFineOn() -> bool { return ${arr}[${SAND_FINE}u] > 0.5; }
+fn sandFineTexel(x: i32, y: i32, w: i32, h: i32) -> f32 { return ${arr}[${SAND_FINE + SAND_FINE_HEAD}u + u32(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1))]; }
+// The floor at world point p (grid units): its height and its slope uphill per world unit. A cubic B-spline over the
+// height map (C2: its isolines, the shores, curve smoothly at every zoom, and it never undershoots the texels around
+// it, as an interpolating cubic would beside steep sides); the sandbox's rim, a wall higher than any water, eased in
+// over a unit at its inner edge, as the grid's rim cells (setSand) put it.
+fn sandFloor(p: vec2f) -> vec3f {
+  let w = i32(${arr}[${SAND_FINE + 1}u]);
+  let h = i32(${arr}[${SAND_FINE + 2}u]);
+  let gs = vec2f(${arr}[${SAND_FINE + 3}u], ${arr}[${SAND_FINE + 4}u]);
+  let rim = ${arr}[${SAND_FINE + 6}u];
+  let sc = vec2f(f32(w), f32(h)) / gs;
+  let u = p * sc - 0.5;
+  let i = vec2i(floor(u));
+  let t = u - floor(u);
+  let tx = t.x; let ty = t.y;
+  let sx = 1.0 - tx; let sy = 1.0 - ty;
+  let wx = vec4f(sx * sx * sx, (3.0 * tx - 6.0) * tx * tx + 4.0, ((-3.0 * tx + 3.0) * tx + 3.0) * tx + 1.0, tx * tx * tx) / 6.0;
+  let dx = vec4f(-sx * sx, (3.0 * tx - 4.0) * tx, (-3.0 * tx + 2.0) * tx + 1.0, tx * tx) * 0.5;
+  let wy = vec4f(sy * sy * sy, (3.0 * ty - 6.0) * ty * ty + 4.0, ((-3.0 * ty + 3.0) * ty + 3.0) * ty + 1.0, ty * ty * ty) / 6.0;
+  let dy = vec4f(-sy * sy, (3.0 * ty - 4.0) * ty, (-3.0 * ty + 2.0) * ty + 1.0, ty * ty) * 0.5;
+  var v = 0.0; var gx = 0.0; var gy = 0.0;
+  for (var j = 0; j < 4; j++) {
+    let yy = i.y + j - 1;
+    let row = vec4f(sandFineTexel(i.x - 1, yy, w, h), sandFineTexel(i.x, yy, w, h), sandFineTexel(i.x + 1, yy, w, h), sandFineTexel(i.x + 2, yy, w, h));
+    let rv = dot(row, wx);
+    v += wy[j] * rv; gx += wy[j] * dot(row, dx); gy += dy[j] * rv;
+  }
+  var r = vec3f(v, gx * sc.x, gy * sc.y);
+  // the rim: how far p lies inside its inner edge (e < 0 within the wall), along whichever side is nearest
+  let near = vec4f(p.x, gs.x - p.x, p.y, gs.y - p.y);
+  var e = near.x; var de = vec2f(1.0, 0.0);
+  if (near.y < e) { e = near.y; de = vec2f(-1.0, 0.0); }
+  if (near.z < e) { e = near.z; de = vec2f(0.0, 1.0); }
+  if (near.w < e) { e = near.w; de = vec2f(0.0, -1.0); }
+  e -= rim;
+  if (e < 0.5) {
+    let x = clamp(0.5 - e, 0.0, 1.0);
+    let k = x * x * (3.0 - 2.0 * x);
+    let dk = -6.0 * x * (1.0 - x) * select(0.0, 1.0, e > -0.5);
+    r = vec3f(mix(r.x, 1.0, k), r.yz * (1.0 - k) + (1.0 - r.x) * dk * de);
+  }
+  return r;
+}
+`;
 // whether any water is warm enough for bubbles (the heat field's HOT_N), for passes that show it
 const heatAnyWGSL = `fn hotAny() -> bool { return bitcast<u32>(heatField[${4 * MAX_CELLS + 1}u]) != 0u; }
 // (and whether any ice is drawn: what the simulation has, and what is still fading out, ICE_SHOWN)
 fn iceShownAny() -> bool { return bitcast<u32>(heatField[${ICE_SHOWN_ANY}u]) != 0u; }`;
-const shownWater = (world) => /* wgsl */ `
+const shownWater = (world) => sandFineWGSL('heatField') + /* wgsl */ `
+// the floor's height at p as drawn: SILT's sand at its own resolution while it is the floor, else the grid's
+fn floorAt(p: vec2f) -> f32 { if (sandFineOn()) { return sandFloor(p).x; } return blockAt(${MAX_CELLS}u, p); }
 // a thermal block's field at p, bilinear
 fn blockAt(base: u32, p: vec2f) -> f32 {
   let g = vec2i(${world});
@@ -1995,7 +2053,7 @@ fn holdsBack(j: u32, i: u32) -> bool {
 // temperatures and ice to heatNext, copied in after). What the step adds up goes to the ledger's end (heatAccAt).
 @group(0) @binding(18) var<storage, read> thermal: array<f32>;
 @group(0) @binding(19) var<storage, read_write> heatNext: array<f32>;
-
+${sandFineWGSL('thermal')}
 const EAT_R = ${f(K.eatR)};
 const DIAG = ${K.diag ? 'true' : 'false'};
 const LINK_R = ${f(K.linkR)};
@@ -2224,7 +2282,10 @@ fn pondWith(p: vec2f, open: vec2f) -> vec3f {
   let i = vec2i(floor(u));
   let t = u - floor(u);
   if (!IDLE_DRY && sim.pond.x < 1.0) {
-    let r = smoothField(1u, i, t);
+    // (SILT's sand at its own resolution while it is the floor, so the wall that holds cells back is the curved
+    // shore the drawing shows, not the grid's)
+    var r: vec3f;
+    if (sandFineOn()) { r = sandFloor(p); } else { r = smoothField(1u, i, t); }
     e = vec3f(sim.pond.x - r.x, r.yz);
     let gl = length(r.yz);
     if (gl > 1e-5) { e.x += edgeSway(p, r.yz / gl, open) * gl; }
@@ -5093,7 +5154,7 @@ fn noteMain(@builtin(global_invocation_id) gid: vec3u) {
   atomicStore(&nout[o + 1u], bitcast<u32>(p.pos.x));
   atomicStore(&nout[o + 2u], bitcast<u32>(p.pos.y));
   // stranded: on dry ground, the water's level below the floor there (pondWith's depth, without its edge's sway)
-  let dry = nu.level < 1.0 && nu.level - blockAt(${MAX_CELLS}u, p.pos) < 0.0;
+  let dry = nu.level < 1.0 && nu.level - floorAt(p.pos) < 0.0;
   atomicStore(&nout[o + 3u], (p.kind & 1023u) | ((p.info & 15u) << 10u) | (((p.info >> 4u) & 3u) << 14u) | (((p.info >> 6u) & 1023u) << 16u)
     | select(0u, 1u << 26u, (p.info & LITTER) != 0u) | select(0u, 1u << 27u, torpid) | select(0u, 1u << 28u, dry)
     // (its will to beat in eighths: the will's bits, docs/growth.md, A beat at will)
@@ -6890,7 +6951,7 @@ fn calcStage(t: f32) -> vec2f { return vec2f(min(2.0 * t, 1.0), max(2.0 * t - 1.
 // How far a cell stranded on the drying mud has dried out (0..1): it shrivels, browns and darkens (spriteOf)
 fn dryShown(p: Particle) -> f32 {
   if (view.level >= 1.0) { return 0.0; }
-  return smoothstep(0.0, 0.012, blockAt(${MAX_CELLS}u, p.pos) - view.level);
+  return smoothstep(0.0, 0.012, floorAt(p.pos) - view.level);
 }
 // Match vsPoint's living-cell radius, including a stranded cell's shrivelling, focus and unresolved highlights.
 fn cellRadiusWith(p: Particle, gSize: f32, gReproE: f32, index: u32, st: Sway, hasSt: bool) -> f32 {
@@ -12982,11 +13043,13 @@ fn waterAt(p: vec2f) -> vec3f {
 // The pool's floor at world point p (docs/catastrophes.md), as the simulation reads it (pondWith): the water's depth
 // (below 0 dry) and the floor's slope uphill.
 fn gridPost(base: u32, x: i32, y: i32) -> f32 { return heatField[base + cellIndex(x, y)]; }
-// (a cubic B-spline, with its slope: the edge drawn smooth, and never below the lowest cell around p, as a cubic
+${sandFineWGSL('heatField')}// (a cubic B-spline, with its slope: the edge drawn smooth, and never below the lowest cell around p, as a cubic
 // through the cells (Catmull-Rom) would dip beside steep sides, the ice or dry floor showing at once over a patch
 // where the simulation, bilinear, has none; its edge lies within a fraction of a unit of this one)
 fn pondPost(p: vec2f) -> vec3f {
-  let f = fieldPost(${MAX_CELLS}u, p);
+  // (SILT's sand at its own resolution while it is the floor: the shore the simulation's wall follows too)
+  var f: vec3f;
+  if (sandFineOn()) { f = sandFloor(p); } else { f = fieldPost(${MAX_CELLS}u, p); }
   var e = vec3f(post.pond.x - f.x, f.yz);
   let gl = length(f.yz);
   if (gl > 1e-5) { e.x += edgeSway(p, f.yz / gl, postFlowAt(p, post.simTime) * post.weather.x + dropFlow(p)) * gl; }
@@ -15187,6 +15250,57 @@ fn viewBend(f: texture_2d<f32>, uv: vec2f, res: vec2f, ppu: f32) -> vec2f {
   }
   c = pondMicro(c + vec3f(0.006, 0.005, 0.012), hdr, microView.cam, i.pos.xy - microView.res * 0.5, microView.ppu, microView.ppu, 0.0, gain);
   return vec4f(displayOut(lookGrade(pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)), i.pos.xy)), 1.0);
+}
+
+// SILT's desktop window zoomed in (src/deskview.js): everything the main view draws over its scene (fsComposite), at
+// the close-up's own view, as the loupe draws it (fsLoupe) without its lens: the water's surface bending the view and
+// focusing the light, the heat's shimmer and bubbles, the murk, the pool's dry floor, its edge and ice (poolOver, the
+// dry floor's look worked out here: no stone cache at this view), the hand's shade and instrument, the eyepiece's
+// sensor. Not the main view's trails, nor its eyepiece's field stop and dust (opticsTex, the main view's own size).
+@fragment fn fsDesk(i: VO) -> @location(0) vec4f {
+  let k = post.optics;
+  let res = microView.res;
+  let ppu = microView.ppu;
+  let pos = i.uv * res;
+  let wp = microView.cam + (pos - res * 0.5) / ppu;
+  var pool = poolAt(wp);
+  if (iceShownAny()) { pool.ice = iceOver(wp - post.world * floor(wp / post.world), pool.ic, ppu); }
+  let surf = surfaceAt(wp, ppu, max(res.x, res.y) / ppu, waterRoom(pool), iceWet(pool));
+  var bend = surf.shift;
+  var water = vec3f(post.heat.x, 0.0, 0.0);
+  var bub = Bubbles(vec2f(0.0), 1.0, vec3f(0.0));
+  if (post.heatVis >= 0.0) {
+    water = waterAt(wp - post.world * floor(wp / post.world));
+    let roil = shimmer(wp, water, ppu) / ppu;
+    bend += roil;
+    bub = bubblesAt(wp + bend, ppu, water);
+    bend += bub.bend;
+  }
+  let uv = i.uv + keepInFrame(bend * ppu, pos, res - pos, 0.1 * res.y) / res;
+  var hdr = scene(uv);
+  let bl = textureSampleLevel(bloomTex, samp, uv, 0.0).rgb;
+  var lit = sceneLit(wp, surf.light);
+  hdr = lookScene(hdr, uv, bl, ppu, res, sunLook(lit), 0.0);
+  hdr = (hdr + bl * post.bloom * (1.0 + SUN_BLOOM * sunLook(lit))) * seaFocus(surf.light, lit) * lit.k;
+  var m = 0.0;
+  var ml = vec3f(0.0);
+  if (k > 0.0) {
+    let o = murk(microView.cam, microView.cam, microView.cam, microView.cam, (pos - res * 0.5) / ppu, 1.0 / ppu);
+    ml = murkLayers(vec4f(o.near[0], o.near[1], o.mid, o.far)) * k;
+    m = murkSeen(ml);
+  }
+  let behind = 1.0 / (1.0 + 24.0 * max(hdr.r, max(hdr.g, hdr.b)));
+  let cells = cellShare(textureSampleLevel(src, samp, uv, 0.0), textureSampleLevel(liveTex, samp, uv, 0.0));
+  lit.shadow = sunShadow(uv, lit, ppu, res);
+  var c = mapsOver(sunGrade(litShow(lookTone(hdr), lit, cells), lit), wp, pos, water.x) + vec3f(0.006, 0.006, 0.012) + (murkColor(ml) + floorLit(lit, m) * k) * behind;
+  c = pondMicro(c, hdr, microView.cam, pos - res * 0.5, ppu, ppu, m, litGain(lit, 0.0));
+  c = poolOver(c, wp, pool, ppu, k, behind, surf.slope, lit);
+  c = extremes(c, water, behind, bub);
+  c = shadeOver(c, wp);
+  c = instrument(c, wp, ppu);
+  c = lookDisplay(pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)), pos);
+  c += (hash12(pos + fract(post.time) * 91.7) - 0.5) / 255.0 * 2.0;
+  return vec4f(displayOut(sensor(c, pos, k)), 1.0);
 }
 
 // Which composite draws this frame (the draws' arguments: the full one, the lean one, the lean one with the ice, with the

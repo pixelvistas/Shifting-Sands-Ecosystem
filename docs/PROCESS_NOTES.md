@@ -980,3 +980,43 @@ NODE_PATH=$(npm root -g) node tools/silt/organisms.mjs --out sheet.png
   - `test/sim.test.mjs` passes when run alone (it timed out only under the full suite's load);
   - `test/linked.test.mjs` (the card page) fails in the same way on the previously committed tree, so this change did not cause it.
 - Electron (SwiftShader) runs with no WebGPU errors. Without SILT feeding sand and water, the projector shows no living organisms, and the desktop close-up is black under SwiftShader (see the glass entry). The close-range look is therefore verified only through the harness, not in the running app.
+
+## 2026-12-18: microworld, a smooth shore and the whole world in the desktop close-up
+
+### The shore at SILT's own resolution
+
+Cause: the floor lived only on the simulation's binning grid (`setSand` resamples SILT's height map onto it). The wall that holds cells back (`pondWith` in `simWGSL`) read that grid bilinearly. Bilinear interpolation changes slope at every cell edge, so the wet/dry contour is made of straight runs with a kink at each cell edge, and the cells stopped along those kinks. The drawing read the same grid through a B-spline, smooth but at the grid's coarse scale.
+
+Change:
+- `Engine._sandFine` (`src/engine.js`) writes SILT's height map at its own resolution, on the relief's scale, into a new region of the thermal buffer (`SAND_FINE`, after the ice; never saved). The region holds a header (on, map size, grid size, scale, rim) and at most `SAND_FINE_MAX` texels; a larger map is averaged down by whole texels. `dropSand` turns it off.
+- `sandFloor(p)` (`sandFineWGSL` in `src/shaders.js`) reads it as a cubic B-spline with its analytic slope, so the shore is curved at every zoom (C2 continuous). Like the grid's B-spline in the post pass, it never undershoots the texels around it, which an interpolating cubic would beside steep sides. The sandbox's rim is a wall, eased in over one unit at its inner edge where the grid's rim cells begin.
+- While SILT's sand is the floor, `sandFloor` replaces the grid floor in:
+  - the simulation's wall (`pondWith`);
+  - the drawing's shore and dry floor (`pondPost`, which also feeds the dry-floor cache);
+  - a stranded cell's drying (`dryShown`, via `floorAt`) and the annotations' dry test.
+  The simulation's other fields (water temperature, ice, freeze order) stay on the grid.
+- SILT already smooths the heights over time and commits only changes that persist for 0.5 s, with hands never committed (`SandBridge`), so the page receives a settled floor.
+- The projector: the shore now follows the sand at SILT's resolution rather than the grid's, so its position can move by part of a grid cell where the sand has detail finer than a cell. Its shape stays smooth, as before.
+
+Check: a test render (headless Chromium WebGPU) of a synthetic dug floor (160 × 120 map, 40 × 30 grid) at 100 px a unit. The old wall's contour shows straight runs and corners at the grid's cell edges; the new contour, from the same WGSL as the app, is a smooth curve.
+
+### The whole world in the desktop close-up
+
+Cause: the close-up's final pass (`fsPlain`) was built for the specimen viewer and the cards' portraits. It draws only the scene (cells, matter, stone) with bloom and the light. It leaves out what the main view's composite draws over the scene: the water's surface, the murk, the dry floor and the pool's edge.
+
+Change: a new fragment entry point, `fsDesk` (`POST_WGSL`), with its own pipeline (`pDesk`) and bind group (`_deskBGOf`: the close-up's scene and bloom, the frame's post uniforms, the heat field and the sea). The desktop window's close-up and its loupe ask for it (`world: true` in `src/deskview.js`). Like the loupe's pass without its lens, it draws, at the close-up's own view:
+- the water's surface bending the view and focusing the light;
+- the heat's shimmer and bubbles;
+- the murk and the floor's light;
+- the dry floor, the pool's edge and ice (`poolOver`; the dry floor is worked out per pixel, as there is no stone cache at this view);
+- the hand's shade and instrument;
+- the eyepiece sensor.
+
+It leaves out the main view's trails and its eyepiece field stop and dust, which belong to the main view's own frame. `fsPlain` is unchanged, so the cards' portraits (`src/studiorender.js`, which shares it) are unaffected.
+
+### Checks
+
+- The page builds. The sim, draw, post, note, listen and flagella modules compile with no WGSL errors (Chromium WebGPU, SwiftShader).
+- Unit tests: 424 pass. Only the card-page test (`test/linked.test.mjs`) fails, as it did before this change.
+- Electron (SwiftShader), fed by SILT's test terrain: no WebGPU errors.
+- Not verified here: how the zoomed-in desktop view looks. Under SwiftShader that view stays black, as it did before this change (see the glass entry), and the world grows too slowly here to show cells on the shore.

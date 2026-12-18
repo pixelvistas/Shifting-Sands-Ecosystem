@@ -1,5 +1,5 @@
 import {
-  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
+  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
   MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
@@ -404,8 +404,8 @@ class Engine {
     // the heat field: the water's temperature per cell, the pool's floor (each cell's relief quantile,
     // src/geography.js), the order a frost freezes it in, its ice, how many cells hold ice (THERMAL_WORDS,
     // shaders.js); and heatMain's next temperatures and ice
-    // (then the ice as drawn, ICE_SHOWN, past what saves keep)
-    b.thermal = d.createBuffer({ size: ICE_WORDS * 4, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
+    // (then the ice as drawn, ICE_SHOWN, past what saves keep; and SILT's sand at its own resolution, SAND_FINE)
+    b.thermal = d.createBuffer({ size: THERMAL_BUFFER_WORDS * 4, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
     b.iceShowU = d.createBuffer({ size: 16, usage: U.UNIFORM | U.COPY_DST });
     b.iceArgs = d.createBuffer({ size: 12, usage: U.STORAGE | U.INDIRECT });
     // the tiles of the water holding ice and hot water after the last step, and ice still drawn (TILES; heatMain,
@@ -821,8 +821,11 @@ class Engine {
     b.compArgs = d.createBuffer({ size: 80, usage: U.STORAGE | U.INDIRECT });
     const loupeDesc = (fmt = format) => rpDesc(this.postModule, 'vsLoupe', 'fsLoupe', 'triangle-list', over, fmt);
     const plainDesc = (fmt = format) => rpDesc(this.postModule, 'vsFull', 'fsPlain', 'triangle-list', undefined, fmt);
+    // (SILT's desktop window zoomed in: the close-up with the whole world drawn over its scene, fsDesk)
+    const deskDesc = (fmt = format) => rpDesc(this.postModule, 'vsFull', 'fsDesk', 'triangle-list', undefined, fmt);
     this.pLoupe = defer(loupeDesc, false, (p) => { this.pLoupe = p; }, true, false);
     this.pPlain = defer(plainDesc, false, (p) => { this.pPlain = p; });
+    this.pDesk = defer(deskDesc, false, (p) => { this.pDesk = p; });
     this.sampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 
     this.timing = null;
@@ -936,6 +939,7 @@ class Engine {
       ...this.compParts.flatMap((q) => [{}, { MICRO_SUSPENSION: 0 }].map((m, i) => [compDesc({ LEAN: 1, ...m, ...q.part }, fmt), (p) => { q.p[i] = p; }])),
       [loupeDesc(fmt), (p) => { this.pLoupe = p; }],
       [plainDesc(fmt), (p) => { this.pPlain = p; }],
+      [deskDesc(fmt), (p) => { this.pDesk = p; }],
       [holdDesc(fmt), (p) => { this.pHold = p; }],
       [glassDesc(undefined, fmt), (p) => { this.pGlass[0] = p; }],
       [glassDesc(glassFade, fmt), (p) => { this.pGlass[1] = p; }],
@@ -1035,7 +1039,7 @@ class Engine {
       // (their bind groups, and the targets in the canvas's format, made anew)
       this.compBG = this.compClearBG = this.compLeanBG = this.compClearLeanBG = null;
       for (const q of this.compParts) q.bg = [null, null];
-      this.loupeBG = this.specBG = null;
+      this.loupeBG = this.specBG = this.deskBG = null;
       for (const g of Object.values(this._glassRes || {})) g.tex?.forEach((t) => t.destroy());
       this._glassRes = {};
       if (this.holdTex) this._holdTarget(this.holdTex.width, this.holdTex.height);
@@ -1097,6 +1101,7 @@ class Engine {
     }
     if (this.pLoupe && this.loupeTex && !this.loupeBG) this.loupeBG = this._loupeBGOf();
     if (this.pPlain && this.specTex && !this.specBG) this.specBG = this._specBGOf();
+    if (this.pDesk && this.specTex && !this.deskBG) this.deskBG = this._deskBGOf();
     if (mk) {
       const views = [b.view, b.viewL, b.viewS];
       if (this.main.point && !this.sceneBG[0].point) this.sceneBG.forEach((s, k) => { s.point = mk.pointBG(views[k], k, this.main.point); });
@@ -1675,6 +1680,7 @@ class Engine {
     this.specLitBG = this._litMicroBG(this.specView, this.b.viewS, this.specStoneView);
     this.specBloom = this._bloomChain(this.specSceneView, w, h, this.specBloom);
     this.specBG = this.pPlain ? this._specBGOf() : null;
+    this.deskBG = this.pDesk ? this._deskBGOf() : null;
   }
 
   _specBGOf() {
@@ -1682,6 +1688,15 @@ class Engine {
       { binding: 0, resource: this.sampler }, { binding: 1, resource: this.specSceneView },
       { binding: 2, resource: { buffer: this.b.postPlain } }, { binding: 3, resource: this.specBloom.views[0] },
       { binding: 6, resource: { buffer: this.b.viewS } }, { binding: 12, resource: this.specView[1] }] });
+  }
+  // SILT's desktop close-up (fsDesk): the close-up's scene and bloom, the frame's post uniforms as the main view's, the
+  // heat field (the floor, the water, the ice) and the sea
+  _deskBGOf() {
+    return this.device.createBindGroup({ layout: this.pDesk.getBindGroupLayout(0), entries: [
+      { binding: 0, resource: this.sampler }, { binding: 1, resource: this.specSceneView },
+      { binding: 2, resource: { buffer: this.b.post } }, { binding: 3, resource: this.specBloom.views[0] },
+      { binding: 6, resource: { buffer: this.b.viewS } }, { binding: 12, resource: this.specView[1] },
+      { binding: 11, resource: { buffer: this.b.thermal } }, { binding: 13, resource: this.seaView }, { binding: 14, resource: this.seaSampler }] });
   }
 
   gridFor(n, aspect) {
@@ -1908,6 +1923,7 @@ class Engine {
     this.floor = null;
     this.floorGen++;
     this.device.queue.writeBuffer(this.b.thermal, MAX_CELLS * 4, r);
+    this._sandFine(frame, top);
     // the order in which it freezes, over the sand (the world's grain field kept), built again now and then
     if (this.simTime - s.iceAt > 5 || s.iceAt > this.simTime) {
       s.grain ??= iceGrain(gw, gh, this.seedValue);
@@ -1915,10 +1931,33 @@ class Engine {
       s.iceAt = this.simTime;
     }
   }
+  /**
+   * SILT: the sand at its own resolution (SAND_FINE), for the drawing and the simulation's wall (sandFloor: bicubic, so
+   * a shore is curved at every zoom where the grid's would show its cells): the heights on the relief's scale (top), a
+   * map larger than SAND_FINE_MAX averaged down by whole texels to fit, and the rim the grid's (SAND_RIM).
+   */
+  _sandFine({ w, h, heights }, top) {
+    const k = Math.max(1, Math.ceil(Math.sqrt((w * h) / SAND_FINE_MAX)));
+    const fw = Math.max(2, Math.floor(w / k)), fh = Math.max(2, Math.floor(h / k));
+    const out = new Float32Array(SAND_FINE_HEAD + fw * fh);
+    for (let y = 0; y < fh; y++) {
+      for (let x = 0; x < fw; x++) {
+        let sum = 0, n = 0;
+        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) {
+          const v = heights[(y * k + j) * w + x * k + i];
+          if (Number.isFinite(v)) { sum += v; n++; }
+        }
+        out[SAND_FINE_HEAD + y * fw + x] = Math.min(1, Math.max(0, n ? sum / n : 0)) * top;
+      }
+    }
+    out.set([1, fw, fh, this.grid[0], this.grid[1], top, SAND_RIM, 0]);
+    this.device.queue.writeBuffer(this.b.thermal, SAND_FINE * 4, out);
+  }
   /** SILT: the floor goes back to the world's own (the sandbox is gone). */
   dropSand() {
     if (!this.sand) return;
     this.sand = null;
+    this.device.queue.writeBuffer(this.b.thermal, SAND_FINE * 4, new Float32Array(SAND_FINE_HEAD));
     this.relief = this._seedRelief().slice();
     this.floorGen++;
     this.device.queue.writeBuffer(this.b.thermal, MAX_CELLS * 4, this.relief);
@@ -4125,7 +4164,10 @@ class Engine {
       // (its own bloom, from its own scene, as the main view's; none in a portrait)
       if (live) this._drawBloom(enc, this.specBloom);
       pass = enc.beginRenderPass({ colorAttachments: [{ view: specimen.target, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
-      pass.setPipeline(this.pPlain); pass.setBindGroup(0, this.specBG); pass.draw(3); pass.end();
+      // (SILT's desktop window: the whole world drawn over the scene as the main view draws it, once its pipeline is ready)
+      const desk = live && specimen.world && !specimen.studio && this.pDesk && this.deskBG;
+      if (desk) { pass.setPipeline(this.pDesk); pass.setBindGroup(0, this.deskBG); } else { pass.setPipeline(this.pPlain); pass.setBindGroup(0, this.specBG); }
+      pass.draw(3); pass.end();
       // (SILT: what the page draws over the close-up, its copepods: a NoteCanvas, src/gpunotes.js)
       if (specimen.overlay?.count) specimen.overlay.encode(enc, specimen.target, specimen.w, specimen.h);
       // (and the frosted glass of the panels that lie over it in its own window: rects in its pixels)
