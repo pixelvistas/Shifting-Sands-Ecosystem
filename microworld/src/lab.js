@@ -1,4 +1,5 @@
 import { GUIDE } from './guide.js';
+import { byId } from './silt.js';
 import { fmt, fmtClock, esc, cssCol, term, spLink, ROLE, LIVING_CSS } from './fmt.js';
 import { voiceOf } from './audio/mapping.js';
 import { sigilSVG } from './song.js';
@@ -22,7 +23,7 @@ import { wireCardDrag, setStatus } from './minicard.js';
  * position.
  */
 export function createLab(api) {
-  const $ = (id) => document.getElementById(id);
+  const $ = byId; // (SILT: either window's document, src/silt.js)
   const root = $('lab'), bodyEl = $('lab-body'), tabs = [...root.querySelectorAll('[data-tab]')], fold = $('lab-close'), titleBar = root.querySelector('.lab-title');
   const st = {
     open: api.startOpen, tab: 'census',

@@ -1761,3 +1761,14 @@ svg.niche .n-curve { fill: none; stroke: #ff8a3a; stroke-width: 1.4; vector-effe
 svg.niche .n-one { stroke: var(--line); stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 svg.niche .n-water { stroke: var(--cyan); stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
 svg.niche .n-dot { fill: var(--cyan); }
+
+/* SILT (src/silt.js): the projector's window shows the world only */
+body.silt-projector #hud, body.silt-projector #rail, body.silt-projector #caption, body.silt-projector #compiling,
+body.silt-projector #dock, body.silt-projector #sys, body.silt-projector #settings, body.silt-projector #gmenu,
+body.silt-projector #ladder, body.silt-projector #bench, body.silt-projector #held, body.silt-projector #recframe,
+body.silt-projector #floats, body.silt-projector #recbar, body.silt-projector #focus, body.silt-projector #warm,
+body.silt-projector #maps, body.silt-projector #spec, body.silt-projector #lab, body.silt-projector #help,
+body.silt-projector #card, body.silt-projector #tip, body.silt-projector #plate, body.silt-projector #flash,
+body.silt-projector #aim, body.silt-projector #rose, body.silt-projector #padbar, body.silt-projector #intro,
+body.silt-projector #linked, body.silt-projector #fs { display: none !important; }
+body.silt-projector, body.silt-projector #stage { cursor: none; }

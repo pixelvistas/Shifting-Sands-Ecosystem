@@ -31,6 +31,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Microworlds/TestTerrain.h"
 #include "Microworlds/TidePool.h"
 #include "Microworlds/SandBridge.h"
+#include "Microworlds/MicroworldControl.h"
 #include "Diagnostics/GpuFrameTimer.h"
 
 // SILT version (main.cpp)
@@ -67,16 +68,19 @@ private:
 	CMapGameController mapGameController;
 	CBoidGameController boidGameController;
 
-	// Tide-pool microworld on the procedural test terrain. It runs, in place of
-	// the empty sandbox view, while no Kinect is connected and the app is in setup.
+	// SILT's own tide pool on the procedural test terrain (set aside: the microworld is now
+	// the microworld program, microworld/). On request, it runs in place of the empty
+	// sandbox view while no Kinect is connected and the app is in setup.
 	TestTerrain testTerrain;
 	TidePool tidePool;
 	// GPU time of each frame, both windows (shown in the Microworld window)
 	GpuFrameTimer frameTimer;
 	void drawProjectorContent();
-	bool microworldActive() const;
-	bool showMicroworldWindow = true;
-	void drawMicroworldWindow();
+	bool testTerrainMode() const;    // no Kinect and the sandbox in setup: the test terrain stands in
+	bool microworldActive() const;   // SILT's own tide pool runs (test terrain mode and runTidePool)
+	bool runTidePool = false;
+	bool showTidePoolWindow = false;
+	void drawTidePoolWindow();
 	bool showSpeciesWindow = true;
 	void drawSpeciesWindow();
 	bool showLookBenchWindow = false;
@@ -89,8 +93,10 @@ private:
 	bool sandWaterChosen = false;   // the water level was set by hand (else the colour map's sea level)
 	bool sandFromKinect = false;
 	void updateSandBridge();
-	bool showSandBridgeWindow = true;
-	void drawSandBridgeWindow();
+	// The Microworld window: the microworld program's controls, and the sand bridge
+	MicroworldControl microworldControl;
+	bool showMicroworldWindow = true;
+	void drawMicroworldWindow();
 	// Largest rectangle with the domain's aspect ratio centred in area
 	static ofRectangle fitDomain(const ofRectangle& domain, const ofRectangle& area);
 

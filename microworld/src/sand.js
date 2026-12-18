@@ -47,10 +47,12 @@ export function readFrame(buf) {
 }
 
 /**
- * Keep a connection to SILT at `url`: each frame read goes to onFrame, a lost or refused connection is tried again
- * every RETRY_MS, and onState hears 'open' and 'closed'. Returns a function that ends it.
+ * Keep a connection to SILT at `url`: each frame read goes to onFrame, each control message (a text message holding
+ * JSON: SILT's Microworld window, docs in SILT's PROCESS_NOTES.md) to onMessage, a lost or refused connection is
+ * tried again every RETRY_MS, and onState hears 'open' and 'closed'. Returns { send(obj), close() }: send writes obj
+ * as JSON to SILT while connected.
  */
-export function connectSand(url, { onFrame, onState = () => {} }) {
+export function connectSand(url, { onFrame, onMessage = () => {}, onState = () => {} }) {
   const RETRY_MS = 2000;
   let ws = null, ended = false, timer = 0;
   const open = () => {
@@ -58,10 +60,16 @@ export function connectSand(url, { onFrame, onState = () => {} }) {
     try { ws = new WebSocket(url); } catch { timer = setTimeout(open, RETRY_MS); return; }
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => onState('open');
-    ws.onmessage = (e) => { const f = readFrame(e.data); if (f) onFrame(f); };
+    ws.onmessage = (e) => {
+      if (typeof e.data === 'string') { let m = null; try { m = JSON.parse(e.data); } catch { /* not a message */ } if (m && typeof m === 'object') onMessage(m); return; }
+      const f = readFrame(e.data); if (f) onFrame(f);
+    };
     ws.onclose = () => { ws = null; onState('closed'); if (!ended) timer = setTimeout(open, RETRY_MS); };
     ws.onerror = () => {};
   };
   open();
-  return () => { ended = true; clearTimeout(timer); if (ws) ws.close(); };
+  return {
+    send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); },
+    close() { ended = true; clearTimeout(timer); if (ws) ws.close(); },
+  };
 }

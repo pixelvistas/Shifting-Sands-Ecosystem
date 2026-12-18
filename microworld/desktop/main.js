@@ -1,20 +1,18 @@
 // Tidemote's desktop shell: the built page (dist/tidemote.html, staged as page/index.html) in its own
 // window. The page is served from app://tidemote/ rather than file://, so it has an origin of its own
 // for localStorage (settings), kept in Electron's userData directory. Saved worlds are files there
-// (worlds.js), which Steam Cloud syncs; Steam adds achievements and the Workshop, through a helper process of its own
-// (steam.js starts steam-helper/, which alone loads the Steamworks SDK). The page reaches both through preload.cjs.
+// (worlds.js). The page reaches them through preload.cjs. (SILT: Steam, the Workshop, achievements and films are not
+// part of this build; SILT's docs/PROCESS_NOTES.md, microworld step 3.)
 // Error reports from this process and native crashes (errors.js) start first, where the viewer has not turned them off.
 //
 // The shell's few words stay in English (each marked i18n-ignore): this main process is packaged from desktop/ alone
 // (scripts/package.mjs), without ../src/i18n.js or intl-messageformat, and the page shows its own words.
-import { app, BrowserWindow, ipcMain, Menu, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
-import { open as openFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { APP_ID, startSteam, stopSteam, status, achieve, onDeck, keyboard } from './steam.js';
-import { worlds, workshop } from './worlds.js';
+import { worlds } from './worlds.js';
 import { gamescope, list as listFiles, read as readFile_ } from './files.js';
 import { startErrors, setReportsChoice, reportsInfo } from './errors.js';
 
@@ -81,10 +79,23 @@ const keepFull = (full) => {
   if (!WINDOWED) try { writeFileSync(winState(), JSON.stringify({ full })); } catch { /* unkept: opens as before */ }
 };
 
+// SILT: this window is the projector's. It opens full screen on the projector's display: the one `--display N` names
+// (its index in Electron's list), else the first that is not the primary display; with a single display (developing
+// on a desktop) it opens as a window of the sandbox's usual shape instead, unless --fullscreen is given.
+const projectorDisplay = () => {
+  const all = screen.getAllDisplays(), primary = screen.getPrimaryDisplay();
+  const k = process.argv.indexOf('--display');
+  if (k > 0 && all[+process.argv[k + 1]]) return all[+process.argv[k + 1]];
+  return all.find((d) => d.id !== primary.id) || null;
+};
+
 const open = () => {
-  const full = keptFull();
+  const target = projectorDisplay();
+  const full = !WINDOWED && (!!target || process.argv.includes('--fullscreen'));
+  const at = target ? target.bounds : null;
   const win = new BrowserWindow({
-    width: 1600, height: 900, minWidth: 640, minHeight: 400, fullscreen: full,
+    width: 1280, height: 800, minWidth: 640, minHeight: 400, fullscreen: full,
+    ...(at ? { x: at.x + 40, y: at.y + 40 } : {}),
     show: false, backgroundColor: '#06090a', title: 'Tidemote', // i18n-ignore (the product's name; the page's title follows)
     // the taskbar's and title bar's on Windows and Linux (macOS's dock takes the bundle's .icns)
     icon: join(HERE, 'icon', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
@@ -93,7 +104,13 @@ const open = () => {
   // Some Linux window managers drop a full screen asked for before the window is shown; ask again once it is.
   win.once('ready-to-show', () => { win.show(); if (full && !win.isFullScreen()) win.setFullScreen(true); });
   // Links leave for the system browser; the window itself never navigates away from the page.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // SILT: the desktop window (src/deskview.js), opened by the page itself: same renderer, same GPU device. It opens
+    // on the primary display, beside the projector's.
+    if (frameName === 'silt-desk' && (url === '' || url === 'about:blank')) {
+      const p = screen.getPrimaryDisplay().workArea;
+      return { action: 'allow', overrideBrowserWindowOptions: { title: 'SILT microworld', x: p.x + 40, y: p.y + 40, width: Math.min(1440, p.width - 80), height: Math.min(900, p.height - 80), backgroundColor: '#000000', autoHideMenuBar: true, icon: join(HERE, 'icon', process.platform === 'win32' ? 'icon.ico' : 'icon.png') } }; // i18n-ignore (SILT's window name)
+    }
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -129,6 +146,9 @@ const open = () => {
   const sa = process.argv.indexOf('--sand'), next = sa > 0 ? process.argv[sa + 1] : undefined;
   const sandAt = sa > 0 ? (/^wss?:\/\//.test(next || '') ? next : '') : process.env.SILT_SAND ? (/^wss?:\/\//.test(process.env.SILT_SAND) ? process.env.SILT_SAND : '') : null;
   if (sandAt != null) hash.push(sandAt ? `sand=${encodeURIComponent(sandAt)}` : 'sand');
+  // SILT: `--n COUNT`, the particle count to start with (skips measuring the GPU)
+  const nAt = process.argv.indexOf('--n');
+  if (nAt > 0 && /^\d+$/.test(process.argv[nAt + 1] || '')) hash.push(`n=${process.argv[nAt + 1]}`);
   win.loadURL(`${ORIGIN}/${hash.length ? `#${hash.join('&')}` : ''}`);
 };
 
@@ -165,51 +185,8 @@ handle('worlds:list', worlds.list);
 handle('worlds:put', worlds.put);
 handle('worlds:get', worlds.get);
 handle('worlds:remove', worlds.remove);
-handle('steam:status', status);
-handle('steam:achieve', achieve);
-handle('steam:deck', onDeck);
-handle('steam:keyboard', keyboard);
-handle('workshop:share', workshop.share);
-handle('workshop:browse', workshop.browse);
-handle('workshop:open', workshop.open);
-
-// Films (src/film.js): written as they are made into Videos/Tidemote, as NAME.part until closed (a film
-// cut off by a crash stays there, playable, as .part).
-const films = new Map();
-let filmN = 0;
-handle('film:open', async (name) => {
-  const dir = join(app.getPath('videos'), 'Tidemote'); // i18n-ignore (a folder's name)
-  mkdirSync(dir, { recursive: true });
-  const stem = basename(String(name)).replace(/[^\w.\- ]+/g, '_');
-  let path = join(dir, stem);
-  for (let k = 2; existsSync(path); k++) path = join(dir, stem.replace(/(\.\w+)?$/, ` (${k})$1`));
-  const fh = await openFile(`${path}.part`, 'w');
-  const id = ++filmN;
-  films.set(id, { fh, path });
-  let free = null;
-  try { const s = statfsSync(dir); free = s.bavail * s.bsize; } catch { /* unknown */ }
-  return { id, free };
-});
-const film = (id) => { const f = films.get(id); if (!f) throw new Error('no such film'); return f; };
-handle('film:write', async (id, bytes) => { await film(id).fh.write(bytes); });
-handle('film:patch', async (id, at, bytes) => { await film(id).fh.write(bytes, 0, bytes.length, at); });
-handle('film:close', async (id) => {
-  const f = film(id);
-  await f.fh.close();
-  renameSync(`${f.path}.part`, f.path);
-  films.delete(id);
-  return f.path;
-});
-handle('film:abort', async (id) => { const f = films.get(id); if (!f) return; films.delete(id); await f.fh.close(); rmSync(`${f.path}.part`, { force: true }); });
-
-// Steam starts in its helper while Electron gets ready; the page's first calls wait for it (steam.js). Only a build
-// that may have to relaunch through Steam (an app id of its own, not a TIDEMOTE_STEAM_APPID trial) waits for the
-// answer before opening its window.
-const steamStarted = startSteam();
-app.on('will-quit', stopSteam);
 
 app.whenReady().then(async () => {
-  if (APP_ID && !process.env.TIDEMOTE_STEAM_APPID && await steamStarted === 'restart') { app.exit(0); return; }
   protocol.handle('app', serve);
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   open();

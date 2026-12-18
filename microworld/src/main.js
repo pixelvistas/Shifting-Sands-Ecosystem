@@ -7,6 +7,8 @@ import { genomeSerial, readGenome, writeGenome, parseParticle, thermalGuild, die
 import { seasonAt, createClimate, abioRate, EVENT_TYPES, EVENT_NAME, excursionAt, eraName, eventSpan } from './climate.js';
 import { countPools } from './geography.js';
 import { sandUrl, connectSand } from './sand.js';
+import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
+import { createDeskView } from './deskview.js';
 import { createLab } from './lab.js';
 import { createSpecimen } from './specimen.js';
 import { section, block, wireTabRow } from './ui.js';
@@ -59,7 +61,9 @@ import { createPwa, openedAt, appleTouch } from './pwa.js';
 import { canReport, reporting, setReporting, startReports, describeGpu, describeWorld, crumb, reportFailure, reportGpuError, canFeedback, sendFeedback } from './reports.js';
 import { scrubText } from './telemetry.js';
 
-const $ = (id) => document.getElementById(id);
+const $ = byId; // (SILT: either window's document, src/silt.js)
+// (SILT: the canvas setup the desktop window's canvases take, src/deskview.js: the page's, as the display sets it)
+let canvasSetup = null;
 // error reports, unless turned off (src/reports.js): from the first moment, so the GPU's start is covered too
 startReports();
 const canvas = $('stage');
@@ -409,6 +413,8 @@ async function boot(tries = 4) {
   ctx.configure({ ...canvasConfig(device, format, plan.config), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
   const specCtx = $('specimen').getContext('webgpu');
   specCtx.configure(canvasConfig(device, format, plan.config));
+  // (SILT: the canvas setup the desktop window's canvases take, kept as the display's changes reconfigure the page's)
+  canvasSetup = { format, config: plan.config };
   // #k={"shade":0.1} opens the page with tunables overridden (DEFAULT_K), to watch a variant live
   let K = {};
   const kHash = /[#&]k=([^&]*)/.exec(location.hash);
@@ -1086,8 +1092,73 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   }
   // A sand frame: the world takes the sandbox's aspect (a new world, unless this one was seeded with it, or was loaded
   // with an aspect within 5 % of it), and the sand becomes its floor (Engine.setSand)
+  // SILT's Microworld window drives the world over the same link (src/sand.js): its commands (siltCommand) and the
+  // status sent back twice a second (siltTick). Pool events are off unless SILT turns them on (autoEvents) or starts
+  // one (event).
+  const silt = { link: null, autoEvents: false, statusAt: 0 };
+  const siltSend = (obj) => silt.link?.send(obj);
+  async function siltSaves() {
+    let list = [];
+    try { list = await worldStore.list(); } catch { /* no store */ }
+    siltSend({ saves: list.map((w) => ({ id: w.id, name: w.name, savedAt: w.savedAt, simTime: w.simTime, count: w.count })) });
+  }
+  async function siltCommand(m) {
+    try {
+      const running = state.phase === 'running' && !state.busy;
+      switch (m.cmd) {
+        case 'pause': state.paused = true; renderTime(); break;
+        case 'play': state.paused = false; renderTime(); break;
+        case 'speed': if (running) setSpeed(m.value === 'fast' ? 'fast' : Math.max(0.25, +m.value || 1), true); break;
+        case 'particles': if (running && +m.value > 0) await setParticles(Math.round(+m.value)); break;
+        case 'newWorld': if (running) seedWorld(eng.count); break;
+        case 'save': if (running) { await saveWorld(String(m.name || '').slice(0, 60) || `SILT ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`); await siltSaves(); } break;
+        case 'listSaves': await siltSaves(); break;
+        case 'load': if (running) { const w = (await worldStore.list()).find((x) => x.id === m.id); if (w) await loadWorld(w); } break;
+        case 'removeSave': await worldStore.remove(String(m.id)); await siltSaves(); break;
+        case 'event': if (running && climate && EVENT_TYPES.includes(m.type) && !climate.event) { climate.force(m.type); climate.event.silt = true; } break;
+        case 'endEvent': if (climate?.event) climate.event = null; break;
+        case 'autoEvents': silt.autoEvents = !!m.on; break;
+        case 'look': {
+          const s = eng.settings;
+          if (m.glow != null) s.bloom = Math.min(0.05, Math.max(0, +m.glow));
+          if (m.microscope != null) state.look = Math.min(3, Math.max(0, Math.round(+m.microscope)));
+          if (m.grain != null) state.grain = Math.min(2, Math.max(0, Math.round(+m.grain)));
+          if (m.specks != null) s.specks = !!m.specks;
+          if (m.trails != null) s.trails = Math.min(0.95, Math.max(0, +m.trails));
+          if (m.exposure != null) s.exposure = Math.min(4, Math.max(0.25, +m.exposure));
+          applyLook();
+          displayChanged();
+          break;
+        }
+        case 'desk': if (deskView?.show(['spec', 'lab'])) lab.open('census'); break;
+        default: break;
+      }
+    } catch (e) {
+      console.warn('[silt] command', m.cmd, e);
+      siltSend({ error: String(e?.message || e), cmd: m.cmd });
+    }
+    silt.statusAt = 0;
+  }
+  // each frame: the pool events SILT allows, and the status SILT's window shows
+  function siltTick(now) {
+    if (climate) climate.allowed = new Set(silt.autoEvents ? EVENT_TYPES : climate.event?.silt ? [climate.event.type] : []);
+    if (!silt.link || now - silt.statusAt < 500) return;
+    silt.statusAt = now;
+    let species = 0;
+    for (const sp of life?.reg?.values?.() || []) if (sp.alive) species++;
+    const s = eng.settings;
+    siltSend({ status: {
+      phase: state.phase, paused: !!state.paused, speed: Number.isFinite(state.speed) ? state.speed : 'fast', count: eng.count,
+      simTime: eng.simTime, living: life?.counts?.[3] ?? 0, species, era: climate?.name ?? '',
+      event: climate?.event ? { type: climate.event.type, phase: climate.phase || 'coming', silt: !!climate.event.silt } : null,
+      autoEvents: silt.autoEvents, events: EVENT_TYPES,
+      look: { glow: s.bloom, microscope: state.look, grain: state.grain, specks: !!s.specks, trails: s.trails, exposure: s.exposure },
+      water: eng.pondLevel, sand: !!eng.sand, desk: !!deskView?.open, fps: perf?.fps ?? null,
+    } });
+  }
   if (sand.url) {
-    connectSand(sand.url, {
+    silt.link = connectSand(sand.url, {
+      onMessage: (m) => { siltCommand(m); },
       onFrame(f) {
         sand.aspect = f.extent[0] / f.extent[1];
         sand.hands = f.hands;
@@ -1099,6 +1170,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       onState(st) {
         console.info(`[silt] sand ${st} (${sand.url})`);
         if (st === 'closed') { sand.hands = []; if (eng.grid) eng.dropSand(); }
+        if (st === 'open') { silt.statusAt = 0; siltSaves(); }
       },
     });
   }
@@ -1192,7 +1264,9 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
 
   async function calibrate() {
     const maxN = maxParticles();
-    // a count chosen in Settings skips the measuring
+    // a count chosen in Settings skips the measuring (SILT: so does one the launch names, #n=, or SILT's window)
+    const asked = SILT ? +(/[#&]n=(\d+)/.exec(location.hash)?.[1] || 0) : 0;
+    if (asked && !state.perf.particles) state.perf.particles = asked;
     if (state.perf.particles) {
       const n = await allocDown(Math.min(state.perf.particles, maxN));
       seedWorld(n);
@@ -1337,7 +1411,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   const NO_FILES = () => tr('files.none', 'No .tidemote files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.');
   const fileRows = (files, attr, busyAt = -1) => files.map((f, i) => `<button type="button" class="f-row" ${attr}="${i}"${busyAt >= 0 ? ' disabled' : ''}><b>${esc(f.name)}</b><span>${busyAt === i ? tr('menu.opening', 'Opening') : esc(fileLine(f))}</span></button>`).join('');
   let steamOn = { on: false };
-  desk?.steam().then((x) => { steamOn = x; gameMenu?.render(); }).catch(() => {});
+  desk?.steam?.().then((x) => { steamOn = x; gameMenu?.render(); }).catch(() => {});
   // in a browser, the page as an installable app (src/pwa.js): the menu's Install row follows what the browser offers
   const pwa = createPwa({ onChange: () => gameMenu?.render(), onInstalled: () => flash(tr('flash.installed', 'Tidemote is installed')) });
   // achievements (src/achievements.js): each asked of Steam once a session (asked); those Steam took are kept (achieved),
@@ -1345,7 +1419,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // them in __tidemote.achLog without the desktop app, and measuring a viewer at real time at Max set __achPace { real: 0 }.
   const ACHIEVED = 'tidemote.achieved';
   const achieved = new Set((() => { try { return JSON.parse(localStorage.getItem(ACHIEVED) || '[]'); } catch { return []; } })());
-  const achOn = () => !!desk || !!globalThis.__tidemote?.achLog;
+  const achOn = () => !SILT && (!!desk || !!globalThis.__tidemote?.achLog);
   const asked = new Set(achieved);
   const pacer = createPacer({ ...PACE, ...globalThis.__achPace });
   function unlock(ids) {
@@ -2018,7 +2092,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       excursion: x && t >= x.t && t <= x.t + x.dur ? x : null,
       focus: viewedSerial(),
     });
-    for (const s of told) {
+    // (SILT: no stories are told; the chronicler still keeps the species it watches for the census)
+    for (const s of SILT ? [] : told) {
       pushEvent(s.html, s.col, 'story');
       globalThis.__tidemote?.chronTold?.push({ t: c.simTime, kind: s.kind, key: s.key, moment: s.moment, low: s.low, span: s.span });
       if (achOn()) unlock(earned(s, storiesRead()));
@@ -3095,6 +3170,17 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   });
   $('lab-open').addEventListener('click', () => { closeMenus(); lab.toggle(); });
 
+  // ------------------------------------------------------------ SILT: the desktop window (src/deskview.js)
+  // Opened from this page once the world runs; the specimen panel and the Field Lab move into it. A click there picks
+  // as a click here would, at that window's scale.
+  const deskView = SILT ? createDeskView({
+    device, mainCanvas: canvas, eng,
+    canvasConfig: () => canvasConfig(device, canvasSetup.format, canvasSetup.config),
+    onPick: (w, cssPpu) => selectAt(0, 0, cssPpu, w),
+    onOpen: (doc) => setDeskDocument(doc),
+  }) : null;
+  let deskTried = false;
+
   // ------------------------------------------------------------ settings
   // Display: what is drawn. Performance: what it costs (resolution, frame rate, particles, effects),
   // with a live readout so the effect of each choice can be seen. Worlds: saving this world and
@@ -3660,7 +3746,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
           await refreshSaves();
         });
       } else if (id === 'w-page') { const m = saves.find((x) => x.id === v); if (m) desk.workshop.open(m.workshop); }
-      else if (id === 'w-browse') desk?.workshop.browse();
+      else if (id === 'w-browse') desk?.workshop?.browse();
       else if (id === 'w-yes' && ask?.kind === 'del') {
         ask = null;
         await worldStore.remove(v).catch((e) => flash(String(e.message || e)));
@@ -5685,9 +5771,9 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         whenStarted();
         sound.overture();
         render();
-        if (navigator.webdriver && !(sound.on && !sound.playing)) {
+        if (SILT || (navigator.webdriver && !(sound.on && !sound.playing))) {
           const later = () => (state.phase === 'running' && !busy ? hideIntro() : setTimeout(later, 250));
-          setTimeout(later, 3500);
+          setTimeout(later, SILT ? 0 : 3500);
           return;
         }
         state.paused = true; renderTime();
@@ -6902,7 +6988,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   eng.noteLayer = noteGL;
   let notesShown = false, notesSince = 0, noteGridL = null, noteOpen = { l: 0, t: 0, r: innerWidth, b: innerHeight }, plateRect = null;
   eng.onNotes = (scan) => { if (!notesShown) return; const t0 = performance.now(); notes.ingest(scan); const ms = performance.now() - t0; notes.ms.ingest += ms; notes.worst('ingest', ms, { n: scan.n }); };
-  const notesOn = () => state.ui && state.phase === 'running' && (state.notes === 2 || (state.notes === 1 && director.active));
+  const notesOn = () => !SILT && state.ui && state.phase === 'running' && (state.notes === 2 || (state.notes === 1 && director.active));
   // the part of the window the world shows clear of the panels (CSS px)
   function openArea() {
     const top = railBottom;
@@ -7052,7 +7138,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   }
 
   function autoCamera(now, dt) {
-    if (state.phase !== 'running') return;
+    if (state.phase !== 'running' || SILT) return;
     if (!director.active) {
       if (!state.auto) return;
       const reading = sel || spView != null || lab.isWide();
@@ -7111,6 +7197,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       dspKey = key;
       ctx.configure({ ...canvasConfig(device, eng.format, plan.config), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
       specCtx.configure(canvasConfig(device, eng.format, plan.config));
+      canvasSetup = { format: eng.format, config: plan.config };
+      deskView?.reconfigure();
     }
     eng.display = ready ? plan.display : { ...plan.display, peak: 1 };
     noteGL.p3 = plan.p3;
@@ -7441,6 +7529,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         cam.x += before[0] - after[0]; cam.y += before[1] - after[1];
       }
       wrapCam();
+      // SILT: the projector's view is fixed, the whole sandbox (the world has its aspect; zoom 1 fits it)
+      if (SILT && eng.grid) { cam.x = eng.grid[0] / 2; cam.y = eng.grid[1] / 2; cam.zoom = cam.zoomTarget = 1; cam.anchor = null; state.follow = false; }
       const L = loupeGeom();
       const R = reticleAt();
       canvas.classList.toggle('lens', !!L || !!R);
@@ -7508,10 +7598,16 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         loupe: L ? { x: L.sx * dpr, y: L.sy * dpr, r: L.R * dpr, ppu: L.cssPPU * dpr, cx: L.cx, cy: L.cy } : null,
         // the close-up only when the world is drawn: a canvas not given a new texture keeps its last image
         // (a portrait takes the close-up's place for one frame)
-        specimen: hold === false ? null : portraitParams() || specimenParams(),
+        specimen: hold === false ? null : portraitParams() || deskView?.closeup() || specimenParams(),
         hold,
         split,
       });
+      // (SILT: the desktop window shows this frame, or its close-up; SILT's window hears how the world is)
+      if (SILT) siltTick(now);
+      if (deskView) {
+        deskView.present();
+        if (!deskTried && state.phase === 'running' && introHidden) { deskTried = true; if (deskView.show(['spec', 'lab'])) lab.open('census'); }
+      }
       // (the needle and the rod sweep from here on)
       if (step.steps && !state.paused) hand.stepped();
       if (portraitJob?.drawn) readPortrait();
@@ -7731,6 +7827,8 @@ async function linkedCard(bytes) {
 let tipsMade = null;
 const pageTips = () => (tipsMade ??= createTips($('tip')));
 async function start() {
+  // SILT: the projector's window takes no input and shows the world only (src/silt.js)
+  if (SILT) { silenceInput(); document.body.classList.add('silt-projector'); }
   pageTips(); // (from the opening screen on: its buttons' hints, the error-report choice's i)
   const bytes = cardFromHash(location.hash);
   if (bytes) {

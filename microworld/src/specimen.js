@@ -1,4 +1,5 @@
 import { roleShares, roleColor, affinity, CELL_SHAPES, cellShape, thermalPerf, thermalGuild, divEnergy, growPlan, describeGrowth, hasTails, sheathOf, pierceOf, bondKindLike, BOND_KINDS } from './genome.js';
+import { byId } from './silt.js';
 import { FIRST_LIFE } from './engine.js';
 import { FRAMBOID, CYST, stoneGrain } from './shaders.js';
 import { tagsOf } from './facets.js';
@@ -32,7 +33,7 @@ const RIDE_REL = `<button type="button" class="btn" data-act="riderel" data-hint
 
 export function createSpecimen(api) {
   const { eng, K } = api;
-  const $ = (id) => document.getElementById(id);
+  const $ = byId; // (SILT: either window's document, src/silt.js)
   const root = $('spec'), body = $('spec-body'), tabsEl = $('spec-tabs'), acts = $('spec-acts'), vit = $('vitals');
   const st = { active: '', mode: '', actKey: '', tabKey: '', lastVit: '', vitEl: null, lastHead: '', at: 0, flow: new Map(), flowKey: '' };
   const phone = () => matchMedia('(max-width: 720px)').matches;

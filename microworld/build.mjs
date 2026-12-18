@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { catalogFor, SOURCE } from './tools/i18n/locale.mjs';
 import { scanHtml, bakeHtml } from './tools/i18n/html.mjs';
@@ -99,6 +100,17 @@ export async function buildPageWithMap({ locale = SOURCE, marked = false, sentry
     },
   };
   const cfg = sentry && { ...sentry, line, debugId: DEBUG_ID_STANDIN };
+  // SILT: the soundtrack, films, species cards, the controller and achievements are left out of the build: the page's
+  // imports of them resolve to the stand-ins in src/silt/stubs/ (SILT's docs/PROCESS_NOTES.md, microworld step 3)
+  const STUBBED = { 'audio/sound.js': 'sound.js', 'film.js': 'film.js', 'card.js': 'card.js', 'input/pad.js': 'pad.js', 'achievements.js': 'achievements.js' };
+  const siltStubs = { name: 'silt-stubs', setup(b) {
+    const srcDir = fileURLToPath(new URL('src/', import.meta.url)), stubDir = join(srcDir, 'silt', 'stubs');
+    b.onResolve({ filter: /\.js$/ }, (args) => {
+      if (!args.importer.startsWith(srcDir) || args.importer.startsWith(stubDir) || !args.path.startsWith('.')) return undefined;
+      const rel = relative(srcDir, resolve(dirname(args.importer), args.path)).split(sep).join('/');
+      return STUBBED[rel] ? { path: join(stubDir, STUBBED[rel]) } : undefined;
+    });
+  } };
   const result = await build({
     absWorkingDir: root,
     entryPoints: ['src/main.js'],
@@ -108,7 +120,7 @@ export async function buildPageWithMap({ locale = SOURCE, marked = false, sentry
     target: 'es2022',
     format: 'iife',
     charset: 'utf8',
-    plugins: [reportsPlugin],
+    plugins: [reportsPlugin, siltStubs],
     // (the map only where reports are on; outfile names it, nothing is written)
     ...(sentry ? { sourcemap: 'external', outfile: 'dist/sentry/tidemote.js' } : {}),
     define: { __TIDEMOTE_MESSAGES__: JSON.stringify(catalog), __TIDEMOTE_LOCALE__: JSON.stringify(locale), __TIDEMOTE_I18N_MARK__: String(!!marked), __TIDEMOTE_WORKLET__: JSON.stringify(worklet.outputFiles[0].text), __TIDEMOTE_LOADER_WORKER__: JSON.stringify(loaderWorker.outputFiles[0].text), __TIDEMOTE_SHADERS__: JSON.stringify(shaders.digest('hex').slice(0, 16)), __TIDEMOTE_SENTRY__: JSON.stringify(cfg || null) },

@@ -31,6 +31,9 @@
 		<ClCompile Include="src\Microworlds\SandBridge.cpp">
 			<Filter>src\Microworlds</Filter>
 		</ClCompile>
+		<ClCompile Include="src\Microworlds\MicroworldControl.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
 		<ClCompile Include="src\Gui\SiltWindow.cpp">
 			<Filter>src\Gui</Filter>
 		</ClCompile>
@@ -834,6 +837,9 @@
 			<Filter>src\Microworlds</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Microworlds\SandBridge.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\MicroworldControl.h">
 			<Filter>src\Microworlds</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Microworlds\TestTerrain.h">

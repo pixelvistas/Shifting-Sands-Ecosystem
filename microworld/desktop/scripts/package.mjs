@@ -12,10 +12,6 @@ const arg = (name, fallback) => {
   return i > 0 ? process.argv[i + 1] : fallback;
 };
 const platform = arg('platform', process.platform);
-// steamworks.js ships its addon and Steam API library for every OS; each build keeps only its own
-// (Windows' DLLs have no place in a Mac bundle, where every Mach-O file must be signed).
-const steamDir = { win32: 'win64', linux: 'linux64', darwin: 'osx' }[platform];
-const otherSteam = new RegExp(`^/node_modules/steamworks\\.js/dist/(?!${steamDir}(/|$))`);
 // @sentry/electron (errors.js) depends on @sentry/node, which depends on Sentry's bundler plugins, their CLI and a
 // parser with a native addon per OS (which a universal Mac build could not merge): build tools the app never loads
 // (only @sentry/node's bundler-plugin entry points do), left out. So are every package's source maps and type
@@ -37,16 +33,10 @@ const paths = await packager({
   // its icon from the window (main.js). scripts/icon.mjs renders them from icon/icon.svg.
   icon: fileURLToPath(new URL('../icon/icon', import.meta.url)),
   overwrite: true,
-  // The Steam helper (steam-helper/, MIT, its own process: steam.js) and steamworks.js with its native addon and the
-  // Steam API library stay real files in resources/app.asar.unpacked, beside the GPL app's archive rather than in it:
-  // the helper runs from there as plain Node and needs nothing from app.asar.
-  asar: { unpack: '{**/steam-helper/**,**/node_modules/steamworks.js/**}' },
-  ignore: [/^\/out($|\/)/, /^\/scripts($|\/)/, /^\/\.gitignore$/, otherSteam, buildOnly, notRun],
+  // (SILT: no Steam helper or steamworks.js in this build)
+  asar: true,
+  ignore: [/^\/out($|\/)/, /^\/scripts($|\/)/, /^\/\.gitignore$/, buildOnly, notRun],
   appCopyright: 'Copyright Tyler Hallada. GPL-3.0-or-later.',
-  // a universal Mac app merges an x64 and an arm64 build; steamworks.js's addons for both arches and its
-  // already-universal dylib are the same files in each, which the merge must keep rather than lipo (the helper's
-  // own files are plain JavaScript, the same in both)
-  osxUniversal: { x64ArchFiles: '**/node_modules/steamworks.js/dist/osx/**' },
   win32metadata: { CompanyName: 'Tyler Hallada', ProductName: 'Tidemote', FileDescription: 'Tidemote' },
 });
 console.log(paths.join('\n'));

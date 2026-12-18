@@ -31,7 +31,16 @@ void SandBridge::setup(int width, int height, int port)
 	lastRaw.assign(n, 0.0f);
 	hand.assign(n, 0);
 	primed = false;
-	previewTex.allocate(w, h, GL_R32F);
+	// GL_TEXTURE_2D, not openFrameworks' default rectangle texture: ImGui binds every image as
+	// a 2D texture, and a rectangle texture's name bound there fails and leaves the font atlas bound
+	{
+		ofTextureData td;
+		td.width = w;
+		td.height = h;
+		td.textureTarget = GL_TEXTURE_2D;
+		td.glInternalFormat = GL_R32F;
+		previewTex.allocate(td);
+	}
 	previewTex.setTextureMinMagFilter(GL_NEAREST, GL_NEAREST);
 	previewTex.setSwizzle(GL_TEXTURE_SWIZZLE_G, GL_RED);   // one channel shown grey
 	previewTex.setSwizzle(GL_TEXTURE_SWIZZLE_B, GL_RED);

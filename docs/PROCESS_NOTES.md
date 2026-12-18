@@ -705,3 +705,52 @@ Additions from the interface design folded in: the height map is smoothed and fi
 - SILT builds on Linux. Under Xvfb it served frames that a Node client parsed with `sand.js`'s `readFrame`: a 160 × 80 test-terrain map (domain aspect 1.6), heights 0.03 to 0.73, and water 0.35.
 - The microworld page builds (esbuild). Tidemote's geography, climate and i18n unit tests pass. WebGPU could not run here (no GPU), so the engine's use of the sand is untested: Shelby tests it on Windows.
 - To verify there: that world y runs down the screen, as projector row 0 is mapped to grid row 0. The relief is also relit into the floor's light cache on every sand frame (`floorGen` in the cache key), and the cost of that relighting at 30 Hz should be watched.
+
+## 2026-12-18: microworld step 3, the interface (projector, desktop window, SILT's Microworld window)
+
+Replaces the original step 3 with the interface design: a projector view of the world only, a desktop window for inspection, and Tidemote's settings moved into SILT.
+
+### What was taken out of the build (3a)
+
+- Steam, the Workshop and Steam achievements are removed from the desktop app. `desktop/steam.js`, `desktop/steam-helper/`, the Steam and Workshop IPC handlers, the preload's `steam`, `achieve`, `deck`, `keyboard`, `workshop` and `film` bridges, `steamworks.js`, and the Steam packaging steps are gone. `desktop/worlds.js` keeps saves as files without Steam Cloud or the Workshop. The scripts and tests that only exercised Steam (`smoke.mjs`, `launch-check.mjs`, `steam-build.mjs`, `test/steam*.test.js`) are removed. `microworld/.github/workflows/desktop.yml` still names them, but it does not run in SILT's repository.
+- Achievements, species cards, film, controller support and the soundtrack are replaced in the page bundle by stand-ins (`microworld/src/silt/stubs/`, swapped in by the `siltStubs` plugin in `build.mjs`). The stand-ins keep the interfaces `main.js` calls and do nothing, so the page's code is unchanged around them. The bundle shrank from 3.4 MB to 2.85 MB.
+- The chronicler stays in the build because its species watch feeds the census and the lineage, but in SILT it tells no stories.
+
+### Projector view (3b)
+
+- `body.silt-projector` hides every panel, the rail, the dock, the menu, captions, hints, annotations and the cursor (`page.css`). `silenceInput` (`src/silt.js`) stops every pointer, key, wheel and touch event on the projector window, so nothing in it can be operated. The intro passes by itself.
+- The camera is fixed to the whole world, the sandbox, at zoom 1, on every frame. The auto camera and the live annotations are off. "The zoom of Shelby's zoomed-out reference screenshots" is taken as zoom 1, because the screenshots are not in the repository. If they show a closer zoom, the fixed camera needs only that value.
+- The desktop app opens full screen on the projector display: `--display N`, or else the first display that is not the primary one. It opens windowed at 1280 × 800 when there is only one display, unless `--fullscreen` is given.
+- The tide's light bands and abiogenesis keep running. The pool events are off unless SILT starts one or allows them (see 3d).
+
+### Desktop window (3c)
+
+- The page opens it itself, with `window.open('about:blank', 'silt-desk')` in the same renderer process. The desktop app allows exactly that frame name, places it on the primary display and titles it "SILT microworld" (`setWindowOpenHandler`). Its WebGPU canvases are configured with the page's own device. This was checked first, in a minimal Electron app (`scratchpad/gputwin`): a child window's canvas configured with the parent's device rendered and read back correctly over alternating frames.
+- `src/deskview.js` builds the window: its own camera (wheel zoom about the cursor, drag to pan, 0 or Home for the whole sandbox), a click that selects a cell into the specimen panel, and L for the loupe.
+- While the window is zoomed out to the whole sandbox or near it (up to × 1.25), it copies the projector's frame and draws nothing of its own. Zoomed in past that, it draws through Tidemote's live close-up path (the `specimen` slot of `Engine.frame`: its own cells, stone, bloom and light) at the window's size and from the window's camera. Trails and the eyepiece effects are missing there, as agreed. The loupe uses the same slot at 300 px and × 6.
+- The specimen panel and the Field Lab, opened on the census, are moved into the window (`adoptNode`), and their lookups find elements in either document (`byId`). Only one close-up is drawn per frame, so while the window is zoomed in or the loupe is on, the specimen panel's live image pauses (its numbers keep updating). The projector's loupe is not used.
+
+### SILT's Microworld window (3d)
+
+- Commands travel over the sand link as JSON text messages, and the microworld answers with its status every 500 ms and with its list of saved worlds (`siltCommand` and `siltTick` in `microworld/src/main.js`; `src/Microworlds/MicroworldControl.*` in SILT).
+- The window (Windows → Microworld, in SILT's palette) holds:
+  - connection: its state, Launch microworld (runs `tools/microworld/start.*` with `--sand`), and Open desktop window;
+  - Run: start and stop, speed (0.25 to 16, 1×, Fast), particle count (16 k to 524 k), New world, and the world's time, particles, living cells, species, era and phase;
+  - Saved worlds: save with an optional name, and load or delete each saved world;
+  - Look: glow, darkfield optics (Off, Light, Full, Strong), film grain, exposure, trails and specks;
+  - Pool events: a button for each of Tidemote's events (drought, storm, duckweed, frost), End for the one under way, and "Occasional events on their own", off by default. SILT sends that choice whenever a microworld connects. With it off, the climate's allowed events are none, except one that SILT started;
+  - Sand: the source, frames sent, the water level, a preview of the floor, and the filter (this replaces step 2's Sand bridge window).
+- Which catalogue founders to seed comes with step 5, when the founders exist.
+- SILT's own tide pool (`TidePool`) is left in place, as asked, but is off by default. It has its own window (Windows → Tide pool (SILT)) with a checkbox that runs it. Without a Kinect, and with it off, the main window shows the test terrain that the microworld receives.
+- The sand preview showed ImGui's font atlas, and so did step 2's window. The cause was that openFrameworks allocates rectangle textures by default and ImGui binds every image as `GL_TEXTURE_2D`. Binding a rectangle texture's name there fails and leaves the atlas bound. The preview is now allocated as a 2D texture.
+
+### Checks
+
+- SILT builds on Linux, and the page builds with `SENTRY_DSN=off`. The geography, climate and i18n tests pass (the i18n audit included: the desktop window's text goes through `tr()`, under the new area `silt`).
+- Both programs ran together under Xvfb, with WebGPU on SwiftShader and 8,192 particles:
+  - the projector window showed the world only;
+  - the desktop window opened, mirrored the frame, and drew the live close-up when zoomed in (× 37);
+  - SILT's Microworld window showed the microworld's status (world time, particles, living cells, species, era), and its Stop paused the microworld, which SILT then showed as paused;
+  - the sand preview showed the test terrain.
+- Not checked here: the loupe's image, selecting a cell (the click in the test fell on empty water), and save, load and the pool events from SILT. The step 2 note that WebGPU could not run here is superseded: it runs, slowly, on SwiftShader.
+- A Chromium window that is entirely off screen stops drawing, and the page's status stops with it. On the rig the projector window is always visible.

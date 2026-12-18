@@ -84,9 +84,9 @@ void ofApp::setup() {
 	SiltWindow::registerWindow("Status", &showStatusWindow);
 	SiltWindow::registerWindow(SiltStylePreview::Title, &showStylePreview);
 	SiltWindow::registerWindow("Microworld", &showMicroworldWindow);
+	SiltWindow::registerWindow("Tide pool", &showTidePoolWindow);
 	SiltWindow::registerWindow("Species", &showSpeciesWindow);
 	SiltWindow::registerWindow("Look bench", &showLookBenchWindow);
-	SiltWindow::registerWindow("Sand bridge", &showSandBridgeWindow);
 	SiltWindow::setup();
 
 	// Tide-pool microworld on the test terrain (development without the Kinect)
@@ -109,6 +109,8 @@ void ofApp::setup() {
 		fs.minFilter = GL_NEAREST;
 		fs.maxFilter = GL_NEAREST;
 		sandHeightFbo.allocate(fs);
+		// bin/data/../.. is the repository, where tools/microworld/start.* lives
+		microworldControl.setup(&sandBridge, ofFilePath::getAbsolutePath(ofToDataPath("../..", true)));
 	}
 }
 
@@ -147,49 +149,27 @@ void ofApp::updateSandBridge()
 	sandBridge.submit(raw, minMm, maxMm, extent, ofGetElapsedTimef());
 }
 
-void ofApp::drawSandBridgeWindow()
+void ofApp::drawMicroworldWindow()
 {
-	if (!showSandBridgeWindow) {
+	if (!showMicroworldWindow) {
 		return;
 	}
-	ImGui::SetNextWindowSize(ImVec2(360, 420), ImGuiCond_FirstUseEver);
-	if (SiltWindow::begin("Sand bridge", &showSandBridgeWindow)) {
-		if (sandBridge.listening()) {
-			const int n = sandBridge.clients();
-			SiltStyle::statusText(n > 0 ? SiltStyle::Status::Ok : SiltStyle::Status::Warning,
-				n > 0 ? "Microworld connected (%d)" : "Waiting for the microworld on port %d",
-				n > 0 ? n : 47830);
-		} else {
-			SiltStyle::statusText(SiltStyle::Status::Error, "Not listening: %s", sandBridge.error().c_str());
-		}
-		ImGui::Text("Source: %s", sandFromKinect ? "Kinect (calibrated surface)" : "test terrain (no Kinect)");
-		ImGui::Text("Frames sent: %d", sandBridge.framesSent());
-		const float range = sandBridge.rangeMaxMm() - sandBridge.rangeMinMm();
-		if (ImGui::SliderFloat("Water level", &sandBridge.params.water, 0.0f, 1.0f, "%.3f"))
-			sandWaterChosen = true;
-		ImGui::SameLine();
-		ImGui::TextDisabled("%.0f mm", sandBridge.rangeMinMm() + sandBridge.params.water * range);
-		const float pw = ImGui::GetContentRegionAvail().x;
-		const ofTexture& t = sandBridge.preview();
-		if (t.isAllocated())
-			ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)t.getTextureData().textureID),
-				ImVec2(pw, pw * sandBridge.height() / std::max(1, sandBridge.width())));
-		if (ImGui::CollapsingHeader("Filter")) {
-			ImGui::SliderFloat("Smoothing", &sandBridge.params.smoothing, 0.02f, 1.0f, "%.2f");
-			ImGui::SliderFloat("Noise band (mm)", &sandBridge.params.noiseMm, 0.0f, 20.0f, "%.1f");
-			ImGui::SliderFloat("Settle (s)", &sandBridge.params.settleSeconds, 0.0f, 3.0f, "%.2f");
-			ImGui::SliderFloat("Hand rise (mm)", &sandBridge.params.handRiseMm, 10.0f, 200.0f, "%.0f");
-			ImGui::SliderFloat("Hand settle (s)", &sandBridge.params.handSettleSeconds, 0.5f, 10.0f, "%.1f");
-			ImGui::SliderInt("Hand margin", &sandBridge.params.handMargin, 0, 8);
-		}
+	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26, ImGui::GetFontSize() * 40), ImGuiCond_FirstUseEver);
+	if (SiltWindow::begin("Microworld", &showMicroworldWindow)) {
+		microworldControl.drawGui(sandFromKinect ? "Kinect (calibrated surface)" : "test terrain (no Kinect)", sandWaterChosen);
 	}
 	SiltWindow::end();
 }
 
-bool ofApp::microworldActive() const
+bool ofApp::testTerrainMode() const
 {
 	return !kinectProjector->isKinectOpened()
 	    && kinectProjector->GetApplicationState() == KinectProjector::APPLICATION_STATE_SETUP;
+}
+
+bool ofApp::microworldActive() const
+{
+	return runTidePool && testTerrainMode();
 }
 
 ofRectangle ofApp::fitDomain(const ofRectangle& domain, const ofRectangle& area)
@@ -222,6 +202,7 @@ void ofApp::update() {
 		tidePool.update(ofGetLastFrameTime());
 	}
 	updateSandBridge();
+	microworldControl.update();
 }
 
 
@@ -250,6 +231,10 @@ void ofApp::draw()
 
 	ofPopMatrix();
 
+	if (testTerrainMode() && !runTidePool) {
+		// The test terrain the microworld receives as its floor, while no Kinect is connected
+		testTerrain.draw(fitDomain(Microworlds::DefaultDomainMm, ofRectangle(0, 0, ofGetWidth(), ofGetHeight())));
+	}
 	if (microworldActive()) {
 		// Development view: the darkfield image, optionally over a dim grey
 		// shading of the terrain height (the projector never shows the terrain)
@@ -266,9 +251,9 @@ void ofApp::draw()
 		}
 		stylePreview.draw(&showStylePreview);
 		drawMicroworldWindow();
+		drawTidePoolWindow();
 		drawSpeciesWindow();
 		drawLookBenchWindow();
-		drawSandBridgeWindow();
 		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
@@ -321,9 +306,9 @@ void ofApp::drawMenuBar()
 		changed |= ImGui::MenuItem("Sandbox", nullptr, &showSandboxWindow);
 		changed |= ImGui::MenuItem("Status", nullptr, &showStatusWindow);
 		changed |= ImGui::MenuItem("Microworld", nullptr, &showMicroworldWindow);
+		changed |= ImGui::MenuItem("Tide pool (SILT)", nullptr, &showTidePoolWindow);
 		changed |= ImGui::MenuItem("Species", nullptr, &showSpeciesWindow);
 		changed |= ImGui::MenuItem("Look bench", nullptr, &showLookBenchWindow);
-		changed |= ImGui::MenuItem("Sand bridge", nullptr, &showSandBridgeWindow);
 		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
 		if (changed) {
 			SiltWindow::markDirty();
@@ -382,14 +367,19 @@ void ofApp::drawProjectorContent()
 	kinectProjector->drawProjectorWindow();
 }
 
-void ofApp::drawMicroworldWindow()
+void ofApp::drawTidePoolWindow()
 {
-	if (!showMicroworldWindow) {
+	if (!showTidePoolWindow) {
 		return;
 	}
 	ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 32, 0), ImGuiCond_FirstUseEver);
-	if (SiltWindow::begin("Microworld", &showMicroworldWindow)) {
-		if (microworldActive()) {
+	if (SiltWindow::begin("Tide pool", &showTidePoolWindow)) {
+		ImGui::Checkbox("Run SILT's own tide pool", &runTidePool);
+		ImGui::SameLine();
+		ImGui::TextDisabled("(set aside; off by default)");
+		if (!runTidePool) {
+			ImGui::TextDisabled("The microworld is the microworld program: see the Microworld window.");
+		} else if (microworldActive()) {
 			tidePool.drawGui();
 			// Appended to the Performance section that ends the microworld's controls
 			// (two lines in both cases, so the window's first-use size fits them)
