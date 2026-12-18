@@ -269,6 +269,34 @@ void SandSurfaceRenderer::prepareContourLinesFbo()
     contourLineFramebufferObject.end();
 }
 
+void SandSurfaceRenderer::renderHeightMap(ofFbo& fbo, float& minMm, float& maxMm, float& seaMm)
+{
+    // The elevation shader writes (elevation - offset) / scale: with offset 0 and scale the sign
+    // that makes the colour map's top the larger value, it writes the height itself. The colour
+    // map runs from elevationMin (its lowest colour) to elevationMax (its highest).
+    const float sign = elevationMax >= elevationMin ? 1.0f : -1.0f;
+    minMm = elevationMin * sign;
+    maxMm = elevationMax * sign;
+    seaMm = 0.0f;
+    fbo.begin();
+    glClearColor(-1e9f, -1e9f, -1e9f, -1e9f);   // not covered (renderHeightMap's caller reads it as unmeasured)
+    glClear(GL_COLOR_BUFFER_BIT);
+    ofPushMatrix();
+    ofScale(fbo.getWidth() / (float)projResX, fbo.getHeight() / (float)projResY);
+    kinectProjector->bind();
+    elevationShader.begin();
+    elevationShader.setUniformMatrix4f("kinectProjMatrix", transposedKinectProjMatrix);
+    elevationShader.setUniformMatrix4f("kinectWorldMatrix", transposedKinectWorldMatrix);
+    elevationShader.setUniform2f("contourLineFboTransformation", ofVec2f(sign, 0.0f));
+    elevationShader.setUniform2f("depthTransformation", ofVec2f(FilteredDepthScale, FilteredDepthOffset));
+    elevationShader.setUniform4f("basePlaneEq", basePlaneEq);
+    mesh.draw();
+    elevationShader.end();
+    kinectProjector->unbind();
+    ofPopMatrix();
+    fbo.end();
+}
+
 /*
 void SandSurfaceRenderer::setupGui(){
     // instantiate the modal windows //

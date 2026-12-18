@@ -121,8 +121,15 @@ const open = () => {
   });
   win.webContents.on('render-process-gone', () => listening.delete(win.webContents));
   // Arguments after `--` pass DEFAULT_K overrides as the page's #k= hash: `electron . -- --k '{...}'`.
+  // SILT: `--sand [ws://host:port]`, or the SILT_SAND environment variable (its value the URL, or 1 for the default),
+  // connects the page to SILT's sandbox (src/sand.js) as #sand=.
   const k = process.argv.indexOf('--k');
-  win.loadURL(`${ORIGIN}/${k > 0 ? `#k=${encodeURIComponent(process.argv[k + 1])}` : ''}`);
+  const hash = [];
+  if (k > 0) hash.push(`k=${encodeURIComponent(process.argv[k + 1])}`);
+  const sa = process.argv.indexOf('--sand'), next = sa > 0 ? process.argv[sa + 1] : undefined;
+  const sandAt = sa > 0 ? (/^wss?:\/\//.test(next || '') ? next : '') : process.env.SILT_SAND ? (/^wss?:\/\//.test(process.env.SILT_SAND) ? process.env.SILT_SAND : '') : null;
+  if (sandAt != null) hash.push(sandAt ? `sand=${encodeURIComponent(sandAt)}` : 'sand');
+  win.loadURL(`${ORIGIN}/${hash.length ? `#${hash.join('&')}` : ''}`);
 };
 
 // The pages that keep their world as their window closes (preload.cjs onClosing), and the app quitting (nothing waits then)

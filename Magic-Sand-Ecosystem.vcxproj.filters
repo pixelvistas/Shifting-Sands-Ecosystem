@@ -25,6 +25,12 @@
 		<ClCompile Include="src\Microworlds\Darkfield.cpp">
 			<Filter>src\Microworlds</Filter>
 		</ClCompile>
+		<ClCompile Include="src\Microworlds\LocalWebSocket.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
+		<ClCompile Include="src\Microworlds\SandBridge.cpp">
+			<Filter>src\Microworlds</Filter>
+		</ClCompile>
 		<ClCompile Include="src\Gui\SiltWindow.cpp">
 			<Filter>src\Gui</Filter>
 		</ClCompile>
@@ -822,6 +828,12 @@
 			<Filter>src\Diagnostics</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Microworlds\Microworld.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\LocalWebSocket.h">
+			<Filter>src\Microworlds</Filter>
+		</ClInclude>
+		<ClInclude Include="src\Microworlds\SandBridge.h">
 			<Filter>src\Microworlds</Filter>
 		</ClInclude>
 		<ClInclude Include="src\Microworlds\TestTerrain.h">

@@ -86,6 +86,7 @@ void ofApp::setup() {
 	SiltWindow::registerWindow("Microworld", &showMicroworldWindow);
 	SiltWindow::registerWindow("Species", &showSpeciesWindow);
 	SiltWindow::registerWindow("Look bench", &showLookBenchWindow);
+	SiltWindow::registerWindow("Sand bridge", &showSandBridgeWindow);
 	SiltWindow::setup();
 
 	// Tide-pool microworld on the test terrain (development without the Kinect)
@@ -94,6 +95,95 @@ void ofApp::setup() {
 	tidePool.setup(Microworlds::DefaultDomainMm);
 	tidePool.setTerrain(testTerrain.texture());
 	tidePool.setEmitter(testTerrain.channelHead(), testTerrain.channelDirection());
+
+	// The sand bridge: a height map at 160 texels across, with the projector's aspect
+	{
+		const int bw = 160;
+		const int bh = std::max(2, (int)std::round(bw * projRes.y / std::max(1.0f, projRes.x)));
+		sandBridge.setup(bw, bh);
+		ofFboSettings fs;
+		fs.width = bw;
+		fs.height = bh;
+		fs.internalformat = GL_R32F;
+		fs.useDepth = false;
+		fs.minFilter = GL_NEAREST;
+		fs.maxFilter = GL_NEAREST;
+		sandHeightFbo.allocate(fs);
+	}
+}
+
+void ofApp::updateSandBridge()
+{
+	const int bw = sandBridge.width(), bh = sandBridge.height();
+	std::vector<float> raw((size_t)bw * bh);
+	float minMm, maxMm;
+	glm::vec2 extent;
+	sandFromKinect = kinectProjector->isKinectOpened() && kinectProjector->isCalibrated();
+	if (sandFromKinect) {
+		// The calibrated surface, in projector space (the image the projector shows, scaled down)
+		float seaMm;
+		sandSurfaceRenderer->renderHeightMap(sandHeightFbo, minMm, maxMm, seaMm);
+		ofFloatPixels px;
+		sandHeightFbo.readToPixels(px);
+		const size_t ch = std::max<size_t>(1, px.getNumChannels());
+		for (int y = 0; y < bh; ++y)
+			for (int x = 0; x < bw; ++x) {
+				const float v = px.getData()[((size_t)y * bw + x) * ch];
+				raw[(size_t)y * bw + x] = v < -1e8f ? NAN : v;
+			}
+		extent = glm::vec2(projWindow->getWidth(), projWindow->getHeight());
+		if (!sandWaterChosen && maxMm > minMm)
+			sandBridge.params.water = ofClamp((seaMm - minMm) / (maxMm - minMm), 0.0f, 1.0f);
+	} else {
+		// No Kinect: the test terrain over its domain, which has the projector's aspect
+		const ofRectangle& d = Microworlds::DefaultDomainMm;
+		for (int y = 0; y < bh; ++y)
+			for (int x = 0; x < bw; ++x)
+				raw[(size_t)y * bw + x] = testTerrain.heightAt(d.x + (x + 0.5f) / bw * d.width, d.y + (y + 0.5f) / bh * d.height);
+		minMm = Microworlds::MinHeightMm;
+		maxMm = Microworlds::MaxHeightMm;
+		extent = glm::vec2(d.width, d.height);
+	}
+	sandBridge.submit(raw, minMm, maxMm, extent, ofGetElapsedTimef());
+}
+
+void ofApp::drawSandBridgeWindow()
+{
+	if (!showSandBridgeWindow) {
+		return;
+	}
+	ImGui::SetNextWindowSize(ImVec2(360, 420), ImGuiCond_FirstUseEver);
+	if (SiltWindow::begin("Sand bridge", &showSandBridgeWindow)) {
+		if (sandBridge.listening()) {
+			const int n = sandBridge.clients();
+			SiltStyle::statusText(n > 0 ? SiltStyle::Status::Ok : SiltStyle::Status::Warning,
+				n > 0 ? "Microworld connected (%d)" : "Waiting for the microworld on port %d",
+				n > 0 ? n : 47830);
+		} else {
+			SiltStyle::statusText(SiltStyle::Status::Error, "Not listening: %s", sandBridge.error().c_str());
+		}
+		ImGui::Text("Source: %s", sandFromKinect ? "Kinect (calibrated surface)" : "test terrain (no Kinect)");
+		ImGui::Text("Frames sent: %d", sandBridge.framesSent());
+		const float range = sandBridge.rangeMaxMm() - sandBridge.rangeMinMm();
+		if (ImGui::SliderFloat("Water level", &sandBridge.params.water, 0.0f, 1.0f, "%.3f"))
+			sandWaterChosen = true;
+		ImGui::SameLine();
+		ImGui::TextDisabled("%.0f mm", sandBridge.rangeMinMm() + sandBridge.params.water * range);
+		const float pw = ImGui::GetContentRegionAvail().x;
+		const ofTexture& t = sandBridge.preview();
+		if (t.isAllocated())
+			ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)t.getTextureData().textureID),
+				ImVec2(pw, pw * sandBridge.height() / std::max(1, sandBridge.width())));
+		if (ImGui::CollapsingHeader("Filter")) {
+			ImGui::SliderFloat("Smoothing", &sandBridge.params.smoothing, 0.02f, 1.0f, "%.2f");
+			ImGui::SliderFloat("Noise band (mm)", &sandBridge.params.noiseMm, 0.0f, 20.0f, "%.1f");
+			ImGui::SliderFloat("Settle (s)", &sandBridge.params.settleSeconds, 0.0f, 3.0f, "%.2f");
+			ImGui::SliderFloat("Hand rise (mm)", &sandBridge.params.handRiseMm, 10.0f, 200.0f, "%.0f");
+			ImGui::SliderFloat("Hand settle (s)", &sandBridge.params.handSettleSeconds, 0.5f, 10.0f, "%.1f");
+			ImGui::SliderInt("Hand margin", &sandBridge.params.handMargin, 0, 8);
+		}
+	}
+	SiltWindow::end();
 }
 
 bool ofApp::microworldActive() const
@@ -131,6 +221,7 @@ void ofApp::update() {
 	if (microworldActive()) {
 		tidePool.update(ofGetLastFrameTime());
 	}
+	updateSandBridge();
 }
 
 
@@ -177,6 +268,7 @@ void ofApp::draw()
 		drawMicroworldWindow();
 		drawSpeciesWindow();
 		drawLookBenchWindow();
+		drawSandBridgeWindow();
 		drawAboutPopup();
 	imgui.end();
 	imgui.draw();
@@ -231,6 +323,7 @@ void ofApp::drawMenuBar()
 		changed |= ImGui::MenuItem("Microworld", nullptr, &showMicroworldWindow);
 		changed |= ImGui::MenuItem("Species", nullptr, &showSpeciesWindow);
 		changed |= ImGui::MenuItem("Look bench", nullptr, &showLookBenchWindow);
+		changed |= ImGui::MenuItem("Sand bridge", nullptr, &showSandBridgeWindow);
 		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
 		if (changed) {
 			SiltWindow::markDirty();

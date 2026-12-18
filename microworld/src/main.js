@@ -6,6 +6,7 @@ import { createEngine, MAXK, FIRST_LIFE, MAX_STEPS, compactState, particleBindBy
 import { genomeSerial, readGenome, writeGenome, parseParticle, thermalGuild, dietGuild, mobilityGuild, growPlan, hasTails } from './genome.js';
 import { seasonAt, createClimate, abioRate, EVENT_TYPES, EVENT_NAME, excursionAt, eraName, eventSpan } from './climate.js';
 import { countPools } from './geography.js';
+import { sandUrl, connectSand } from './sand.js';
 import { createLab } from './lab.js';
 import { createSpecimen } from './specimen.js';
 import { section, block, wireTabRow } from './ui.js';
@@ -966,7 +967,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
           pushEvent(tr('log.drought-drying', '<b>The pool is drying</b>: over {dur} the water will fall until {pct}% of the world is dry land', { dur: fmtDur(ev.fall), pct: Math.round((1 - ev.low) * 100) }), col, 'pond');
           flash(tr('flash.drought-drying', 'The pool is drying'));
         } else if (phase === 'dry') {
-          const p = eng.relief ? countPools(eng.relief, eng.grid[0], eng.grid[1], eng.level) : null;
+          const p = eng.relief ? countPools(eng.relief, eng.grid[0], eng.grid[1], eng.pondLevel) : null;
           pushEvent(p && p.pools > 1 ? tr('log.drought-dry-parted', 'The water has fallen: the pool has parted into <b>{pools} pools</b>; stranded cells rest as dormant cysts', { pools: p.pools })
             : tr('log.drought-dry', 'The water has fallen; stranded cells rest as dormant cysts'), col, 'pond');
           // i18n: the drought at its lowest: the pool parted into {n} pools, or not
@@ -1058,8 +1059,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // the world's simulated time when it was last saved or loaded (null: never, a new world), so quitting knows
   // whether there is anything to lose
   let savedSim = null;
+  // SILT's sandbox (src/sand.js): the aspect of the sandbox the world spans (null: none connected, the window's), and
+  // the world generation seeded with it
+  const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [] };
   function seedWorld(n) {
-    eng.seed(n, { aspect: innerWidth / Math.max(1, innerHeight) });
+    eng.seed(n, { aspect: sand.aspect ?? innerWidth / Math.max(1, innerHeight) });
+    if (sand.aspect) sand.seededGen = eng.worldGeneration;
     savedSim = null;
     // (a fresh judgment of what the device sustains, below the floor no more; its first frames are its seeding's, not
     // the GPU's measure: overload waits them out, resetAdapt's calm)
@@ -1078,6 +1083,24 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     deselect();
     clearFocus();
     warmDue = true;
+  }
+  // A sand frame: the world takes the sandbox's aspect (a new world, unless this one was seeded with it, or was loaded
+  // with an aspect within 5 % of it), and the sand becomes its floor (Engine.setSand)
+  if (sand.url) {
+    connectSand(sand.url, {
+      onFrame(f) {
+        sand.aspect = f.extent[0] / f.extent[1];
+        sand.hands = f.hands;
+        if (!eng.grid || !eng.count) return;
+        const off = Math.abs(Math.log(eng.grid[0] / eng.grid[1] / sand.aspect));
+        if (state.phase === 'running' && !state.busy && sand.seededGen !== eng.worldGeneration && off > 0.05) seedWorld(eng.count);
+        eng.setSand(f);
+      },
+      onState(st) {
+        console.info(`[silt] sand ${st} (${sand.url})`);
+        if (st === 'closed') { sand.hands = []; if (eng.grid) eng.dropSand(); }
+      },
+    });
   }
 
   async function allocDown(n) {

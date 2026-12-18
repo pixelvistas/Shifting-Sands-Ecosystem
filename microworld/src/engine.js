@@ -9,7 +9,7 @@ import {
 import { TIDE_PHASE } from './flow.js';
 import { SEA, SEA_N, SEA_CASCADES, SEA_LAYERS, seaLayout, seaScales, seaHeightRms, seaBands, seaDrift } from './sea.js';
 import { seaTuneDefaults, seaSpecOf } from './seatune.js';
-import { makeRelief, reliefSteps, rankSteps, makeIceOrder } from './geography.js';
+import { makeRelief, reliefSteps, rankSteps, makeIceOrder, iceGrain, iceOrderOn } from './geography.js';
 import { LOOK_WORDS } from './look.js';
 // where the post uniforms' hand words begin (struct Post: the lamp, the lens), after the sea's
 const POST_LAMP = 104 + 4 * SEA_CASCADES;
@@ -181,6 +181,10 @@ const SEA_WIND_EASE = 30;
 const SEA_U_BYTES = 16 * (SEA_CASCADES + SEA.systems.length + 4 + SEA_LAYERS);
 // how long a frame works out a new floor for (ms; shiftFloor)
 const FLOOR_MS = 2;
+// SILT's sand floor (setSand): the sandbox's wall, this many grid cells wide around the world, always dry, and the
+// height the highest sand reaches below it (the wall stands above any water the sandbox sends)
+const SAND_RIM = 4;
+const SAND_TOP = 0.95;
 
 // the real-time clock's period on the GPU (= SIM_WRAP in ANIM_WGSL, which the sway pass corrects for)
 const REAL_WRAP = 4096;
@@ -330,6 +334,10 @@ class Engine {
     this.level = 1; this.rain = 0; this.sky = 1; this.evap = 0; this.turb = 1; this.frost = 0; this.freezing = 0; this.frostNight = 0; this.mudRain = 0; this.parch = 0;
     this.duck = new Float32Array(8); this.drops = new Float64Array(16); // their times absolute (the GPU's are on its wrapped clock)
     this.relief = null;
+    // SILT's sandbox as the floor (setSand): the latest sand frame's water height and the sorted sample of the floor
+    // that turns the climate's share wet into a height; null: the floor is the world's own (makeRelief)
+    this.sand = null;
+    this.floorGen = 0;
     this.rock = new Float32Array(4);
     this.simF = new Float32Array(this.simData);
     this.simU = new Uint32Array(this.simData);
@@ -1779,6 +1787,8 @@ class Engine {
     // the pool's floor, from the world's seed, and the order in which it freezes
     this.relief = makeRelief(this.grid[0], this.grid[1], this.seedValue);
     this.floor = null;
+    this.floorGen++;
+    if (this.sand) { this.sand.grain = null; this.sand.iceAt = -Infinity; }
     d.queue.writeBuffer(this.b.thermal, MAX_CELLS * 4, this.relief);
     d.queue.writeBuffer(this.b.thermal, 2 * MAX_CELLS * 4, (this.iceOrder = makeIceOrder(this.grid[0], this.grid[1], this.seedValue, this.relief)));
     this.level = 1; this.rain = 0; this.sky = 1; this.evap = 0; this.turb = 1; this.frost = 0; this.freezing = 0; this.frostNight = 0; this.mudRain = 0; this.parch = 0; this.duck.fill(0); this.drops.fill(0);
@@ -1807,7 +1817,7 @@ class Engine {
    * (FLOOR_MS of stepFloor's): all at once, a large world's was a hitch as an era began.
    */
   shiftFloor(k, drift, secs = 120) {
-    if (!this.relief || !(drift > 0)) return;
+    if (!this.relief || !(drift > 0) || this.sand) return;
     const [gw, gh] = this.grid, seed = this.seedValue, eng = this;
     const work = function* () {
       if (!eng._hasSeedRelief()) { eng.reliefBase = yield* reliefSteps(gw, gh, seed); eng.reliefSeed = seed; }
@@ -1834,13 +1844,78 @@ class Engine {
     }
     // under a full pool nothing reads or draws the floor: it takes its new shape at once. Easing, it is
     // uploaded (the whole field) four times a simulated second, creep enough for the shore
-    const u = this.level < 1 ? Math.min(1, (this.simTime - f.t0) / f.secs) : 1;
+    const u = this.pondLevel < 1 ? Math.min(1, (this.simTime - f.t0) / f.secs) : 1;
     if (u < 1 && this.simTime - f.at < 0.25) return;
     f.at = this.simTime;
     const e = u * u * (3 - 2 * u);
     for (let i = 0; i < f.to.length; i++) this.relief[i] = f.from[i] + (f.to[i] - f.from[i]) * e;
     this.device.queue.writeBuffer(this.b.thermal, MAX_CELLS * 4, this.relief);
     if (u >= 1) this.floor = null;
+    this.floorGen++;
+  }
+
+  /**
+   * SILT: the sandbox as the floor. `frame` is the sand in projector space, `w` × `h` heights normalised to [0, 1]
+   * (0 the lowest sand SILT maps, 1 the highest), row 0 the projector image's top, and `water` the water's height on
+   * the same scale. The heights are resampled onto the binning grid (the world spans the sandbox: seedWorld gives it
+   * the sandbox's aspect) and stored as the relief, unranked, so the water stands at a height: digging makes pools
+   * and piling makes land. The world is bounded by the sandbox's wall, a rim of RIM grid cells kept higher than any
+   * water, so nothing crosses the torus's seam (a stranded cell never moves on, docs/catastrophes.md).
+   */
+  setSand(frame) {
+    const [gw, gh] = this.grid, n = gw * gh, { w, h, heights } = frame;
+    const RIM = SAND_RIM, top = SAND_TOP;
+    if (!this.relief || this.relief.length !== n) this.relief = new Float32Array(n);
+    const r = this.relief;
+    for (let y = 0; y < gh; y++) {
+      const fy = Math.min(h - 1, Math.max(0, ((y + 0.5) / gh) * h - 0.5)), y0 = Math.floor(fy), y1 = Math.min(h - 1, y0 + 1), ty = fy - y0;
+      for (let x = 0; x < gw; x++) {
+        const i = y * gw + x;
+        if (x < RIM || y < RIM || x >= gw - RIM || y >= gh - RIM) { r[i] = 1; continue; }
+        const fx = Math.min(w - 1, Math.max(0, ((x + 0.5) / gw) * w - 0.5)), x0 = Math.floor(fx), x1 = Math.min(w - 1, x0 + 1), tx = fx - x0;
+        const a = heights[y0 * w + x0], b = heights[y0 * w + x1], c = heights[y1 * w + x0], d = heights[y1 * w + x1];
+        const v = (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty;
+        r[i] = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0)) * top;
+      }
+    }
+    const s = (this.sand ??= { grain: null, iceAt: -Infinity });
+    s.water = Math.min(1, Math.max(0, frame.water)) * top;
+    // a sorted sample of the floor inside the wall (the climate's share wet becomes the height below which that
+    // share of it lies, pondLevel)
+    const inner = [], step = Math.max(1, Math.floor(n / 4096));
+    for (let i = 0; i < n; i += step) if (r[i] < 1) inner.push(r[i]);
+    s.sorted = Float32Array.from(inner).sort();
+    this.floor = null;
+    this.floorGen++;
+    this.device.queue.writeBuffer(this.b.thermal, MAX_CELLS * 4, r);
+    // the order in which it freezes, over the sand (the world's grain field kept), built again now and then
+    if (this.simTime - s.iceAt > 5 || s.iceAt > this.simTime) {
+      s.grain ??= iceGrain(gw, gh, this.seedValue);
+      this.device.queue.writeBuffer(this.b.thermal, 2 * MAX_CELLS * 4, (this.iceOrder = iceOrderOn(s.grain, r)));
+      s.iceAt = this.simTime;
+    }
+  }
+  /** SILT: the floor goes back to the world's own (the sandbox is gone). */
+  dropSand() {
+    if (!this.sand) return;
+    this.sand = null;
+    this.relief = this._seedRelief().slice();
+    this.floorGen++;
+    this.device.queue.writeBuffer(this.b.thermal, MAX_CELLS * 4, this.relief);
+    this.device.queue.writeBuffer(this.b.thermal, 2 * MAX_CELLS * 4, (this.iceOrder = makeIceOrder(this.grid[0], this.grid[1], this.seedValue, this.relief)));
+  }
+  /**
+   * The water's height on the floor, as the GPU reads it (sim.pond.x): on the world's own floor, the climate's level
+   * itself (a quantile of the ranked relief); on the sand, the water's height SILT sends, lowered by the climate
+   * toward the height below which its share wet of the sand lies (a drought draws the water down; the climate
+   * never raises it past the sandbox's water).
+   */
+  get pondLevel() {
+    const s = this.sand;
+    if (!s?.sorted?.length) return this.level;
+    if (this.level >= 1) return s.water;
+    const q = s.sorted, k = Math.min(q.length - 1, Math.max(0, Math.floor(this.level * q.length)));
+    return Math.min(s.water, q[k]);
   }
 
   /** Three active tide waves (the fourth is left idle for the first climate era to raise) with random phases. */
@@ -2140,7 +2215,7 @@ class Engine {
     f.set(clk.tidePh, 52);
     f.set(this.rock, 56);
     u[60] = this.tick; u[61] = this.ticks; f[62] = this.tbg; u[63] = this.maxScan;
-    f[64] = this.level; f[65] = this.rain; f[66] = this.sky; f[67] = this.evap;
+    f[64] = this.pondLevel; f[65] = this.rain; f[66] = this.sky; f[67] = this.evap;
     f[68] = this.turb; f[69] = this.frost; f[70] = this.freezing; f[71] = this.frostNight;
     f.set(this.duck, 72);
     f.set(clk.drops, 80);
@@ -3194,7 +3269,7 @@ class Engine {
     else if (!(this._noteKeep * this._noteLast <= cap) || this._noteKeep < fits * 0.6) this._noteKeep = 2 ** (Math.floor(Math.log2(fits) * 4) / 4);
     const keep = this._noteKeep;
     const u = new ArrayBuffer(64), f = new Float32Array(u), w = new Uint32Array(u);
-    f.set(R, 0); f[4] = this.grid[0]; f[5] = this.grid[1]; w[6] = N; w[7] = cap; f[8] = keep; f[10] = this.level; f.set(this.noteGrid, 12);
+    f.set(R, 0); f[4] = this.grid[0]; f[5] = this.grid[1]; w[6] = N; w[7] = cap; f[8] = keep; f[10] = this.pondLevel; f.set(this.noteGrid, 12);
     this.device.queue.writeBuffer(b.noteU, 0, u);
     this._clear(enc, b.noteOut, 0, NOTE_HEAD * 4);
     const pass = enc.beginComputePass();
@@ -3296,7 +3371,7 @@ class Engine {
     f[8] = this._clock().t; f[9] = window; f[10] = L.vscale || 1; w[11] = L.selKind ?? 0xffffffff;
     for (let t = 0; t < 16; t++) f[12 + t] = L.keep ? L.keep[t] : t === 15 ? 0.05 : 1;
     f[28] = 0.5 * this._listenDt;
-    f[29] = this.level ?? 1;
+    f[29] = this.pondLevel ?? 1;
     this._listenDt = this.dt;
     this.device.queue.writeBuffer(b.listenU, 0, u);
     this._clear(enc, b.listen, 0, LISTEN_HEAD * 4);
@@ -3360,7 +3435,7 @@ class Engine {
   _writeView(buf, data, cam, W, H, dpr, time, selId, detail = true, culled = false, splat = 0, lit = false, split = false, crumble, trails = 0) {
     const clk = this._clock();
     viewWords(data, this.K, { cam, W, H, dpr, time, anim: this.animTime ?? time, selId, detail, culled, splat, lit, split, crumble, trails }, {
-      grid: this.grid, exposure: this.settings.exposure, focus: this.focus, level: this.K.pond ? this.level : 1,
+      grid: this.grid, exposure: this.settings.exposure, focus: this.focus, level: this.K.pond ? this.pondLevel : 1,
       interiors: this.fx.interiors, tide: this.tide, tidePh: clk.tidePh, season: this.season, ambient: this.ambient,
       sky: this.K.pond ? this.sky : 1, t: clk.t, hand: this.hand, wraps: Math.floor(this.simTime / SIM_CLOCK), simT: clk.t, shownLag: this._shownLag ?? 0, simRec: (this.simTime + (this._shownLag ?? 0)) % 4096 });
     this.device.queue.writeBuffer(buf, 0, data);
@@ -3704,7 +3779,7 @@ class Engine {
     pd[52] = tbg; pd[53] = tbg - 2; pd[54] = tbg + 10;
     pd[55] = this.settings.bands;
     // (pd[57], pd[59] and pd[61] unused: no pass draws from the rain, the drying or the frost's share themselves)
-    pd[56] = this.K.pond ? this.level : 1; pd[58] = this.sky;
+    pd[56] = this.K.pond ? this.pondLevel : 1; pd[58] = this.sky;
     pd[60] = this.turb; pd[62] = this.freezing; pd[63] = this.K.pond ? this.mudRain : 0;
     pd.set(this.duck, 64);
     pd.set(clk.drops, 72);
@@ -3930,8 +4005,8 @@ class Engine {
         this._lightStone(enc, this.stoneCacheView, this.pStoneCache, this.cacheBG);
         // the dry floor's look, in a low water, when the cache's view, the level or the drought have moved on (the post
         // uniforms it reads are this frame's, written above)
-        const c = this.stoneCam, key = [c.x, c.y, c.ppu, cw, ch, Math.round(this.level / 0.002), Math.round(this.parch / 0.02), this.worldGeneration].join();
-        if (this.K.pond && this.level < 1 && key !== this._mudKey) { this._mudKey = key; this._lightStone(enc, this.mudCacheView, this.pMudCache, this.mudBG); }
+        const c = this.stoneCam, key = [c.x, c.y, c.ppu, cw, ch, Math.round(this.pondLevel / 0.002), Math.round(this.parch / 0.02), this.worldGeneration, this.floorGen].join();
+        if (this.K.pond && this.pondLevel < 1 && key !== this._mudKey) { this._mudKey = key; this._lightStone(enc, this.mudCacheView, this.pMudCache, this.mudBG); }
       }
       this._stonePart = stonePart === 0 || stonePart === 3 ? 0 : stonePart + 1;
     }

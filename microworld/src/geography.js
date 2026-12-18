@@ -117,8 +117,13 @@ export function countPools(q, gw, gh, level, min = 6) {
  * which freeze last: the liquid left between grains is a network of veins (brine channels).
  */
 export function makeIceOrder(gw, gh, seed, relief = null) {
-  const v = makeRelief(gw, gh, seed ^ 0x5bd1e995, { minL: 7, maxL: 28, modes: 24, warp: 2 });
-  const h = new Float32Array(gw * gh);
+  return iceOrderOn(iceGrain(gw, gh, seed), relief);
+}
+// the random field whose zero lines freeze last, and the order over a given relief (SILT's sand floor builds the
+// order again over the sand as it changes, keeping the world's grain field)
+export const iceGrain = (gw, gh, seed) => makeRelief(gw, gh, seed ^ 0x5bd1e995, { minL: 7, maxL: 28, modes: 24, warp: 2 });
+export function iceOrderOn(v, relief = null) {
+  const h = new Float32Array(v.length);
   for (let i = 0; i < h.length; i++) h[i] = -Math.abs(v[i] - 0.5) * 2 - (relief ? 0.35 * relief[i] : 0);
   return rankField(h);
 }

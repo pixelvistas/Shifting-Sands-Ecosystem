@@ -671,3 +671,37 @@ Building and running (Windows; Node.js 22 or later):
 - Building rewrites `microworld/dist/tidemote.html`; the copy in the repository is upstream's, so a local build shows as a change there and need not be committed.
 
 Checks (Linux container): both packages install, the page builds, the desktop app stages and Electron starts and opens the page. This container has no GPU, so WebGPU and the simulation itself were not exercised; that check is Shelby's on Windows.
+
+## 2026-12-18: microworld step 2, the sandbox as the pool floor
+
+Additions from the interface design folded in: the height map is smoothed and filtered for persistence, and hands are never sent as terrain.
+
+### The link
+
+- SILT serves the sand on `ws://127.0.0.1:47830` (`src/Microworlds/LocalWebSocket.*`, a minimal RFC 6455 server on its own thread; `src/Microworlds/SandBridge.*`). Each frame is one binary message, laid out in `microworld/src/sand.js`: a 32-byte header (magic `SILT`, version, kind, map size, the sandbox's extent, whose aspect alone is used, the water height, and the number of hands), then the heights, normalised to [0, 1], and then the hands (none until step 4). Text messages travel both ways on the same connection and are reserved for the control channel of step 3.
+- Frames are sent at `rateHz` (30) when SILT's own frame rate allows. Under software GL in the container SILT ran at about 5 frames per second, and 41 frames arrived in 8 s.
+- The map is 160 texels across, with the projector's aspect (160 × 100 at 1280 × 800), and row 0 is the top of the projector image.
+- Source with a calibrated Kinect: `SandSurfaceRenderer::renderHeightMap` draws the Kinect mesh through the existing elevation shader, which projects it with the calibration's `kinectProjMatrix` exactly as the colour map is drawn, into a small GL_R32F buffer. The heights are in millimetres, signed so that higher sand is larger, and texels not covered are marked. The normalisation spans the colour map's range, and the default water height is the colour map's sea level (elevation 0) until it is set by hand.
+- Source without a Kinect: the test terrain sampled over its domain (0 to 300 mm).
+
+### Filtering (SandBridge)
+
+- Each texel keeps an exponential average of its raw height (weight 0.25). The floor takes the average only once the two have differed by more than the noise band (3 mm) for `settleSeconds` (0.5 s) without a break, so Kinect noise never moves a shoreline.
+- Hands: a texel more than 40 mm above the floor is a hand, with a margin of 2 texels around it. Hand texels are never committed and their averages are not updated. A raised texel that stays still for 3 s is taken as sand after all, so a heap dropped from a hand becomes floor. This detector is a heuristic built on the height map alone. It is untested without a Kinect, and step 4 builds hand positions on it.
+- The Sand bridge window (Windows → Sand bridge) shows the connection, the source, the frames sent, the water level (normalised and in mm), a preview of the floor with the water (hands are drawn black), and the filter parameters. In step 3 it is folded into the Microworld window.
+
+### The microworld (Tidemote, `microworld/`)
+
+- The page connects only when asked: `#sand` in its hash. The desktop app adds it for `--sand [url]`, or when `SILT_SAND` is set (to a URL, or to 1 for the default), and `tools/microworld/start.*` will pass it in step 3. Without it, the pool keeps its own floor exactly as before. Lost connections are retried every 2 s.
+- `Engine.setSand` resamples the map bilinearly onto the binning grid and stores it unranked as the relief (thermal block 1), so the water stands at a height: digging makes pools and piling makes land.
+- `Engine.pondLevel` replaces the climate's level wherever the GPU reads the water. On the sand, it is the water height SILT sends, lowered by the climate only toward the height below which the climate's share of the floor lies wet. A drought therefore draws the water down, and nothing raises it above the sandbox's water. Era drifts of the floor (`shiftFloor`) are off on the sand. The order in which ice forms is rebuilt over the sand every 5 s, keeping the world's grain field (`iceGrain`, `iceOrderOn`).
+- Bounded world: Tidemote's world is a torus throughout its kernels (about 60 wrap sites, and the neighbour grid wraps modulo its size). The sandbox's wall is therefore built into the floor rather than taken out of the kernels: a rim 4 grid cells wide is always higher than any water (sand is scaled to at most 0.95, the rim is 1). Cells, grains and husks on dry ground are stranded and never carried on (docs/catastrophes.md), so nothing crosses the seam, and the interaction radii (linkR 0.42, filmR 1.2, shoreCalm 1.0 world units) are far inside the rim's width. The hand's rod could still push something across the seam; step 4 confines the hand to the interior.
+- Extent: the first frame gives the sandbox's aspect. A running world seeded with another aspect is seeded again with the sandbox's aspect, unless a loaded world's aspect is within 5 % of it, and every later new world takes it.
+- Stranding: where the sand rises above the water under living cells, they strand, dry, encyst or die exactly as on Tidemote's own floor. Nothing is placed into new water. What enters it comes from its edges, apart from cysts that were stranded on that ground before, which wake when it is wetted (Tidemote's rule). Abiogenesis keeps running as in Tidemote.
+- When SILT disconnects, the floor returns to the world's own (`dropSand`).
+
+### Checks
+
+- SILT builds on Linux. Under Xvfb it served frames that a Node client parsed with `sand.js`'s `readFrame`: a 160 × 80 test-terrain map (domain aspect 1.6), heights 0.03 to 0.73, and water 0.35.
+- The microworld page builds (esbuild). Tidemote's geography, climate and i18n unit tests pass. WebGPU could not run here (no GPU), so the engine's use of the sand is untested: Shelby tests it on Windows.
+- To verify there: that world y runs down the screen, as projector row 0 is mapped to grid row 0. The relief is also relit into the floor's light cache on every sand frame (`floorGen` in the cache key), and the cost of that relighting at 30 Hz should be watched.

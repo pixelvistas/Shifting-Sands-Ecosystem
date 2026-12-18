@@ -30,6 +30,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Gui/SiltStylePreview.h"
 #include "Microworlds/TestTerrain.h"
 #include "Microworlds/TidePool.h"
+#include "Microworlds/SandBridge.h"
 #include "Diagnostics/GpuFrameTimer.h"
 
 // SILT version (main.cpp)
@@ -80,6 +81,16 @@ private:
 	void drawSpeciesWindow();
 	bool showLookBenchWindow = false;
 	void drawLookBenchWindow();
+
+	// The sandbox sent to the microworld program (microworld/, Tidemote) as its pool's floor:
+	// the calibrated Kinect surface in projector space, or the test terrain without a Kinect
+	SandBridge sandBridge;
+	ofFbo sandHeightFbo;
+	bool sandWaterChosen = false;   // the water level was set by hand (else the colour map's sea level)
+	bool sandFromKinect = false;
+	void updateSandBridge();
+	bool showSandBridgeWindow = true;
+	void drawSandBridgeWindow();
 	// Largest rectangle with the domain's aspect ratio centred in area
 	static ofRectangle fitDomain(const ofRectangle& domain, const ofRectangle& area);
 

@@ -84,6 +84,12 @@ public:
     //void onScrollViewEvent(ofxDatGuiScrollViewEvent e);
     //void onSaveModalEvent(ofxModalEvent e);
     void exit(ofEventArgs& e);
+
+    // SILT: the sand's height in projector space, in millimetres above the base plane (higher
+    // sand higher), drawn into fbo (a GL_R32F buffer of any size: the projector image is
+    // scaled to it); texels the surface does not cover hold -1e9. minMm and maxMm are the
+    // heights the colour map spans (its lowest and highest colour), seaMm its sea level.
+    void renderHeightMap(ofFbo& fbo, float& minMm, float& maxMm, float& seaMm);
    
 private:
     // Private methods
