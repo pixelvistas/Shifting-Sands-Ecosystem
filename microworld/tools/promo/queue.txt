@@ -1,0 +1,19 @@
+# The library's worlds, one a line: NAME SCRIPT ARGS (queue.sh films those not done yet). Lane A (this list): the larger
+# worlds; lane B (queue-b.txt) the small ones and the interface, run beside it. December 2026 library (lib3) on main
+# c9db7e1: twenty worlds varied in age, size and catastrophe (storms most: the edit leans on them), every count pinned
+# (a page's own count is measured against the GPU, which two films share). Parts vary by world so the categories the
+# edit uses most (close-ups, time-lapses, trails, events, dancers) come from every world and the rest from some.
+w01 shoot.mjs --n 1572864 --mature 1500 --event storm
+w02 shoot.mjs --n 2097152 --mature 2400 --event frost --parts macro,est,close,deep,pan,swim,jelly,trails,lapse,event,outro
+w03 shoot.mjs --n 1572864 --mature 1200 --event duckweed --parts est,close,deep,pan,drift,swim,jelly,trails,dir,lapse,event
+w04 shoot.mjs --n 2097152 --mature 3000 --event storm --parts macro,est,close,pan,swim,jelly,trails,lapse,event,outro
+w05 shoot.mjs --n 1572864 --mature 1800 --event drought --parts est,close,deep,drift,swim,jelly,trails,lapse,event
+w06 shoot.mjs --n 1048576 --mature 900 --event frost --parts macro,est,close,pan,swim,jelly,trails,lapse,event,outro
+w07 shoot.mjs --n 2097152 --mature 2200 --event storm --parts est,close,deep,pan,drift,swim,jelly,trails,dir,lapse,event
+w08 shoot.mjs --n 1572864 --mature 3200 --event duckweed --parts macro,est,close,pan,swim,jelly,trails,lapse,event,outro
+w09 shoot.mjs --n 1048576 --mature 1000 --event storm --parts est,close,deep,drift,swim,jelly,trails,lapse,event
+w10 shoot.mjs --n 2097152 --mature 2600 --event drought --parts macro,est,close,pan,swim,jelly,trails,lapse,event,outro
+w11 shoot.mjs --n 1572864 --mature 1600 --event frost --parts est,close,deep,pan,drift,swim,jelly,trails,lapse,event
+w12 shoot.mjs --n 1048576 --mature 2800 --event storm --parts macro,est,close,pan,swim,jelly,trails,dir,lapse,event,outro
+w13 shoot.mjs --n 1572864 --mature 1400 --event storm --parts est,close,deep,drift,swim,jelly,trails,lapse,event
+w14 shoot.mjs --n 1048576 --mature 2000 --event frost --parts macro,est,close,pan,swim,jelly,trails,lapse,event,outro

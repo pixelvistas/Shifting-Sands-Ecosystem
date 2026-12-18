@@ -16,7 +16,7 @@ It deliberately contains no ecosystem code: no vegetation or succession model, n
 
 - Do not create branches. At the end of each step, commit and push to ss/toolkit-app-imgui193. Never add Co-Authored-By or Claude-Session lines.
 - Fix root causes. Derive changes from the source material (upstream code, papers, reference apps), not from stacked workarounds.
-- Reference projects (2026-12-15). Tidemote (github.com/thallada/tidemote, GPL-3.0) may be read to understand its techniques for matter motion and dispersion, grain drawing and sparkle, the darkfield optical pass, the water surface and caustic light, and look calibration. It is cloned outside this repository; none of its files are committed. SILT's code is written in its own structure, names and GLSL: nothing is translated or ported line by line, and no constants or functions are copied. If a part of SILT ends up closely following Tidemote's code, stop and report before committing (the user then decides between a rewrite and relicensing SILT under GPL v3 with Tidemote's notice). Other artificial-life and particle projects (ALIEN, Particle Life implementations) stay unread.
+- Reference projects (2026-12-15; superseded for Tidemote on 2026-12-18, see the entry "the microworld is Tidemote": Tidemote itself now lives in `microworld/`, and Shelby handles licensing). Tidemote (github.com/thallada/tidemote, GPL-3.0) may be read to understand its techniques for matter motion and dispersion, grain drawing and sparkle, the darkfield optical pass, the water surface and caustic light, and look calibration. It is cloned outside this repository; none of its files are committed. SILT's code is written in its own structure, names and GLSL: nothing is translated or ported line by line, and no constants or functions are copied. If a part of SILT ends up closely following Tidemote's code, stop and report before committing (the user then decides between a rewrite and relicensing SILT under GPL v3 with Tidemote's notice). Other artificial-life and particle projects (ALIEN, Particle Life implementations) stay unread.
 
 ## Kinect driver stack
 
@@ -657,3 +657,17 @@ Light: the point and ring tiers keep their exact light budget (step 1). The deta
 The eaters' colours appear where rule 5 puts them: in their walls, granules and the copepod's gut, with grey interiors.
 
 Build: Linux, release; the shaders compile at launch. A test-only render with radii enlarged five times was compared by eye with draft6's tiles; the twin jelly cell's waist was widened and the ciliated sphere's membrane and hairs brightened after that comparison.
+
+## 2026-12-18: new direction, the microworld is Tidemote (step 1: Tidemote brought in unchanged)
+
+SILT's own cell renderer (`TidePool`, `cell.vert`, `cell.frag`, `organism_draw.glsl`) is set aside and left in place. SILT's microworld is now Tidemote itself (github.com/thallada/tidemote, GPL-3.0-or-later), run as its own program, with Shelby's organism catalogue (`docs/ORGANISMS.md`) in place of Tidemote's founders and fed by SILT's sandbox. Shelby handles licensing. The earlier rule against copying Tidemote's code is superseded for `microworld/`.
+
+Step 1: Tidemote's tracked files at commit `5bf0594` ("Highlight: a dimmed cell's flagellum dims with it", upstream `main` on 2026-12-18) are copied unchanged into `microworld/` (523 files, including its own `.gitignore`, `LICENSE`, `CLAUDE.md` and the built `dist/` as upstream keeps it). Nothing in `microworld/` was edited, and the Steam and Workshop parts stay: they do not block the build, since the desktop app starts Steam in a helper process (`desktop/steam.js`, `desktop/steam-helper/`) and goes on without it when Steam is not running.
+
+Building and running (Windows; Node.js 22 or later):
+
+- `tools/microworld/start.cmd` (SILT's, outside `microworld/`) installs both packages on first use (`npm ci` in `microworld/` and in `microworld/desktop/`), then runs the desktop app's own `npm start`: `desktop/scripts/stage.mjs` builds the page (`microworld/build.mjs`, esbuild, into `dist/tidemote.html`) and stages it as `desktop/page/index.html`, then Electron opens it. `tools/microworld/start.sh` does the same on Linux or macOS.
+- Error reports: Tidemote's build sends error reports to Tidemote's own Sentry project unless `SENTRY_DSN` is set; the launch scripts set `SENTRY_DSN=off`, which builds the page without a report client (`build.mjs`, `sentryConfig`). Building by hand without it would report SILT's errors to Tidemote's project.
+- Building rewrites `microworld/dist/tidemote.html`; the copy in the repository is upstream's, so a local build shows as a change there and need not be committed.
+
+Checks (Linux container): both packages install, the page builds, the desktop app stages and Electron starts and opens the page. This container has no GPU, so WebGPU and the simulation itself were not exercised; that check is Shelby's on Windows.
