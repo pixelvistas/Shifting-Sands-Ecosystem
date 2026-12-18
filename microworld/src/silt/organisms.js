@@ -736,19 +736,11 @@ fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
   var b = SiltBody(vec2u(0u), vec4f(0.0), false);
   let NO = 0xffffffffu;
   if (org == 1u) {
-    // a twin: a cell an odd number of mothers from its body's first pairs with its mother, if it is that mother's
-    // first daughter; any other with its own first daughter
+    // a twin: its body is a pair, a mother and the daughter who keeps her (the one bond either holds, made at the
+    // daughter's birth; a later daughter is alone until her own first division)
     b.has = true;
-    var depth = 0u;
-    var x = ii;
-    for (var s = 0u; s < 48u; s++) { let m = siltMother(x, k); if (m == NO) { break; } depth++; x = m; }
-    var partner = NO;
-    if ((depth & 1u) == 1u) {
-      let m = siltMother(ii, k);
-      if (m != NO && siltChild(m, k) == ii) { partner = m; }
-    } else {
-      partner = siltChild(ii, k);
-    }
+    var partner = siltMother(ii, k);
+    if (partner == NO) { partner = siltChild(ii, k); }
     if (partner != NO) {
       let o = siltOffset(partner, at, px);
       if (dot(o, o) < 16.0) {

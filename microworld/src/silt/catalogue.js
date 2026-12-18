@@ -27,7 +27,8 @@ export const ORGANISMS = [
       size: mix(0.45, 0.6, r()), radius: mix(0.5, 0.65, r()) }),
   },
   {
-    // two cells joined at a waist inside a jelly envelope (drawn a pair at a time), sheathed, in small bodies
+    // two cells joined at a waist inside a jelly envelope, sheathed: a body of exactly two, a mother and her first
+    // daughter (one bond each, made at the birth; src/shaders.js, siltTwin)
     id: 'twin-jelly-cell', role: 'producer', base: 'reef',
     set: (g, r) => Object.assign(g, { calcify: 0, advect: mix(0.4, 0.7, r()), adhesion: mix(0.7, 0.8, r()), jelly: mix(0.6, 1, r()), size: mix(0.85, 1.05, r()), radius: mix(0.7, 0.85, r()) }),
   },

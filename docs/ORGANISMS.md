@@ -46,7 +46,7 @@ These rules apply to every organism, including ones added later.
 
 ## 4. The organisms
 
-**One particle is one organism.** Each organism in this section is one particle of the simulation, the unit that moves, feeds, divides and dies. The parts it is drawn with are not simulated cells: a colonial sphere's cells, a spoked star's spokes and a twin jelly cell's two halves all belong to the drawing of a single particle. Larger structures, such as mats and lacy clusters, come from organisms bonded together (section 5).
+**The simulated unit and the organism.** In the microworld, Tidemote's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere, the twin jelly cell and the filament are bodies of several cells, bonded together and drawn as one organism. A twin jelly cell's body holds exactly two cells: each bonds to at most one other, and a daughter born to a pair does not join it but starts a new pair with its own next division. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal. Larger structures, such as mats and lacy clusters, come from organisms bonded together (section 5).
 
 In SILT's species table, the organism is an index from 0 to 7, in this section's order: colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere, filament, copepod. The copepod is marked as the animal. Each species also stores the joint of its catalogue entry: none drawn for the colonial sphere, the envelope for the twin jelly cell, threads for the spoked star, and none for the others.
 

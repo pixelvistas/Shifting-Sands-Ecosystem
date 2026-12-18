@@ -5,7 +5,9 @@
 import { SEA, SEA_N, SEA_CASCADES, SEA_LAYERS } from './sea.js';
 import { SRGB_WGSL } from './hdr.js';
 import { PALETTE_WGSL } from './silt/palette.js';
-import { SILT_ORGANISMS_WGSL, SILT_DRAW_WGSL, SILT_BODY_WGSL } from './silt/organisms.js';
+import { SILT_ORGANISMS_WGSL, SILT_DRAW_WGSL, SILT_BODY_WGSL, SILT_SHAPE0, SILT_ORG } from './silt/organisms.js';
+// SILT: a twin jelly cell's shape gene (its body is a pair: one bond, made at a division; docs/ORGANISMS.md, section 4)
+const SILT_TWIN = `${SILT_SHAPE0 + SILT_ORG.twin}.0`;
 
 export const MAXK = 1024;
 export const FIRST_LIFE = 5;
@@ -1046,6 +1048,8 @@ function cellWGSL(K, w, part = 'all') {
   let eatEff = (1.0 - g.photo) * (1.0 - g.photo);
   // (a jelly's cell in its burst's surge keeps no bond and takes none: its body comes apart and spills, TEAR_SURGE)
   let bonding = g.adhesion > ${f(K.adhMin)} && !((p.info & JELLY_TORN) != 0u && genOf(p.info) < ${tearCount(TEAR_CLOCK.surge)}u && g.dev.x < 0x80000000u);
+  // SILT: a twin jelly cell keeps one bond at most, the one made when it or its partner was born, and takes none by contact
+  let siltTwin = g.shape == ${SILT_TWIN};
   var dn1 = vec2f(0.0);
   var dn2 = vec2f(0.0);
 
@@ -1085,7 +1089,7 @@ ${w ? '' : '    if (sim.hand.more.y > 0.0) { handCut(i, kept, p.pos); }'}
       if (n1 == NONE && kept.x < sim.count && kept.x != i && sortedFull[kept.x].kind == p.kind) { torn += 1u; }
       if (n2 == NONE && kept.y < sim.count && kept.y != i && kept.y != kept.x && sortedFull[kept.y].kind == p.kind) { torn += 1u; }
     }
-    if (n2 == n1) { n2 = NONE; }
+    if (n2 == n1 || siltTwin) { n2 = NONE; }
     // a body's cell lets go of a partner that cannot hold it back (kept by BACK others already): such a
     // bond would pull this cell alone, so it bonds elsewhere (a tree's and a tail's bonds are held by plan)
     if (!treeCellAt(i)) {
@@ -1305,7 +1309,7 @@ ${scan ? `  let walled = select(JELLY_WALL, 0u, (sortedLite[i].kr & JELLY_PIERCE
           wsum += w;
         }
         // (a free bond slot may take it up: asked at the pair's end, below, where less is held)
-        join = bonding && !tree && qk == p.kind && j != n1 && j != n2 && (q.kr & ((1u << 13u) | (1u << 15u))) == 0u && ((!keep1 && r < d1) || (!keep2 && r < d2));
+        join = bonding && !tree && !siltTwin && qk == p.kind && j != n1 && j != n2 && (q.kr & ((1u << 13u) | (1u << 15u))) == 0u && ((!keep1 && r < d1) || (!keep2 && r < d2));
       }
       if (seekHunt && r < EAT_R && qk != p.kind && (q.kr & ((1u << 13u) | walled)) == 0u) {
         // how far its signature is from this cell's: |s - my|^2
@@ -2914,7 +2918,7 @@ fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoca
         // (her will to beat her mother's: beatWill)
         p.info = ((gen & 255u) << 16u) | (parts[c - 1u].info & WILL_BITS) | (bud << 28u) | (cr << 4u) | 9u;
         noteBy(EV_BIRTH, p, c - 1u);
-        intent[i].z = select(NONE, c - 1u, genomes[ck].adhesion > ${f(K.adhMin)});
+        intent[i].z = select(NONE, c - 1u, genomes[ck].adhesion > ${f(K.adhMin)} && (genomes[ck].shape != ${SILT_TWIN} || (action & (1u << 30u)) != 0u));
         intent[i].w = NONE;
         atomicAdd(&ledger[2], 1u);
         atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(genomes[ck])], 1u);
@@ -4349,6 +4353,9 @@ ${cellWGSL(K, false, 'act')}
   // (a torn jelly's daughter torn with her, her clock going on: JELLY_TORN, branch order 1 in a cell of no tree)
   else if ((p.info & JELLY_TORN) != 0u && ck == p.kind) { childGen |= (1u << 2u) << 26u; }
 ${K.beatWill ? willWGSL(K) : ''}  // y: the child's energy on a birth; otherwise how closely packed this cell is, read only by rendering
+  // SILT: a twin's daughter bonds to her mother only if the mother is alone (keeps no bond and is kept by none), so a
+  // pair is a mother and her first daughter, and a later daughter starts a pair of her own (bit 30)
+  if (siltTwin && !keep1 && !keep2 && backN(i) == 0u) { childGen |= 1u << 30u; }
   intent[i] = vec4u(act | (ck << 2u) | (cr << 12u) | childGen, bitcast<u32>(select(${SENSE.pack}, ce, act == 2u)), n1, n2);
   // (a cell that died this step is not bodyTick's to move)
   if (sub && kind != p.kind) { bondsNow[subMark(i)] = 0u; }
@@ -10371,8 +10378,8 @@ const JELLY_TILE = 8u;
 // (hole: a piercer's hole's radius, or less than zero, a triangle's kernel's reach ρ, negated)
 struct JF { @builtin(position) pos: vec4f, @location(0) off: vec2f, @location(1) @interpolate(flat) tri: vec4f,
   @location(2) @interpolate(flat) fade: f32, @location(3) @interpolate(flat) hole: f32, @location(4) @interpolate(flat) amp: f32,
-  // x: a fluid's strength (its quad's radius in hole), y: a kernel's flash
-  @location(5) @interpolate(flat) fx: vec2f,
+  // x: a fluid's strength (its quad's radius in hole), y: a kernel's flash, z: 1 for a SILT colonial sphere's kernel
+  @location(5) @interpolate(flat) fx: vec3f,
   // organism displacement from its Lagrangian reference anchor (for organism-locked jelly texture & debris)
   @location(6) @interpolate(flat) disp: vec2f };
 struct JFOut { @location(0) field: vec4f, @location(1) fx: vec4f, @location(2) mat: vec4f };
@@ -10491,7 +10498,7 @@ fn jellyPartners(i: u32) -> vec2u {
       o.fade = select(view.mute, 1.0, focusPass(p, i));
       o.hole = -r;
       o.amp = amp;
-      o.fx = vec2f(0.0, 1.0 - smoothstep(0.0, TEAR_FLASH, secs));
+      o.fx = vec3f(0.0, 1.0 - smoothstep(0.0, TEAR_FLASH, secs), 0.0);
       o.disp = wrapd(at - p.pos);
       return o;
     }
@@ -10508,7 +10515,8 @@ fn jellyPartners(i: u32) -> vec2u {
   let secs = select(1e3, tearDrawn(p.info), torn);
   let amp = select(1.0, jellyAmp(p.info, secs), view.bond < 0.0);
   if (amp <= 0.0) { return o; }
-  o.fx = vec2f(0.0, 1.0 - smoothstep(0.0, TEAR_FLASH, secs));
+  // (z: a colonial sphere's hull is drawn as SILT's catalogue draws it, fsJellyRim)
+  o.fx = vec3f(0.0, 1.0 - smoothstep(0.0, TEAR_FLASH, secs), select(0.0, 1.0, genomes[p.kind].shape == SILT_COLONY));
   // (the cells' own positions, not drawnPos: a newborn's bud offset needs the animation records, which this pass's
   // bind group leaves out; a hull is soft enough not to show it)
   let at = p.pos;
@@ -10567,7 +10575,7 @@ fn jellyFluid(vi: u32, ii: u32) -> JF {
   o.pos = toClip((base + o.off) * view.ppu);
   o.fade = select(view.mute, 1.0, focusPass(p, i));
   o.hole = r;
-  o.fx = vec2f(s, 0.0);
+  o.fx = vec3f(s, 0.0, 0.0);
   return o;
 }
 // where a torn jelly's cell's remnant is drawn: its record's anchor (contactGather), or where it is, without one, and a
@@ -10624,7 +10632,7 @@ fn jellyNearest(x: vec2f, u: vec2f, v: vec2f) -> vec2f {
   let w = k * k * i.amp;
   return JFOut(
     vec4f(k * k, e * (-4.0 * k / (r * r)), k * k * i.fade) * i.amp,
-    vec4f(0.0, w * i.fx.y * i.fade, 0.0, 0.0),
+    vec4f(0.0, w * i.fx.y * i.fade, w * i.fx.z * i.fade, 0.0),
     vec4f(i.disp, 1.0, 0.0) * w
   );
 }
@@ -10679,6 +10687,16 @@ fn jellySpeckLayer(mp: vec2f, freq: f32, time: f32, salt: u32, occ: f32, sizePx:
 // The hull, over the view: how far the pixel lies inside the level line, in pixels, from the field and its gradient
 // (read between the field's texels). From afar a faint cloud with a soft edge, brightest toward it (the limb) and
 // lighter toward the light; close up an organic undulating membrane with marbled milkiness & organism-locked debris.
+// SILT: a colonial sphere's hull (colony() in draft.py; fsJellyRim): its shape gene, the hairline's sigma in pixels
+// (the gaussian of Tidemote's 0.75 px stroke, SILT_STROKE), the limb's easing in pixels, the script's pale-green wall
+// colour (0.10, 0.16, 0.09) brought to a luminance of 1, and the hairline's and the limb's strengths (the hairline's
+// as the jelly's own, 0.19)
+const SILT_COLONY = ${SILT_SHAPE0 + SILT_ORG.colony}.0;
+const SILT_HULL_SIGMA = 0.53;
+const SILT_HULL_TAU = 2.0;
+const SILT_HULL_COL = vec3f(0.10, 0.16, 0.09) / 0.1422;
+const SILT_HULL_HAIR = 0.19;
+const SILT_HULL_LIMB = 0.05;
 @fragment fn fsJellyRim(@builtin(position) pos: vec4f) -> PointOut {
   let uv = pos.xy / view.res;
   let f = textureSampleLevel(jellyField, jellySamp, uv, 0.0);
@@ -10702,6 +10720,7 @@ fn jellySpeckLayer(mp: vec2f, freq: f32, time: f32, salt: u32, occ: f32, sizePx:
   let n1 = textureSampleLevel(jellyNoiseTex, jellyNoiseSamp, (rotM * mp) * 2.13 + warp - drift * 0.6, 0.0);
   let fluidMottle = 0.62 + 0.72 * n0.r * (0.65 + 0.35 * n1.a);
   var light = mix(JELLY_TINT, JELLY_MILK, 0.55) * (view.pointGain * shown * fluidMottle * (FLUID_FILL * 1.35 * fluid + FLUID_EDGE * fluid * (1.0 - fluid) * 4.0));
+  let fluidLight = light;
   var hairOut = vec3f(0.0);
   if (hull) {
     let gradLen = length(f.yz);
@@ -10781,6 +10800,21 @@ fn jellySpeckLayer(mp: vec2f, freq: f32, time: f32, salt: u32, occ: f32, sizePx:
     light += tintGain * (mix(cloudTint, rimTint, toRim) * boost + TEAR_FLASH_FILL * flash * inside)
            + milkGain * (mix(cloudMilk, rimMilk, toRim) * boost);
     hairOut = tintGain * (hairline * toRim * boost);
+    // SILT: a colonial sphere's hull as colony() in draft.py draws it, in place of the jelly's milk, cloud, fibrils
+    // and debris: a hairline at the hull's edge (Tidemote's stroke, kept from the jelly's wobble so it reads as a
+    // sphere's outline), and inward of it the wall brighter where it is seen edge-on: a shell's projected thickness
+    // grows as 1 / sqrt(t) toward its limb (t the depth in from it), here eased over SILT_HULL_TAU pixels and fading
+    // into the body. Its share of the field's kernels (the jellyFx target's z) blends it with the jelly's own.
+    let colony = clamp(fx.z / max(f.w, 1e-4), 0.0, 1.0);
+    if (colony > 0.0) {
+      let hs = s / SILT_HULL_SIGMA;
+      let hair = exp(-0.5 * hs * hs) * boost;
+      let limb = smoothstep(-0.5, 0.5, s) * inverseSqrt(1.0 + max(s, 0.0) / SILT_HULL_TAU) * exp(-depth / 0.35);
+      let gain = view.pointGain * fade;
+      let own = fluidLight + SILT_HULL_COL * (gain * (SILT_HULL_HAIR * hair + SILT_HULL_LIMB * limb));
+      light = mix(light, own, colony);
+      hairOut = mix(hairOut, SILT_HULL_COL * (gain * SILT_HULL_HAIR * hair), colony);
+    }
   }
   return PointOut(vec4f(light, 0.0), vec4f(hairOut, 0.0));
 }
