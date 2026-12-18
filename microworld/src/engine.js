@@ -1747,15 +1747,15 @@ class Engine {
     };
     const plan = Array.from({ length: Math.min(MAXK - FIRST_LIFE, Math.round(this.K.foundKinds)) }, () => draw(weights, total));
     // SILT: the founders are the catalogue's organisms (src/silt/catalogue.js), those chosen in SILT's Microworld
-    // window, each world drawing its own mix of them; no random sparks among them (abiogenesis still makes sparks)
+    // window, each with a fair share: the species slots cycle through them (as many slots as a whole number of rounds
+    // allows, never fewer than one each), and seedMain hands a colony's members to the slots in turn
+    // (SILT_PLANS), so every organism founds the same number of species and, on average, of cells. No random sparks
+    // among them (abiogenesis still makes sparks).
     const cat = SILT ? (this.siltFounders?.length ? this.siltFounders : FOUNDABLE) : null;
     if (cat) {
-      const sw = cat.map(() => 0.2 + rng() ** 2), ssum = sw.reduce((a, b) => a + b, 0);
-      for (let s = 0; s < plan.length; s++) {
-        let pick = rng() * ssum, i = 0;
-        while (i < cat.length - 1 && pick >= sw[i]) pick -= sw[i++];
-        plan[s] = cat[i];
-      }
+      const rounds = Math.max(1, Math.floor(plan.length / cat.length));
+      plan.length = rounds * cat.length;
+      for (let s = 0; s < plan.length; s++) plan[s] = cat[s % cat.length];
     }
     // a world starts as a food pyramid: at most K.foundHunt of its founders eat flesh (the rest redrawn)
     const eatsFlesh = (t) => t === 'hunter' || t === 'crawler';

@@ -921,3 +921,62 @@ Checks:
   - the projector frame shows no blurred rectangle;
   - the desktop window in mirror mode shows the Field Lab frosted over the mirrored frame.
 - Not verified here: the close-up glass. The desktop window's close-up draws nothing (all black, read back from its canvas) under SwiftShader at ×3.3, with or without the new glass call. The empty close-up is a separate problem, not caused by this change. It needs a check on Windows, both for the close-up itself and for its glass.
+
+## 2026-12-18: microworld, the catalogue's organisms drawn as themselves
+
+Step 5 founded the catalogue's organisms with Tidemote's nearest existing shapes. Each organism is now drawn with its own outline and interior, matching its entry in `docs/ORGANISMS.md` (section 4) and `docs/lookdev/organisms/silt_organisms_draft6.png` when zoomed in.
+
+### Where the drawings sit in Tidemote's shape system
+
+- The new file `microworld/src/silt/organisms.js` (`SILT_ORGANISMS_WGSL`) holds each organism's outline (a signed distance in the cell's own frame, within the shape atlas's reach `SHAPE_R`) and its interior light (`siltLook`).
+- Each catalogue organism keeps the plan slot that `catalogue.js` already gives it: colonial sphere 0, spoked star 1, glass burr 2, twin jelly cell 3, lens 5, ciliated sphere 8, filament 10. With `SILT_PLANS`, those slots hold the catalogue's outlines instead of Tidemote's. New plan indices past 11 were not added, because `spriteFalloff` and the matter sprites reserve 12 and 13.
+- Hooks in `DRAW_WGSL` (`src/shaders.js`):
+  - `bodySD` returns the catalogue outline for a catalogue plan, so the shape atlas, the outline's reach, the necks and the contacts all follow it;
+  - `bodyArea` and `bodyEdge` return the measured area and outline length, so a cell's light holds as it resolves, as Tidemote's does;
+  - `cellColor` blends Tidemote's membrane and insides into `siltLook` from 5 to 12 px a radius (drawing rule 1's detail tier). Below 5 px the organism is drawn by Tidemote's far tiers in its species colour;
+  - Tidemote's cilia and flagellar tails are not drawn on catalogue organisms. The ciliated sphere draws its own hair fringe.
+- Light conservation: `siltLook`'s mean over the outline is normalised to 1 by a per-plan gain (`siltGain`), as Tidemote's cells are.
+
+### The organisms
+
+- **Colonial sphere:** a hollow ball whose cells are points on a near-hexagonal lattice, laid out on the sphere (front and back hemispheres), so the lattice crowds toward a brighter rim. It holds 3 to 9 daughter colonies as bright pigmented discs with their own dot pattern, some soft as if out of focus.
+- **Twin jelly cell:** two granular cells joined at a waist, with a dividing line, inside one envelope with a faint halo.
+- **Lens:** a pointed ellipse with a bright fringed wall, fine cross-striations, a bright line along its length broken at the middle, and a dark central band.
+- **Spoked star:** 8 to 12 fine spokes from a bright centre, with a bead midway and a brighter bead at each tip, and a faint web between the spokes at mid length.
+- **Glass burr:** a lobed translucent shell with short spines and a glowing core with faint rays.
+- **Ciliated sphere:** a dark, clear interior with a hairline membrane, brighter on the lit side. Around it is a fringe of 72 short outward hairs, each bent a little to one side, which merge into a faint ring below about 12 px a radius. Inside are an off-centre granular mass, two or three ring vacuoles and sparse dust.
+- **Filament:** each cell of the chain is a stretch of tube with rounded ends overlapping its neighbours', so the chain reads as one long body with an unbroken bright double wall and a faint central line. The caps' walls fade where neighbours overlap, so the chain shows no cross walls.
+- **Copepod:** unchanged from step 6 (`src/silt/copepod.js`), drawn by the page's overlay as the catalogue's animal.
+
+### The measuring harness
+
+`microworld/tools/silt/organisms.mjs` renders the seven drawings at 12, 30 and 110 px a radius into a sheet, in headless Chromium WebGPU, using the same WGSL. It also measures each outline's area, outline length and mean light, and those values are written into `SILT_MEASURED`.
+
+Usage:
+
+```bash
+NODE_PATH=$(npm root -g) node tools/silt/organisms.mjs --out sheet.png
+```
+
+### Founding
+
+- Every new world founds all chosen founders, each with a fair share: the founding plan cycles through the chosen founders (the founder selector's choice, else all of `FOUNDABLE`), in place of the random weighted mix that could leave some out (`engine.js`).
+- `seedMain` assigns the colonies to species slots in turn rather than at random.
+- A cell's plan no longer depends on its role in SILT (`choosePlan`, `choosePlanAt`, `cellShape`). Before this change, the filament's second cell type was drawn as plan 3, the twin jelly cell.
+
+### Limitations
+
+- The filament is still a chain of cells (Tidemote's tree growth, as founded in step 5), not one particle. Its two ends are rounded, not tapered to a point, because a cell's drawing does not know whether it ends the chain. Its bend comes from the chain's shape.
+- The ciliated sphere's interior is lighter than in draft6, because light conservation raises the whole drawing to a mean of 1 over its mostly empty disc.
+- The elongation gene (`bodyAspect`) and Tidemote's flowing shears still warp every outline slightly, so a colonial sphere is not perfectly round.
+
+### Checks
+
+- The page builds. The draw module compiles with no WGSL errors in Chromium's WebGPU (SwiftShader).
+- The harness sheet was compared by eye with draft6.
+- Unit tests:
+  - 422 pass;
+  - the i18n audit passes after its ignore marker was moved;
+  - `test/sim.test.mjs` passes when run alone (it timed out only under the full suite's load);
+  - `test/linked.test.mjs` (the card page) fails in the same way on the previously committed tree, so this change did not cause it.
+- Electron (SwiftShader) runs with no WebGPU errors. Without SILT feeding sand and water, the projector shows no living organisms, and the desktop close-up is black under SwiftShader (see the glass entry). The close-range look is therefore verified only through the harness, not in the running app.

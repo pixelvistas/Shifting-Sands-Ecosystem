@@ -15,7 +15,7 @@ const visualHash = (id) => {
   return ((h >>> 22) ^ h) >>> 0;
 };
 export function cellShape(g, role = 0) {
-  const gene = (Math.floor(g.shape) + role * 5) % 12;
+  const gene = (Math.floor(g.shape) + (SILT ? 0 : role * 5)) % 12;
   // (SILT: a species is drawn in the shape its gene names, its catalogue organism's, never biased by its traits;
   // choosePlan in shaders.js)
   if (SILT) return gene;

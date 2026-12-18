@@ -5,6 +5,7 @@
 import { SEA, SEA_N, SEA_CASCADES, SEA_LAYERS } from './sea.js';
 import { SRGB_WGSL } from './hdr.js';
 import { PALETTE_WGSL } from './silt/palette.js';
+import { SILT_ORGANISMS_WGSL } from './silt/organisms.js';
 
 export const MAXK = 1024;
 export const FIRST_LIFE = 5;
@@ -2633,7 +2634,10 @@ fn seedMain(@builtin(global_invocation_id) gid: vec3u) {
     // one of the founding colonies, and one of its community of founders
     let c = min(u32(rnd(&s) * ${f(K.foundColonies)}), ${Math.max(1, Math.round(K.foundColonies)) - 1}u);
     let m = min(u32(rnd(&s) * ${f(K.foundMixed)}), ${Math.max(1, Math.round(K.foundMixed)) - 1}u);
-    kind = FIRST_LIFE + pcg(sim.seed ^ pcg(c * 7919u + m * 104729u + 3u)) % sim.seedKinds;
+    // (SILT: a colony's members are the species slots in turn, from a place each world draws, so each of the
+    // catalogue's founders, which the slots cycle through, has a fair share of the cells: Engine's founding)
+    kind = FIRST_LIFE + select(pcg(sim.seed ^ pcg(c * 7919u + m * 104729u + 3u)),
+      c * ${Math.max(1, Math.round(K.foundMixed))}u + m + pcg(sim.seed ^ 0x51u), SILT_PLANS) % sim.seedKinds;
     let h = pcg(sim.seed ^ pcg(c * 977u + 5u));
     pos = wrapPos(vec2f(f32(h & 0xffffu), f32(h >> 16u)) / 65536.0 * sim.world + vec2f(gauss(&s), gauss(&s)) * ${f(K.foundPatch)});
     let g = genomes[kind];
@@ -6312,7 +6316,8 @@ fn localPoint(v: vec2f, dir: vec2f) -> vec2f {
   return vec2f(dot(v, dir), dot(v, vec2f(-dir.y, dir.x)));
 }
 fn choosePlan(g: Genome, role: u32) -> u32 {
-  let gene = (u32(g.shape) + role * 5u) % 12u;
+  // (SILT: every cell type of a species in its organism's plan, never another plan by its role)
+  let gene = (u32(g.shape) + select(role * 5u, 0u, SILT_PLANS)) % 12u;
   // Only a minority are trait-biased; every plan remains available to every guild. (SILT: none is, so a species keeps
   // its catalogue organism's shape: cellShape in genome.js)
   if (SILT_PLANS || renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
@@ -6326,7 +6331,8 @@ fn choosePlan(g: Genome, role: u32) -> u32 {
 }
 fn choosePlanAt(k: u32, role: u32) -> u32 {
   let g = &genomes[k];
-  let gene = (u32(g.shape) + role * 5u) % 12u;
+  // (SILT: every cell type of a species in its organism's plan, never another plan by its role)
+  let gene = (u32(g.shape) + select(role * 5u, 0u, SILT_PLANS)) % 12u;
   if (SILT_PLANS || renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
   if (g.calcify > 0.55) { return select(7u, 4u, gene % 2u == 0u); }
   if (g.adhesion > 0.7) { return select(10u, 3u, gene % 2u == 0u); }
@@ -6486,7 +6492,10 @@ fn latticeSD(q: vec2f, s: vec2f, calcify: f32) -> f32 {
 // a species' variation within its plans (PO.morph, bodySD's s)
 fn morphOf(g: Genome) -> vec2f { return vec2f(renderHash(g.serial ^ g.sig[0].y), renderHash(g.serial ^ g.sig[1].x ^ 917u)); }
 fn morphOfAt(k: u32) -> vec2f { let g = &genomes[k]; return vec2f(renderHash(g.serial ^ g.sig[0].y), renderHash(g.serial ^ g.sig[1].x ^ 917u)); }
+${SILT_ORGANISMS_WGSL}
 fn bodySD(q: vec2f, shape: u32, s: vec2f, time: f32, calcify: f32) -> f32 {
+  // (SILT: a catalogue organism's plan slot holds its own outline; src/silt/organisms.js)
+  if (SILT_PLANS) { let d = siltSD(shape, q, s); if (d < 1e8) { return d; } }
   switch (shape) {
     case 1u: { return radiateSD(q, s, true, calcify); }
     case 2u: { return radiateSD(q, s, false, calcify); }
@@ -6913,6 +6922,7 @@ fn smoothUnion(a: f32, b: f32, k: f32) -> f32 {
 // the area it hands the fragment (geom.y: the area its fraction, these its whole part), so no fragment switches on
 // the plan for it.
 fn bodyEdge(shape: u32) -> f32 {
+  if (SILT_PLANS && siltPlan(shape)) { return siltEdge(shape); }
   switch (shape) {
     case 1u: { return 1564.0; }
     case 2u: { return 1689.0; }
@@ -6929,6 +6939,7 @@ fn bodyEdge(shape: u32) -> f32 {
   }
 }
 fn bodyArea(shape: u32, s: vec2f) -> f32 {
+  if (SILT_PLANS && siltPlan(shape)) { return siltArea(shape); }
   switch (shape) {
     case 1u: { return 0.312; }
     case 2u: { return 0.382; }
@@ -8612,7 +8623,8 @@ fn cellColor(i: PO, p: Particle, kind: u32, far: f32) -> vec4f {
       motion.y -= bendShift2(motion.x, bend.x, bend.y);
       tailRange = motion.x > -1.9 && motion.x < -0.6 && abs(motion.y) < 0.148 + aa;
     }
-    let appendages = swimmer && (body > 0.0 || hairRange || tailRange);
+    // (SILT: a catalogue organism draws its own surface, the ciliated sphere's hairs among it, and grows no tail)
+    let appendages = swimmer && !(SILT_PLANS && siltPlan(myPlan)) && (body > 0.0 || hairRange || tailRange);
     if (body <= 0.0 && !appendages) { return vec4f(i.col * far * (1.0 - lod), far * SPRITE_COVER * (1.0 - lod)); }
     // The cell's light in parts, each a share of its even fill (1): lc in the species' color, lw in a pale, cool
     // white of the same brightness, lt a granule's warm (+) or cool (-) tint. Flat cytoplasm is cheap at silhouette
@@ -9051,6 +9063,20 @@ fn cellColor(i: PO, p: Particle, kind: u32, far: f32) -> vec4f {
             extraRgb += vec3f(1.00, 0.93, 0.72) * i.tile.x * kinBand * nClump * inside * 0.24;
           }
         }
+      }
+    }
+    // SILT: a catalogue organism's own outline and insides (src/silt/organisms.js) take the place of Tidemote's
+    // membrane and insides as it resolves, from about 5 to 12 px a radius (docs/ORGANISMS.md, rule 1's detail tier);
+    // its light's mean over the outline is 1, as Tidemote's is, so the cell's light holds as it resolves
+    if (SILT_PLANS && body > 0.0 && siltPlan(myPlan)) {
+      let sk = smoothstep(5.0, 12.0, i.geom.x);
+      if (sk > 0.0) {
+        let sl = siltLook(myPlan, q, s, i.geom.x, aa, seed);
+        lc = mix(lc, sl.c, sk);
+        lw = mix(lw, sl.w, sk);
+        lt = mix(lt, sl.t, sk);
+        extraRgb = mix(extraRgb, sl.x, sk);
+        rimPrism *= 1.0 - sk;
       }
     }
     let even = body * LIVING_MEAN / fract(i.geom.y);
