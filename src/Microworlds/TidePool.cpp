@@ -94,7 +94,8 @@ void TidePool::bindPointAttributes()
 	glVertexAttribPointer(10, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, heading));
 	glVertexAttribPointer(11, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, stillTime));
 	glVertexAttribPointer(12, 2, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, drift));
-	for (GLuint location : {0u, 1u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) glEnableVertexAttribArray(location);
+	glVertexAttribPointer(13, 1, GL_FLOAT, GL_FALSE, sizeof(Particle), (const void*)offsetof(Particle, hueDrift));
+	for (GLuint location : {0u, 1u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u}) glEnableVertexAttribArray(location);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
@@ -601,6 +602,14 @@ void TidePool::simulateSubstep(float dt)
 			divide.setUniform1f("dt", dt);
 			divide.setUniform1f("wasteDrop", params.wasteDrop);
 			divide.setUniform1f("colourDrift", params.colourDrift);
+			{
+				// Each division: d' = (1 - k) d + step N(0, 1), clamped to the
+				// limit. The stationary spread is step / sqrt(2 k), so
+				// k = (step / spread)^2 / 2.
+				float const step = glm::radians(params.hueStepDeg);
+				float const spread = glm::radians(std::max(params.hueSpreadDeg, params.hueStepDeg));
+				divide.setUniform3f("hueDrift", step, 0.5f * (step / spread) * (step / spread), glm::radians(params.hueLimitDeg));
+			}
 		});
 	}
 	markPass(5);
@@ -811,6 +820,9 @@ void TidePool::drawGui()
 	ImGui::SameLine(); ImGui::TextDisabled("(at reset)");
 	ImGui::SliderFloat("Mutation size", &params.mutationSize, 0.0f, 4.0f, "%.2f");
 	ImGui::SliderFloat("Colour drift (Oklab per unit)", &params.colourDrift, 0.0f, 0.02f, "%.4f");
+	ImGui::SliderFloat("Hue step per division (deg)", &params.hueStepDeg, 0.0f, 10.0f, "%.1f");
+	ImGui::SliderFloat("Lineage hue spread (deg)", &params.hueSpreadDeg, 1.0f, 60.0f, "%.0f");
+	ImGui::SliderFloat("Lineage hue limit (deg)", &params.hueLimitDeg, 0.0f, 90.0f, "%.0f");
 	ImGui::SliderFloat("Founders' mutation probability", &params.founderMutation, 0.0f, 0.05f, "%.4f");
 	ImGui::SameLine(); ImGui::TextDisabled("(at reset)");
 	ImGui::Text("Bonds: %d, joining %d cells", bondCount, bondedCells);
@@ -874,8 +886,22 @@ void TidePool::foundSpecies()
 	// founder's palette colour (SiltStyle tokens: membrane green #7bc491 at
 	// 152.9 deg, violet #9b7fd1 at 298.7, rose #d16f8e at 1.0, teal #4fb3a9
 	// at 186.4, the glass burr at teal + 25 = 211.4; cream #eadfc4 at 88.5,
-	// orange #e08a4f at 53.5). All have a radius of 2.5 mm for now; the
-	// catalogue's sizes come with the organisms (catalogue step 3).
+	// orange #e08a4f at 53.5).
+	// Sizes on the sand (the catalogue's ranges): the radius is the
+	// equivalent radius R of the organism's area, its outline having semi-axes
+	// R sqrt(e) and R / sqrt(e) for its elongation e, so an elongated organism's
+	// length is 2 R sqrt(e). Each organism is drawn within its range by a
+	// per-organism size spread (form[1].w, a share of R either way).
+	//   colonial sphere   radius 1.3 to 1.9 mm        R 1.6,  spread 0.19
+	//   twin jelly cell   radius 1.0 to 1.25 mm, two cells side by side,
+	//                     e 1.8                       R 1.12, spread 0.11
+	//   lens              2.4 to 3.4 mm long, e 4.5   R 0.68, spread 0.17
+	//   spoked star       radius 1.3 to 1.9 mm        R 1.6,  spread 0.19
+	//   glass burr        radius 1.0 to 1.4 mm        R 1.2,  spread 0.17
+	//   ciliated sphere   radius 1.1 to 1.5 mm        R 1.3,  spread 0.15
+	//   filament          10 to 18 mm long, 1.1 mm wide, e 12.7
+	//                                                 R 1.96, spread 0.29
+	//   copepod           7 to 10 mm long, e 3        R 2.45, spread 0.18
 	//
 	// Self-recognition. Each founder's surface vector s is a random unit
 	// vector; its receptor is k s plus a deviation of its own (components
@@ -906,13 +932,13 @@ void TidePool::foundSpecies()
 	// of clumps), the glass burr loosely (rest 1.3 d, clumps), and the
 	// colonial sphere (dense scatter) and the lens (streams) stay unbonded.
 	using OrganismForm::Organism;
-	struct Founder { Organism organism; float L, C, hueDeg, radiusMm, lifespanS, adhesion; };
+	struct Founder { Organism organism; float L, C, hueDeg, radiusMm, lifespanS, adhesion, elongation, sizeSpread; };
 	const Founder founders[] = {
-		{Organism::ColonialSphere, 0.82f, 0.17f, 152.9f, 2.5f, 65.0f, 0.0f},
-		{Organism::TwinJellyCell, 0.76f, 0.13f, 298.7f, 2.5f, 70.0f, 0.85f},
-		{Organism::Lens, 0.68f, 0.16f, 1.0f, 2.5f, 75.0f, 0.0f},
-		{Organism::SpokedStar, 0.78f, 0.13f, 186.4f, 2.5f, 80.0f, 0.75f},
-		{Organism::GlassBurr, 0.72f, 0.13f, 211.4f, 2.5f, 60.0f, 0.45f},
+		{Organism::ColonialSphere, 0.82f, 0.17f, 152.9f, 1.6f, 65.0f, 0.0f, 1.0f, 0.19f},
+		{Organism::TwinJellyCell, 0.76f, 0.13f, 298.7f, 1.12f, 70.0f, 0.85f, 1.8f, 0.11f},
+		{Organism::Lens, 0.68f, 0.16f, 1.0f, 0.68f, 75.0f, 0.0f, 4.5f, 0.17f},
+		{Organism::SpokedStar, 0.78f, 0.13f, 186.4f, 1.6f, 80.0f, 0.75f, 1.0f, 0.19f},
+		{Organism::GlassBurr, 0.72f, 0.13f, 211.4f, 1.2f, 60.0f, 0.45f, 1.0f, 0.17f},
 	};
 	float const Photosynthesis = 0.5f;
 	float const SelfRecognition = 0.8f;  // k
@@ -941,6 +967,8 @@ void TidePool::foundSpecies()
 		// Form: the organism and its catalogue joint; the form genes keep
 		// their defaults until the organisms are drawn (catalogue step 3)
 		s.formPlan.x = OrganismForm::pack(OrganismForm::cataloguePlan(f.organism));
+		s.form[0].x = f.elongation;
+		s.form[1].w = f.sizeSpread;
 		founderShare[numFounders] = 1.0f;
 		species[numFounders++] = s;
 	}
@@ -980,11 +1008,11 @@ void TidePool::foundSpecies()
 		glm::vec4 light[2] = {glm::vec4(0.0f), glm::vec4(0.0f)};
 		for (int k = 0; k < numFounders; k++) { light[0] += species[k].surface[0]; light[1] += species[k].surface[1]; }
 		unit8(light);
-		struct Eater { Organism organism; float L, C, hueDeg, radiusMm, lifespanS, speed, persistence, bite, assimilation, waste, scavenge; uint32_t vacuoles; };
+		struct Eater { Organism organism; float L, C, hueDeg, radiusMm, lifespanS, speed, persistence, bite, assimilation, waste, scavenge; uint32_t vacuoles; float elongation, sizeSpread; };
 		const Eater eaters[] = {
-			{Organism::CiliatedSphere, 0.70f, 0.15f, 1.0f, 3.0f, 90.0f, 2.0f, 1.0f, 25.0f, 0.6f, 0.25f, 0.0f, 2u},  // grazer
-			{Organism::Copepod, 0.70f, 0.15f, 53.5f, 3.5f, 120.0f, 3.0f, 1.5f, 40.0f, 0.7f, 0.2f, 0.0f, 0u},        // predator
-			{Organism::Filament, 0.86f, 0.07f, 88.5f, 2.0f, 90.0f, 1.0f, 2.0f, 0.0f, 0.7f, 0.2f, 20.0f, 0u},        // scavenger
+			{Organism::CiliatedSphere, 0.70f, 0.15f, 1.0f, 1.3f, 90.0f, 2.0f, 1.0f, 25.0f, 0.6f, 0.25f, 0.0f, 2u, 1.0f, 0.15f},  // grazer
+			{Organism::Copepod, 0.70f, 0.15f, 53.5f, 2.45f, 120.0f, 3.0f, 1.5f, 40.0f, 0.7f, 0.2f, 0.0f, 0u, 3.0f, 0.18f},  // predator
+			{Organism::Filament, 0.86f, 0.07f, 88.5f, 1.96f, 90.0f, 1.0f, 2.0f, 0.0f, 0.7f, 0.2f, 20.0f, 0u, 12.7f, 0.29f},  // scavenger
 		};
 		int const first = numFounders;
 		for (const Eater& f : eaters) {
@@ -995,6 +1023,8 @@ void TidePool::foundSpecies()
 			for (int k = 0; k < 2; k++) for (int c = 0; c < 4; c++) s.receptor[k][c] = SelfRecognition * s.surface[k][c] + 0.15f * gaussian01();
 			s.motion = glm::vec4(f.speed, f.persistence, 0.0f, 0.0f);
 			s.formPlan.x = OrganismForm::pack(OrganismForm::cataloguePlan(f.organism, f.vacuoles));
+			s.form[0].x = f.elongation;
+			s.form[1].w = f.sizeSpread;
 			float const area = (float)PI * f.radiusMm * f.radiusMm;
 			s.metabolism = glm::vec4(0.0f, 0.125f * Photosynthesis * area, 5.0f * f.radiusMm * f.radiusMm, f.lifespanS);
 			s.traits = glm::vec4(0.0f, params.founderMutation, 0.0f, 1.0f);

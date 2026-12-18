@@ -35,3 +35,4 @@ float granuleDensityOf(Species s) { return s.form[0].w; }
 float pigmentShareOf(Species s)   { return s.form[1].x; }
 float vesicleShareOf(Species s)   { return s.form[1].y; }
 float nucleusSizeOf(Species s)    { return s.form[1].z; }
+float sizeSpreadOf(Species s)     { return s.form[1].w; }

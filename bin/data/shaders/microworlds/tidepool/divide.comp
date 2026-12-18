@@ -25,6 +25,7 @@ uniform uint stepIndex;
 uniform float bondAdhesion;  // species with adhesion from this value bond
 uniform float reachRadii;   // search radius, in parent radii
 uniform float dt;           // s
+uniform vec3 hueDrift;      // a daughter's hue step (rad, standard deviation), pull back per division, limit (rad)
 uniform float wasteDrop;    // E: a cell holding this much waste drops it on a grain as detritus (concept 4)
 
 const int AnyGrain = 0, MineralGrain = 1, OrganicGrain = 2;
@@ -117,6 +118,15 @@ void main()
 	daughter.stillTime = 0.0;
 	daughter.drift = vec2(0.0);
 	daughter.waste = 0.0;  // the mother keeps her waste
+	// Colour drifts a little at every division (docs/ORGANISMS.md, section 3):
+	// the daughter's hue offset is her mother's, pulled back a little toward the
+	// species colour, plus a small normal step (Box-Muller), within the limit
+	{
+		float u1 = max(random01(parent.id, stepIndex, 13u), 1e-7);
+		float u2 = random01(parent.id, stepIndex, 17u);
+		float z = sqrt(-2.0 * log(u1)) * cos(6.2831853 * u2);
+		daughter.hueDrift = clamp((1.0 - hueDrift.y) * parent.hueDrift + hueDrift.x * z, -hueDrift.z, hueDrift.z);
+	}
 	// Mutation (step 3c): with the species' mutation probability the daughter
 	// founds a new species in a free slot, with a nudged copy of the genome.
 	// Without a free slot she stays in her mother's species.

@@ -8,6 +8,14 @@
 //                  (catalogue step 3) this is a hairline wall round a dim body.
 // The tiers cross over within half a pixel of each threshold.
 //
+// Colour (rules 3 and 5). The point takes the body colour (the pigment). The
+// outline is the pigment moved toward the cool grey of the same luminance,
+// keeping outlineColourSmall of the colour while small and
+// outlineColourResolved once the interior resolves (the detail tier). The
+// interior is the pigment for a producer and the cool grey for an eater,
+// whose interior also keeps only eaterInterior of a producer's share of the
+// light; the rest goes to its wall, so the light stays conserved.
+//
 // Light conservation. Every tier spends the cell's whole budget, the light of
 // its shape filled evenly (pi A B times the colour, cell.vert), so its light is
 // the same in every tier and at every size. Each part is a normalised profile
@@ -33,8 +41,13 @@ uniform float ringWidth;       // share of R
 uniform float wallWidth;       // share of R
 uniform float ringShare;       // ring tier: the ring's share of the budget (the rest fills the middle)
 uniform float wallShare;       // detail tier: the wall's share of the budget
+uniform float outlineColourSmall;
+uniform float outlineColourResolved;
+uniform float eaterInterior;
 
-flat in vec3 colour;
+flat in vec3 pigment;
+flat in vec3 coolGrey;
+flat in float producer;
 flat in vec2 axis;
 flat in vec2 semiAxes;
 flat in float spritePx;
@@ -59,12 +72,12 @@ void main()
 	float toRing = smoothstep(2.55, 3.05, A);
 	float toDetail = smoothstep(5.75, 6.25, A);
 
-	float light = 0.0;
+	vec3 light = vec3(0.0);
 	// Point: the shape's second moments (sigma = half each semi-axis), at least minSpot
 	if (toRing < 1.0) {
 		vec2 variance = max(0.5 * vec2(A, B), vec2(minSpot));
 		variance = variance * variance + PixelVariance;
-		light += (1.0 - toRing) * budget * gauss1(u.x, variance.x) * gauss1(u.y, variance.y);
+		light += (1.0 - toRing) * budget * gauss1(u.x, variance.x) * gauss1(u.y, variance.y) * pigment;
 	}
 	// Ring and middle, sharing the budget
 	if (toRing > 0.0) {
@@ -77,14 +90,17 @@ void main()
 		float h = (A - B) * (A - B) / ((A + B) * (A + B));
 		float perimeter = PI * (A + B) * (1.0 + 3.0 * h / (10.0 + sqrt(4.0 - 3.0 * h)));
 		float share = mix(ringShare, wallShare, toDetail);
+		share = 1.0 - (1.0 - share) * mix(eaterInterior, 1.0, producer);  // rule 5
 		float sigma = max(mix(ringWidth, wallWidth, toDetail) * A, minSpot);
 		float ring = share * budget / perimeter * gauss1(d, sigma * sigma + PixelVariance);
 		// The middle: what the ring leaves, evenly over the inside (its edge
 		// taken over the pixel, so it sums to the inside's area)
 		float inside = clamp(0.5 - d, 0.0, 1.0);
 		float middle = (1.0 - share) * cellGain * inside;
-		light += toRing * (ring + middle);
+		vec3 outline = mix(coolGrey, pigment, mix(outlineColourSmall, outlineColourResolved, toDetail));
+		vec3 interior = mix(coolGrey, pigment, producer);
+		light += toRing * (ring * outline + middle * interior);
 	}
-	if (light <= 1e-5) discard;
-	outputColor = vec4(light * colour, 1.0);
+	if (max(light.r, max(light.g, light.b)) <= 1e-5) discard;
+	outputColor = vec4(light, 1.0);
 }

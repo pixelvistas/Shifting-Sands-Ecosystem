@@ -591,3 +591,42 @@ Measure look at 1x, against section 1's table:
 Lightness and chroma are low, as expected before step 2. The renderer does not yet apply rules 3 to 8 (outline and wall colours, pigment, the brightness and chroma laws, granule tints, bloom), and the snapshot's founders still carry the old colours. The lit area is close to the reference only because the cells are larger than the catalogue's (2.5 mm against 1.0 to 1.9 mm) and the pool is densely covered. Step 2 calibrates colour; step 3 brings the catalogue's sizes.
 
 Open: the user's target image is not in the repository, so the bench's target pane is empty. The catalogue's reference frame is the target for section 1's numbers.
+
+## 2026-12-18: catalogue step 2, colour (rules 3 to 8, section 3)
+
+The user's instruction for this and the following steps: do the work, make sure it builds, commit and push; no measurements, reported numbers or screenshot stops. Shelby tests on Windows.
+
+Rules (docs/ORGANISMS.md), as implemented in `cell.vert` and `cell.frag`:
+
+- Rule 3, outline colour by size: the outline is the pigment moved toward a cool grey of the same luminance, keeping 0.85 of the colour while small (point and ring tiers) and 0.45 once the interior resolves (detail tier). It blends with the detail tier's weight.
+- Rule 4, wall colour: the cool grey is the luminance of the pigment times the tint (0.89, 1.0, 1.26), normalised to the same luminance, so moving toward it changes chroma but not luminance; the light conservation of step 1 still holds. Rule 4's 60 % mix applies to inner walls, which appear with the organisms (step 3); the outline follows rule 3, whose resolved value (45 % colour) is close to rule 4's 40 %.
+- Rule 5, producers and eaters: a producer (photosynthesis at least 0.25) fills its interior with its pigment; an eater's interior is the cool grey and keeps only 0.35 of a producer's interior share of light, the rest moving to its wall, so its colour shows in the wall and its light is conserved.
+- Rule 6, energy: brightness 0.40 + 0.85 f^1.5 times a small per-organism spread (1 +- 0.08), with the step 4 pulse, birth flash and drying kept; chroma times 0.8 + 0.45 f.
+- Rule 7, richness: each organism's chroma is multiplied by 1 +- 0.15 (per-organism hash). The gold and blue granules belong to the interiors and come with step 3.
+- Rule 8, bloom: the dark field's halo now takes a blurred copy of the whole scene (threshold 0) at 0.12, with a 1.5 mm sigma.
+
+All factors are sliders in the Microworld window (Rendering, "Colour (catalogue rules 3 to 6)").
+
+Section 3, colour genes:
+
+- Colour stays in the genome as Oklab lightness, chroma and hue; the founders are the catalogue's eight with its colours (previous entry).
+- Colour drifts at every division. Each organism carries its lineage's hue offset (the particle word formerly reserved, `hueDrift`). At division the daughter takes her mother's offset, pulled back by a factor k toward the species colour, plus a normal step: d' = (1 - k) d + s z, clamped to +-60 degrees. With s = 3 degrees and a stationary spread of 25 degrees, k = (s / spread)^2 / 2, about 0.007 per division. Daughters are placed beside their mothers (the division pass already does this), so relatives stay together and hue changes smoothly across a mat. The step, spread and limit are sliders. The catalogue's order of work lists this under step 4 (simulation); the user asked for section 3 in this step, so it is done here.
+- The rule for a second cell type in one body (12 degrees further in hue, 0.06 darker) applies to the organisms' drawn parts and comes with step 3.
+- Speciation keeps its own colour step (concept 3c), on top of the lineage drift.
+
+Sizes on the sand: each founder has the catalogue's size. The species radius is the equivalent radius R of the organism's area; an elongated organism has semi-axes R sqrt(e) and R / sqrt(e). Each organism is drawn within its catalogue range by a per-organism spread (`form[1].w`, size spread):
+
+| Organism | Catalogue size | R (mm) | Elongation | Spread |
+|---|---|---|---|---|
+| Colonial sphere | radius 1.3 to 1.9 mm | 1.6 | 1 | 0.19 |
+| Twin jelly cell | radius 1.0 to 1.25 mm, two cells | 1.12 | 1.8 | 0.11 |
+| Lens | 2.4 to 3.4 mm long | 0.68 | 4.5 | 0.17 |
+| Spoked star | radius 1.3 to 1.9 mm | 1.6 | 1 | 0.19 |
+| Glass burr | radius 1.0 to 1.4 mm | 1.2 | 1 | 0.17 |
+| Ciliated sphere | radius 1.1 to 1.5 mm | 1.3 | 1 | 0.15 |
+| Filament | 10 to 18 mm long, 1.1 mm wide | 1.96 | 12.7 | 0.29 |
+| Copepod | 7 to 10 mm long | 2.45 | 3 | 0.18 |
+
+The twin jelly cell's and the copepod's elongations are SILT's choices (two cells side by side; a body with its tail); the catalogue gives their sizes but not their proportions. Mutation now keeps the radius within 0.4 to 6 mm (it was 1.5 to 4 mm, which would have pushed the lens to twice its size at its first mutation). Metabolism still scales with each founder's area, so the smaller founders divide sooner; the simulation's balance waits until the look is settled.
+
+Build: Linux, release; the shaders compile at launch and a short run draws the new founders.

@@ -105,6 +105,10 @@ public:
 		float founderMutation = 0.004f;   // founders' probability that a daughter founds a new species
 		float mutationSize = 1.0f;        // scale of every trait's nudge
 		float colourDrift = 0.004f;       // Oklab distance per unit of summed trait draws
+		// Colour drift at every division (docs/ORGANISMS.md, section 3)
+		float hueStepDeg = 3.0f;          // a daughter's hue step (standard deviation), degrees
+		float hueSpreadDeg = 25.0f;       // the lineages' spread of hue about the species colour (the pull back sets it)
+		float hueLimitDeg = 60.0f;        // no lineage drifts further than this
 		// Eating and detritus (concept 4)
 		float consumerShare = 0.04f;      // founding share of each founder that lives by eating (light users: 1)
 		float detritusLife = 30.0f;       // s: decay time of a detritus grain's energy
@@ -137,7 +141,7 @@ public:
 		uint32_t bond0 = NoBond;  // cell: id of a cell this one keeps a bond to
 		uint32_t bond1 = NoBond;  // cell: id of a second kept bond
 		float waste = 0.0f;       // cell: undigested energy held until dropped as detritus
-		uint32_t spare = 0u;      // reserved
+		float hueDrift = 0.0f;    // cell: its lineage's hue offset from the species colour, radians
 	};
 	static_assert(sizeof(Particle) == 88, "Particle must match the std430 layout");
 	static constexpr uint32_t ElementWater = 0u;
@@ -158,7 +162,7 @@ public:
 		glm::vec4 jaw[2];       // what the species can eat (against the eaten cell's surface)
 		glm::vec4 diet;         // bite rate E/s, assimilation, waste share, scavenging rate E/s
 		// The organism's form (OrganismForm.h): elongation, wall, jelly,
-		// granule density; pigment share, vesicle share, nucleus size, -
+		// granule density; pigment share, vesicle share, nucleus size, size spread
 		glm::vec4 form[2] = {glm::vec4(1.0f, 0.0f, 0.0f, 0.0f), glm::vec4(0.0f)};
 		glm::uvec4 formPlan = glm::uvec4(OrganismForm::pack(OrganismForm::Plan{}), 0u, 0u, 0u);  // organism, joint, vacuoles
 	};

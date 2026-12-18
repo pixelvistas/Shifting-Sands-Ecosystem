@@ -47,7 +47,7 @@ Species mutate(Species p, uint seed)
 	q.motion.x *= nudgeFactor(g, 0.10);
 	q.motion.y *= nudgeFactor(g, 0.10);
 	// Size: upkeep and division energy scale with the cell's area
-	float radius = clamp(p.look.w * nudgeFactor(g, 0.04), 1.5, 4.0);
+	float radius = clamp(p.look.w * nudgeFactor(g, 0.04), 0.4, 6.0);
 	float areaRatio = (radius * radius) / (p.look.w * p.look.w);
 	q.look.w = radius;
 	// Metabolism

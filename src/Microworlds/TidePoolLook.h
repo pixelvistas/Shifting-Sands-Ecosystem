@@ -38,15 +38,23 @@ public:
 		float ringShare = 0.8f;       // ring tier: the ring's share of the cell's light (the rest fills the dark middle)
 		float wallWidth = 0.025f;     // detail tier (R from 6 px): the wall's sigma, share of R
 		float wallShare = 0.5f;       // detail tier: the wall's share of the cell's light
+		// Colour (docs/ORGANISMS.md, rules 3 to 6; cell.vert, cell.frag)
+		float outlineColourSmall = 0.85f;    // rule 3: the outline's share of species colour while small (the rest cool grey)
+		float outlineColourResolved = 0.45f; // rule 3: the same, once the interior resolves (detail tier)
+		float eaterInterior = 0.35f;         // rule 5: an eater's interior light relative to a producer's (the rest moves to its wall)
+		float brightnessBase = 0.40f;        // rule 6: brightness 0.40 + 0.85 f^1.5
+		float brightnessGain = 0.85f;
+		float chromaBase = 0.80f;            // rule 6: chroma x (0.8 + 0.45 f)
+		float chromaGain = 0.45f;
+		float richness = 0.15f;              // rule 7: organisms differ in richness by about 15 %
 		// Cells drawn from their state (step 4)
-		float hungryBrightness = 0.55f;  // brightness at zero energy (1 when ready to divide)
 		float pulseDepth = 0.06f;        // relative depth of the slow brightness pulse
 		float pulsePeriod = 2.5f;        // s
 		float birthFlash = 1.2f;         // extra brightness at birth, fading over flashTime
 		float flashTime = 0.4f;          // s
 		float grownSize = 0.2f;          // radius grows by this share from a new cell to one ready to divide
 		float dryTime = 6.0f;            // s on dry sand to look fully dried
-		float cellVariation = 0.15f;  // per-cell brightness spread (factor 1 +- this), so mats read as many cells
+		float cellVariation = 0.08f;  // rule 6: a small per-cell brightness spread (factor 1 +- this)
 		bool showWater = false;       // debug
 		bool showSilt = false;        // debug
 		bool showTerrain = true;      // terrain shading behind the image (main window only)

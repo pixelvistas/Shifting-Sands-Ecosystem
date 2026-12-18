@@ -14,7 +14,8 @@ the two together):
            wall (0 soft membrane to 1 mineral test), jelly (0 to 1),
            granule density (per mm^2)
   form[1]  pigment share, vesicle share (0 to 1), nucleus size (share of
-           the radius, 0: none), reserved
+           the radius, 0: none), size spread (each organism drawn at
+           R (1 +- spread), within its catalogue range)
   formPlan.x  packed integers:
            bits 0-3  organism: the catalogue's eight, in section 4's order
                      (Organism below); NoOrganism for none
