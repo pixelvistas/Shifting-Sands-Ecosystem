@@ -435,62 +435,66 @@ fn siltTwin(v: vec2f, c: SiltCtx) -> SiltL {
 // through, the back half dimmer and softer; planes: the kin it keeps to its side of, xy a normal and z where) and, well
 // fed (dg), a daughter colony, a bright pigmented disc (1 in 9 violet). As many cells per area as the script's 1700 on
 // its sphere, a colony's cell (a simulated one) about 0.29 of the colony's radius across.
-const SILT_LATTICE = 0.30;
-const SILT_CELLSIG = 0.0157;
-fn siltColony(v: vec2f, c: SiltCtx, planes: array<vec3f, 9>, nPlanes: u32, dg: f32) -> SiltL {
-  var o = siltZero();
-  var pl = planes;
-  let fl = c.fl;
-  let hy = SILT_LATTICE * 0.8660254;
-  let row = i32(round(v.y / hy));
-  for (var j = -1; j <= 1; j++) {
-    let r = row + j;
-    let shift = select(0.0, 0.5, (r & 1) != 0);
-    let col = i32(round(v.x / SILT_LATTICE - shift));
-    for (var i = -1; i <= 1; i++) {
-      let cc = vec2i(col + i, r);
-      let cs = siltCell(cc) ^ c.seed;
-      let pt = vec2f((f32(cc.x) + shift) * SILT_LATTICE, f32(r) * hy) + 0.06 * SILT_LATTICE * (siltR2(cs, 81u) * 2.0 - 1.0);
-      if (dot(pt, pt) > 1.0) { continue; }
-      var ok = true;
-      for (var q = 0u; q < nPlanes; q++) { if (dot(pt, pl[q].xy) > pl[q].z) { ok = false; } }
-      if (!ok) { continue; }
-      let back = siltR(cs, 83u) < 0.5;
-      let dv = v - pt;
-      o.w += siltSplat(dot(dv, dv), SILT_CELLSIG * select(1.0, 1.5, back), select(1.6, 0.55, back) * (0.8 + 0.4 * siltR(cs, 85u)), fl);
+// colony() (draft.py), drawn whole by one cell of each body (its drawer, siltColonyBody), in units of the sphere's
+// radius about its centre (w). The somatic cells: about 1,400 points on the sphere (a cube's faces gridded SILT_CUBE a
+// side at equal angles, each node jittered), seen through it, the back half dimmer and softer; the gel wall: a faint
+// pale-green hairline just outside the sphere; daughter colonies: bright pigmented discs inside it, the last violet.
+const SILT_CUBE = 15;
+const SILT_CELLSIG = 0.0045;
+const SILT_HULL = vec3f(0.10, 0.16, 0.09);
+// the somatic cells' light in w units squared: half the points in front (1.6), half behind (0.55, 1.5 times as wide)
+const SILT_LATTICE_SUM = ${F(0.5 * 6 * 15 * 15 * 2 * Math.PI * 0.0045 * 0.0045 * (1.6 + 0.55 * 2.25))};
+// the wall's: its ring at 1.015, of strength 0.006 at its width
+const SILT_HULL_SUM = ${F(2 * Math.PI * 1.015 * 2.5066283 * 0.006)};
+// the points of the sphere's half (back or front) nearest P, a point on that half, splatted at w (their projections)
+fn siltSphereHalf(P: vec3f, w: vec2f, seed: u32, back: bool, fl: f32) -> f32 {
+  let A = abs(P);
+  var ax = 0u;
+  if (A.y >= A.x && A.y >= A.z) { ax = 1u; } else if (A.z >= A.x && A.z >= A.y) { ax = 2u; }
+  let e1 = (ax + 1u) % 3u;
+  let e2 = (ax + 2u) % 3u;
+  let sg = select(-1.0, 1.0, P[ax] >= 0.0);
+  let m = f32(SILT_CUBE);
+  // (the face's coordinates at equal angles, -1..1)
+  let ua = atan(P[e1] / A[ax]) * 1.2732395;
+  let ub = atan(P[e2] / A[ax]) * 1.2732395;
+  let g = vec2i(floor((vec2f(ua, ub) + 1.0) * 0.5 * m));
+  let face = ax * 2u + select(0u, 1u, sg > 0.0);
+  let sig = SILT_CELLSIG * select(1.0, 1.5, back);
+  var acc = 0.0;
+  for (var dj = -1; dj <= 1; dj++) {
+    for (var di = -1; di <= 1; di++) {
+      let c = g + vec2i(di, dj);
+      if (c.x < 0 || c.y < 0 || c.x >= SILT_CUBE || c.y >= SILT_CUBE) { continue; }
+      let ns = siltCell(c + vec2i(i32(face) * 101, 0)) ^ seed;
+      let u = (vec2f(c) + 0.5 + 0.5 * (siltR2(ns, 1u) - 0.5)) * (2.0 / m) - 1.0;
+      var q = vec3f(0.0);
+      q[ax] = sg;
+      q[e1] = tan(u.x * 0.7853982);
+      q[e2] = tan(u.y * 0.7853982);
+      q = normalize(q);
+      if ((q.z < 0.0) != back) { continue; }
+      let dv = w - q.xy;
+      acc += siltSplat(dot(dv, dv), sig, select(1.6, 0.55, back) * (0.8 + 0.4 * siltR(ns, 2u)), fl);
     }
   }
-  if (dg > 0.0) {
-    let rd = 0.38 + 0.21 * siltR(c.seed, 90u);
-    let ca = siltR(c.seed, 91u) * TAU;
-    let dc = 0.3 * siltR(c.seed, 92u) * vec2f(cos(ca), sin(ca));
-    let pick = u32(siltR(c.seed, 93u) * 4.0);
-    let blur = max(select(select(0.04, 0.12, pick == 2u), 0.25, pick == 3u) * rd, fl);
-    let violet = siltR(c.seed, 94u) < 1.0 / 9.0;
-    let level = select(0.55, 0.18, violet);
-    let tint = select(0.85 + 0.25 * siltR(c.seed, 95u), 0.6, violet);
-    let dd = length(v - dc);
-    let disc = 0.5 * (1.0 - siltTanh((dd - rd) / (1.2 * blur)));
-    let rim = exp(-sqr2(dd - 0.92 * rd) / (2.0 * sqr2(max(0.06 * rd, blur))));
-    var val = disc * level * (0.75 + 0.25 * clamp(dd / rd, 0.0, 1.0)) + 0.25 * level * rim;
-    // its own cells, faint, only where they can be resolved (rd over 20 of the scripts' supersampled px)
-    if (2.0 * rd * c.size > 20.0 && dd < 0.95 * rd) {
-      let h = 0.152 * rd;
-      let base = vec2i(floor((v - dc) / h));
-      for (var y = -1; y <= 1; y++) {
-        for (var x = -1; x <= 1; x++) {
-          let cc = base + vec2i(x, y);
-          let cs = siltCell(cc) ^ (c.seed * 5u + 3u);
-          let pc = (vec2f(cc) + siltR2(cs, 97u)) * h;
-          if (length(pc) > 0.9 * rd) { continue; }
-          let dv = v - dc - pc;
-          val += siltSplat(dot(dv, dv), max(0.03 * rd, 0.6 * blur), 0.35, fl);
-        }
-      }
-    }
-    if (violet) { o.s += val * tint * dg; } else { o.p += val * tint * dg; }
-  }
-  return o;
+  return acc;
+}
+// a daughter colony k of the drawer's (its offset from the centre in w, rank k of kd): its disc and rim, its radius
+// and its light's sum in w units squared (unit colour)
+struct SiltDaughter { val: f32, rd: f32, sum: f32 };
+fn siltDaughter(w: vec2f, at: vec2f, seed: u32, k: u32, fl: f32) -> SiltDaughter {
+  let rd = 0.11 + 0.06 * siltR(seed, 300u + k);
+  let off = at * min(1.0, max(0.78 - rd, 0.0) / max(length(at), 1e-6));
+  let pick = u32(siltR(seed, 310u + k) * 4.0);
+  let blur = max(select(select(0.04, 0.12, pick == 2u), 0.25, pick == 3u) * rd, fl);
+  let sr = max(0.06 * rd, blur);
+  let dd = length(w - off);
+  let disc = 0.5 * (1.0 - siltTanh((dd - rd) / (1.2 * blur)));
+  let rim = exp(-sqr2(dd - 0.92 * rd) / (2.0 * sr * sr));
+  let val = disc * (0.75 + 0.25 * clamp(dd / rd, 0.0, 1.0)) + 0.25 * rim;
+  let sum = 3.14159265 * rd * rd * 0.9166667 + 0.25 * 6.2831853 * 0.92 * rd * SILT_RT2PI * sr;
+  return SiltDaughter(val, rd, sum);
 }
 
 // ---- filament() (draft2.py), a cell's stretch, in radii: its links to its mother and its daughter (offsets, zero
@@ -552,34 +556,68 @@ fn siltRgb(L: SiltL, col: vec3f, wall: vec3f, second: vec3f, xs: f32) -> vec3f {
   return col * L.p + wall * L.w + second * L.s + (vec3f(1.15, 0.98, 0.75) * L.g.x + vec3f(0.75, 0.9, 1.2) * L.g.y) * mean
     + (L.x + L.xw * wn) * xs;
 }
-// the kin a colony's cell keeps its lattice to its side of (its contacts, its bonds' halfway points)
-struct SiltPlanes { p: array<vec3f, 9>, n: u32 };
-fn siltPlanes(i: PO) -> SiltPlanes {
-  var o: SiltPlanes;
-  o.n = 0u;
-  for (var c = 0u; c < 6u; c++) {
-    let word = select(i.contact2[c % 3u], i.contact[c % 3u], c < 3u);
-    if ((word >> 31u) == 0u) { break; }
-    if ((word & 0x40000000u) == 0u) { continue; }
-    let ang = f32(word & 4095u) * (TAU / 4096.0);
-    let t = f32((word >> 12u) & 1023u) * (2.5 / 1023.0);
-    o.p[o.n] = vec3f(cos(ang), sin(ang), t);
-    o.n++;
+// A colonial sphere's body, drawn by its drawer (morph.x 1: siltColonyBody; morph.y its cells, z the sphere's radius
+// in the drawer's radii, w its daughters; bonds0[0] the sphere's centre from the drawer, then its daughters' places,
+// bonds0[1..2], bonds1[0..2], contact[0..2], contact2[0]). Its light is its cells' sprites' together, as they fade in
+// detail (each of the other cells keeps its sprite's share, 1 - lod, and draws nothing more).
+fn siltColonyColor(i: PO, p: Particle, far: f32, lod: f32) -> vec4f {
+  if (i.morph.x < 0.5) { return vec4f(i.col * far * (1.0 - lod), far * SPRITE_COVER * (1.0 - lod)); }
+  let px = i.geom.x;
+  let col = i.col;
+  let lum = max(dot(col, SILT_LUMA), 1e-6);
+  let n = max(i.morph.y, 1.0);
+  let R = max(i.morph.z, 1.0);
+  let kd = u32(i.morph.w);
+  let wall = siltWall(col, 0.45);
+  let second = siltSecond(col);
+  let xs = lum / SILT_REF;
+  let seed = u32(renderHash(p.id) * 16777215.0);
+  let c = unpack2x16float(i.bondOffset[0]);
+  let w = (i.uv - c) / R;
+  // the stroke in w units
+  let fl = SILT_STROKE / (px * R);
+  // the somatic cells, front and back (at the limb, both halves' points crowd: the wall seen edge-on)
+  let r2 = min(dot(w, w), 0.9999);
+  let zf = sqrt(1.0 - r2);
+  let ww = w * inverseSqrt(max(dot(w, w), 1e-12) / r2);
+  let cells = siltSphereHalf(vec3f(ww, zf), w, seed, false, fl) + siltSphereHalf(vec3f(ww, -zf), w, seed, true, fl);
+  // the gel wall: a hairline just outside the sphere (0.006 of its radius, or the stroke, its light kept)
+  let hw = max(0.006, fl);
+  let hull = exp(-sqr2(length(w) - 1.015) / (2.0 * hw * hw)) * (0.006 / hw);
+  var rgb = wall * cells + SILT_HULL * (hull * xs);
+  var sum = dot(wall, SILT_LUMA) * SILT_LATTICE_SUM + dot(SILT_HULL, SILT_LUMA) * xs * SILT_HULL_SUM;
+  // the daughter colonies, the best fed of its cells, at their places; the last violet and dim
+  for (var k = 0u; k < min(kd, 9u); k++) {
+    var word = 0u;
+    switch (k) {
+      case 0u: { word = i.bondOffset[1]; }
+      case 1u: { word = i.bondOffset[2]; }
+      case 2u: { word = i.bondFrame[0]; }
+      case 3u: { word = i.bondFrame[1]; }
+      case 4u: { word = i.bondFrame[2]; }
+      case 5u: { word = i.contact[0]; }
+      case 6u: { word = i.contact[1]; }
+      case 7u: { word = i.contact[2]; }
+      default: { word = i.contact2[0]; }
+    }
+    let d = siltDaughter(w, (unpack2x16float(word) - c) / R, seed, k, fl);
+    let violet = k + 1u == kd && kd > 1u;
+    let dc = select(col * (0.85 + 0.25 * siltR(seed, 320u + k)), second, violet);
+    let level = select(0.55, 0.18, violet);
+    rgb += dc * (d.val * level);
+    sum += dot(dc, SILT_LUMA) * level * d.sum;
   }
-  for (var b = 0u; b < 3u; b++) {
-    let d = unpack2x16float(i.bondOffset[b]);
-    let l2 = dot(d, d);
-    if (l2 < 1e-6) { continue; }
-    let l = sqrt(l2);
-    o.p[o.n] = vec3f(d / l, 0.5 * l);
-    o.n++;
-  }
-  return o;
+  // light conserved: the body's n sprites' light (pi/3 of the colour a cell, in radii squared), over the sphere's
+  // drawing summed in w units (R squared radii each)
+  rgb *= 1.0471976 * lum * n / (max(sum, 1e-6) * R * R);
+  let cov = 1.0 - smoothstep(0.98, 1.03, length(w));
+  return vec4f(mix(col * far, rgb, lod), mix(far * SPRITE_COVER, cov, lod));
 }
 fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   let px = i.geom.x;
   let lod = detailLOD(min(px, view.pointSize));
   if (lod <= 0.0) { return vec4f(i.col * far, far * SPRITE_COVER); }
+  if (org == 0u) { return siltColonyColor(i, p, far, lod); }
   let col = i.col;
   let lum = max(dot(col, SILT_LUMA), 1e-6);
   // rule 1: the outline ring until 6 px a radius, the full drawing in from 6 to 9 px; rule 3: its walls' colour
@@ -598,21 +636,12 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   // how much of its drawing the cell holds, in the drawing's units squared against radii (the twin's lobes squared,
   // halved for a pair; the filament's length)
   var area = unit * unit;
-  // the middle tier: the outline's distance (radii), or a colony cell's part evenly lit
+  // the middle tier: the outline's distance (radii)
   var sd = 1e9;
-  var even = 0.0;
   let uv = i.uv;
   switch (org) {
     case 0u: {
-      let pl = siltPlanes(i);
-      let dg = smoothstep(0.7, 0.95, i.neck.w);
-      L = siltColony(uv, ctx, pl.p, pl.n, dg);
-      var mine = select(0.0, 1.0, dot(uv, uv) < 1.0);
-      for (var q = 0u; q < pl.n; q++) { if (dot(uv, pl.p[q].xy) > pl.p[q].z) { mine = 0.0; } }
-      L.cov = mine;
-      sums.p += dg * ${F(SILT_SUMS.colony.dp)} * 8.0 / 9.0;
-      sums.s += dg * ${F(SILT_SUMS.colony.ds)} / 9.0;
-      even = mine;
+      // (drawn whole by its body's drawer below; never reached)
     }
     case 1u: {
       // the twin it makes with its partner (morph.x 1 paired, morph.y the partner's seed; bond 0 its offset): its half
@@ -691,10 +720,7 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   var rgbRing = vec3f(0.0);
   var covRing = 0.0;
   if (full < 1.0) {
-    if (org == 0u) {
-      rgbRing = col * (lightTo / lum) * even / 3.14159265;
-      covRing = even;
-    } else {
+    {
       let len = siltRingLen(org) * select(unit, sqrt(area), org == 1u) * select(1.0, area, org == 6u);
       rgbRing = wall * exp(-sd * sd / (2.0 * fl * fl)) * (lightTo / (max(dot(wall, SILT_LUMA), 1e-6) * max(len, 0.1) * fl * SILT_RT2PI));
       covRing = 0.5 * (1.0 - siltTanh(sd / fl));
@@ -732,6 +758,65 @@ fn siltOffset(index: u32, at: vec2f, px: f32) -> vec2f {
   return wrapd(drawnPosWith(q, st, has) - at) * view.ppu / px;
 }
 struct SiltBody { bonds: vec2u, morph: vec4f, has: bool };
+// A colonial sphere's body, as its cell ii sees it: a walk of its kind's cells joined by bonds (kept or keeping, up to
+// 48). Its drawer is the cell of lowest id; for the drawer, the sphere: its centre (the cells' mean, from ii, in ii's
+// radii), its radius (to the farthest cell's edge), its cells, and its best fed (up to 9, a quarter of its cells)
+// as daughter colonies at their places.
+struct SiltColony { drawer: bool, n: u32, c: vec2f, R: f32, kd: u32, d: array<vec2f, 9> };
+fn siltColonyBody(ii: u32, k: u32, at: vec2f, px: f32) -> SiltColony {
+  var o: SiltColony;
+  var seen: array<u32, 48>;
+  var off: array<vec2f, 48>;
+  seen[0] = ii;
+  off[0] = vec2f(0.0);
+  var n = 1u;
+  var h = 0u;
+  let me = parts[ii].id;
+  o.drawer = true;
+  while (h < n) {
+    let x = seen[h];
+    h++;
+    let inN = min(bondsIn[x * 5u], 4u);
+    for (var e = 0u; e < 2u + inN; e++) {
+      var y = 0xffffffffu;
+      if (e == 0u) { y = intent[x].z; } else if (e == 1u) { y = intent[x].w; } else { y = bondsIn[x * 5u + e - 1u]; }
+      if (y >= arrayLength(&parts) || y == x || parts[y].kind != k) { continue; }
+      var dup = false;
+      for (var m = 0u; m < n; m++) { dup = dup || seen[m] == y; }
+      if (dup || n >= 48u) { continue; }
+      seen[n] = y;
+      off[n] = siltOffset(y, at, px);
+      if (parts[y].id < me) { o.drawer = false; }
+      n++;
+    }
+  }
+  o.n = n;
+  if (!o.drawer) { return o; }
+  var c = vec2f(0.0);
+  for (var m = 0u; m < n; m++) { c += off[m]; }
+  c /= f32(n);
+  var R = 1.0;
+  for (var m = 0u; m < n; m++) { R = max(R, length(off[m] - c) + 1.0); }
+  o.c = c;
+  o.R = R;
+  // the best fed, in order (an insertion into the nine kept)
+  let kd = min(9u, n / 4u);
+  var en: array<f32, 9>;
+  for (var m = 0u; m < 9u; m++) { en[m] = -1e9; }
+  for (var m = 0u; m < n; m++) {
+    var e = parts[seen[m]].energy;
+    var at2 = off[m];
+    for (var q = 0u; q < kd; q++) {
+      if (e > en[q]) {
+        let te = en[q]; let ta = o.d[q];
+        en[q] = e; o.d[q] = at2;
+        e = te; at2 = ta;
+      }
+    }
+  }
+  o.kd = kd;
+  return o;
+}
 fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
   var b = SiltBody(vec2u(0u), vec4f(0.0), false);
   let NO = 0xffffffffu;

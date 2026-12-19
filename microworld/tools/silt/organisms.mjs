@@ -42,8 +42,7 @@ fn measure(org: u32, v: vec2f, seed: u32, px: f32, dg: f32) -> M {
   var m = M(siltZero(), 1e9);
   switch (org) {
     case 0u: {
-      var pl: array<vec3f, 9>;
-      m.l = siltColony(v, c, pl, 0u, dg);
+      // (a colonial sphere is drawn whole by its body's drawer, its light summed analytically: nothing to measure)
     }
     case 1u: { m.l = siltTwin(v, c); m.sd = siltTwinSD(v); }
     case 2u: { m.l = siltLens(v, c); m.sd = siltLensSD(v); }
