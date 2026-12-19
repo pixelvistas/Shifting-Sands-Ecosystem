@@ -577,11 +577,11 @@ export function createSpecimen(api) {
       setGlyph('pod', POD_GLYPH);
       setTags(null);
       setActs('pod', '');
-      // i18n: what a copepod is doing: resting (feeding at its mouth), hopping, or escaping (from a hand, or off dry sand)
-      const doing = dead ? tr('spec.pod.state.dead', 'dead') : q.state === 'escape' ? tr('spec.pod.state.escape', 'escaping') : q.state === 'hop' ? tr('spec.pod.state.hop', 'hopping') : tr('spec.pod.state.rest', 'resting');
+      // i18n: what a copepod is doing: cruising slowly between hops, hopping, or escaping (from a hand)
+      const doing = dead ? tr('spec.pod.state.dead', 'dead') : q.state === 'escape' ? tr('spec.pod.state.escape', 'escaping') : q.state === 'hop' ? tr('spec.pod.state.hop', 'hopping') : tr('spec.pod.state.rest', 'cruising');
       v += vital(tr('spec.vital.energy', 'Energy'), clamp(q.energy, 0, 1), 'sun', `${Math.round(q.energy * 100)}%`);
       if (!dead) v += `<div class="vital now"><span>${tr('spec.vital.now', 'Now')}</span><b>${doing}</b></div>`;
-      let s = `<p class="note">${tr('spec.pod.blurb', 'A copepod: a single animal, not grown from cells. It rests and feeds, hops toward the prey it senses (colonial spheres and ciliated spheres), and escapes from hands over the sand.')}</p>`;
+      let s = `<p class="note">${tr('spec.pod.blurb', 'A copepod: a single animal, not grown from cells. It cruises slowly in meandering curves, feeding at its mouth, hops now and then, turns toward the prey it senses (colonial spheres and ciliated spheres), and escapes from hands over the sand.')}</p>`;
       s += kv(tr('spec.pod.doing', 'Doing'), doing);
       s += kv(tr('spec.vital.energy', 'Energy'), `${Math.round(q.energy * 100)}%`);
       s += kv(tr('spec.pod.meals', 'Meals eaten'), fmt(q.meals));

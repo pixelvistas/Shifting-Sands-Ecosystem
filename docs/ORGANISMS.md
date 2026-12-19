@@ -134,7 +134,7 @@ The one animal. It cannot be grown from cells: it is a single creature drawn fro
 - **Tail:** four narrowing segments, ending in two short forks with long fine bristles.
 - **Legs:** four pairs of short strokes at the sides.
 - **Antennae:** two long, thin, jointed antennae with bristles at the tips; spread wide at rest, swept back along the body mid hop.
-- **Behaviour:** swims in sudden hops; a natural candidate to startle at hands over the sand.
+- **Behaviour:** cruises slowly in smooth, meandering curves, with sudden hops now and then along its heading; turns toward the prey it senses, away from hands hovering over the sand, from other copepods and from the shore, which it never crosses; a hand close over it startles it into an escape hop. In the microworld this is a steering agent in Reynolds' manner (`microworld/src/silt/copepod.js`).
 - **On the sand:** 7–10 mm long; along mat edges.
 
 ## 5. What the simulation must produce

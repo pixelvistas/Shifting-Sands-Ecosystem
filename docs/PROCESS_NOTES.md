@@ -1180,3 +1180,20 @@ The catalogue is now seven organisms: colonial sphere, twin jelly cell, lens, sp
 - Specimen panel: a click on a copepod (in the desktop window, the loupe or the page; it is tested before cells, along its body from mouth to tail fork) selects it. The panel shows "Copepod" with its energy, meals eaten, young laid, age, length and whether it is resting, hopping or escaping (an escape is a hop away from a hand or off dry sand). It follows the copepod while it lives, and the specimen close-up is centred on it. When it dies, the panel keeps its last record and says how long ago it died. Each copepod now keeps its age, young laid and escape state (`podRecord`).
 - The desktop window's camera does not follow a selected copepod, as it does not follow a selected cell.
 - Build: WGSL check without errors, page built, SILT compiled and linked. Not run, under the testing rule.
+
+## 2026-12-19: copepods as steering agents
+
+The copepod's motion (`microworld/src/silt/copepod.js`) is now a steering agent in the manner of Reynolds (1999, "Steering Behaviors for Autonomous Characters") [verify the reference before citing in the thesis], with the hops kept.
+
+- Continuous motion. Each copepod has a cruising velocity and a heading. Every step the steering forces (each a desired velocity minus the current one, weighted) are summed and limited to a maximum force (2.5 L/s², L a body length). The heading turns toward the resulting velocity at no more than 2.5 rad/s, and the cruising speed stays between 0.25 and 1 L/s (0.5 L/s nominal), so it never sits still and its heading is always defined.
+- Wander: a target on a circle of radius 1 L, 2 L ahead, moved round the circle by a random walk (2.5 rad/√s, so independent of the step length).
+- Seek: toward the centroid of the prey it senses, at 1.6 times its cruise (weight 1.5).
+- Herd: away from hands lower than 150 mm over the sand within 6 L plus the hand's size, more strongly the nearer they are.
+- Shore: it looks ahead along its heading (3 L, plus how far a burst still carries it); where that way crosses dry sand it steers toward the nearest way that stays wet (weight 4). A step from water onto dry sand is never taken, and stops a burst.
+- Separation: away from other copepods within 2.5 L.
+- Hops are bursts of thrust along the current heading that die away as exp(-t/τ), τ = 0.09 s, while the steering keeps turning it, so a hop changes no direction. A hop whose way would reach dry sand is shortened (to 3/4, 1/2 or 0.3) or waits.
+- A startle (a hand within 3 L plus its size, below 150 mm) stays an escape hop: the heading turns toward the way away from the hand at up to 12 rad/s, smoothly, and the burst fires once it points within 0.6 rad of it. A stranded copepod turns the same way toward the nearest water within an escape hop and bursts there.
+- The body and antennae are drawn along the heading, which follows the velocity; the antennae sweep back with a hop's burst only.
+- The specimen panel's state reads "cruising" (between hops), "hopping" or "escaping" (turning to escape, or in the escape hop).
+- `test/copepod.test.js` was rewritten for this motion: smooth turns, never still, the shore never crossed, a startle turning before its hop, steering toward prey, and the drawing along the heading. Its old drawing test referred to a function that no longer exists. Not run, under the testing rule.
+- Build: page built. Not run.

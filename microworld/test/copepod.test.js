@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCopepods, drawCopepods, mouth, POD, MM } from '../src/silt/copepod.js';
+import { createCopepods, podLooks, mouth, POD, MM } from '../src/silt/copepod.js';
 
 // a seeded generator, so each test runs the same
 const seeded = (s = 1) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -16,31 +16,57 @@ test('a new world places as many as the limit, in water', () => {
   assert.ok(L >= 7 * MM && L <= 10 * MM);
 });
 
-test('it hops: still between hops, moving during one, always in water', () => {
+const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+
+test('it cruises between hops, its heading turning smoothly, always in water', () => {
   const c = pool();
   c.setLimit(1);
   c.reset(() => [15, 10]);
   const q = c.list[0], start = [q.x, q.y];
-  let moved = 0;
+  let moved = 0, hopped = false, h0 = q.heading;
   for (let k = 0; k < 600; k++) {
     c.tick(1 / 60);
-    if (c.list[0]) assert.ok(c.list[0].x < 30, 'never on dry sand');
+    if (!c.list[0]) break;
+    assert.ok(q.x < 30, 'never on dry sand');
+    // never a sudden turn: within the escape turn rate at most (and the cruising rate unless escaping)
+    assert.ok(Math.abs(angleTo(h0, q.heading)) <= POD.turnRate / 60 + 1e-9, 'a smooth turn');
+    h0 = q.heading;
+    assert.ok(Math.hypot(q.cx, q.cy) >= POD.cruiseMin * q.len - 1e-9, 'never still');
+    if (q.burst > 0) hopped = true;
     moved = Math.max(moved, Math.hypot(q.x - start[0], q.y - start[1]));
   }
-  assert.ok(moved > q.len, `hopped (${moved})`);
+  assert.ok(hopped, 'it hopped');
+  assert.ok(moved > q.len, `moved (${moved})`);
 });
 
-test('a hand near it startles it away from the hand', () => {
+test('it turns before the shore and never crosses it', () => {
+  const c = pool();
+  c.setLimit(1);
+  c.reset(() => [28, 10]);
+  const q = c.list[0];
+  q.heading = 0; q.cx = POD.cruiseMax * q.len; q.cy = 0;
+  for (let k = 0; k < 20 * 60; k++) { c.tick(1 / 60); assert.ok(q.x < 30, 'never on dry sand'); }
+});
+
+test('a hand near it startles it: a smooth fast turn, then an escape hop away', () => {
   const c = pool();
   c.setLimit(1);
   c.reset(() => [15, 10]);
   const q = c.list[0];
   q.t = -100; // not due to hop on its own
-  c.tick(1 / 60, [{ x: q.x - 0.3, y: q.y, r: 0.2, mm: 40 }]);
-  assert.ok(q.vx > 0, 'thrust away from the hand');
+  q.heading = Math.PI; q.cx = -POD.cruise * q.len; q.cy = 0; // facing the hand
+  const hand = [{ x: q.x - 0.3, y: q.y, r: 0.2, mm: 40 }];
+  c.tick(1 / 60, hand);
+  assert.ok(q.flee, 'startled');
+  assert.equal(q.burst, 0, 'not yet: it turns first');
   const x0 = q.x;
-  for (let k = 0; k < 30; k++) c.tick(1 / 60);
-  assert.ok(q.x - x0 > POD.escape[0] * q.len * 0.8, 'an escape hop');
+  let h0 = q.heading;
+  for (let k = 0; k < 60; k++) {
+    c.tick(1 / 60, hand);
+    assert.ok(Math.abs(angleTo(h0, q.heading)) <= POD.escapeTurn / 60 + 1e-9, 'a smooth turn');
+    h0 = q.heading;
+  }
+  assert.ok(q.x - x0 > POD.escape[0] * q.len * 0.6, `an escape hop away (${(q.x - x0) / q.len} lengths)`);
 });
 
 test('it steers toward sensed prey and gains energy by meals', () => {
@@ -48,19 +74,19 @@ test('it steers toward sensed prey and gains energy by meals', () => {
   c.setLimit(1);
   c.reset(() => [15, 10]);
   const q = c.list[0];
-  q.t = 100; q.heading = Math.PI;
+  q.t = -100; q.heading = Math.PI; q.cx = -POD.cruise * q.len; q.cy = 0;
   c.sensed([{ meals: 2, sensed: 4, dx: 0, dy: 4 }]); // prey below it
   const e = q.energy;
   assert.ok(Math.abs(e - (0.6 + 2 * POD.meal)) < 1e-9);
-  c.tick(1 / 60);
-  assert.ok(q.vy > Math.abs(q.vx), 'hops toward the prey');
+  for (let k = 0; k < 90; k++) { c.tick(1 / 60); c.sensed([{ meals: 0, sensed: 4, dx: 0, dy: 4 }]); }
+  assert.ok(q.vy > Math.abs(q.vx), 'turned toward the prey');
 });
 
 test('starved, it dies; well fed, it lays a young one; none left, one comes in from the edge', () => {
   const c = pool();
   c.setLimit(2);
   c.reset(() => [15, 10]);
-  c.list[0].energy = 1; c.list[0].t = 100;
+  c.list[0].energy = 1; c.list[0].t = 100; c.list[0].heading = Math.PI; // a hop due, toward open water
   c.list.length = 1;
   c.tick(1 / 60);
   assert.equal(c.list.length, 2, 'laid one');
@@ -91,13 +117,17 @@ test('slots: each mouth at the front, its reach and sensing range', () => {
   assert.ok(Math.abs(s.reach - POD.reach * q.len) < 1e-12 && Math.abs(s.sense - POD.sense * q.len) < 1e-12);
 });
 
-test('drawn at every level of detail without errors, light conserved below the smallest spot', () => {
-  const calls = [];
-  const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...a) => calls.push([k, ...a])), set: (o, k, v) => { o[k] = v; if (k === 'lineWidth') assert.ok(v >= 0.35); return true; } });
+test('drawn along its heading, the antennae swept back only by a hop', () => {
   const c = pool();
   c.setLimit(1);
   c.reset(() => [15, 10]);
-  for (const ppx of [2, 10, 40, 400]) drawCopepods(g, c.list, (x, y) => [x * ppx, y * ppx], ppx, 1);
-  assert.ok(calls.some((c) => c[0] === 'arc'));
-  assert.ok(calls.filter((c) => c[0] === 'stroke').length > 40);
+  const q = c.list[0];
+  q.t = -100;
+  c.tick(1 / 60);
+  const [rest] = podLooks(c.list);
+  assert.equal(rest.heading, q.heading);
+  assert.equal(rest.sweep, 0, 'cruising: antennae spread');
+  q.t = 100; q.heading = Math.PI;
+  c.tick(1 / 60);
+  assert.ok(podLooks(c.list)[0].sweep > 0.5, 'hopping: swept back');
 });
