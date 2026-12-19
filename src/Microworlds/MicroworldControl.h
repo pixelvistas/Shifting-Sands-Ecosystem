@@ -28,6 +28,14 @@ public:
 	// the sand comes from; waterChosen is set when the water level is moved by hand.
 	void drawGui(const char* sourceText, bool& waterChosen);
 
+	// Sculpting the test sandbox (no Kinect), set by the caller; empty: the sand is not editable here.
+	// sculpt: a brush stroke at uv (0..1 over the preview), sign +1 raises and -1 digs, for dt seconds.
+	std::function<void(glm::vec2 uv, float sign, float dt)> sculpt;
+	// Level the sand again (and the water back to its default).
+	std::function<void()> resetSand;
+	// The water level back to its default, from the sand (the sand's median height plus 10 mm).
+	std::function<void()> waterDefault;
+
 	bool connected() const { return bridge && bridge->clients() > 0; }
 
 private:

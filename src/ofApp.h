@@ -90,7 +90,13 @@ private:
 	// the calibrated Kinect surface in projector space, or the test terrain without a Kinect
 	SandBridge sandBridge;
 	ofFbo sandHeightFbo;
-	bool sandWaterChosen = false;   // the water level was set by hand (else the colour map's sea level)
+	bool sandWaterChosen = false;   // the water level was set by hand (else the default from the sand)
+	bool waterDefaultPending = true; // the default water level is to be set from the sand's next frame
+	bool lastSandFromKinect = false;
+	float lastSandMinMm = 0, lastSandMaxMm = 0;
+	static constexpr float WaterAboveMedianMm = 10.0f;  // the default water: the sand's median height plus this
+	static constexpr float SculptRadiusMm = 40.0f;      // the test sandbox's brush
+	static constexpr float SculptRateMmPerS = 60.0f;    // how fast it raises or digs at its centre
 	bool sandFromKinect = false;
 	void updateSandBridge();
 	// The Microworld window: the microworld program's controls, and the sand bridge

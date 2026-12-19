@@ -94,7 +94,7 @@ void ofApp::setup() {
 	tidePool.setWindows(ofGetCurrentWindow().get(), projWindow.get());
 	tidePool.setup(Microworlds::DefaultDomainMm);
 	tidePool.setTerrain(testTerrain.texture());
-	tidePool.setEmitter(testTerrain.channelHead(), testTerrain.channelDirection());
+	tidePool.setEmitter(testTerrain.emitterHead(), testTerrain.emitterDirection());
 
 	// The sand bridge: a height map at 160 texels across, with the projector's aspect
 	{
@@ -111,6 +111,17 @@ void ofApp::setup() {
 		sandHeightFbo.allocate(fs);
 		// bin/data/../.. is the repository, where tools/microworld/start.* lives
 		microworldControl.setup(&sandBridge, ofFilePath::getAbsolutePath(ofToDataPath("../..", true)));
+		// Without a Kinect the test sandbox is sculpted on the Sand preview: a soft brush, raising or digging
+		microworldControl.sculpt = [this](glm::vec2 uv, float sign, float dt) {
+			if (sandFromKinect) return;
+			const ofRectangle& d = Microworlds::DefaultDomainMm;
+			testTerrain.sculpt(d.x + uv.x * d.width, d.y + uv.y * d.height, SculptRadiusMm, sign * SculptRateMmPerS * std::min(dt, 0.1f));
+		};
+		microworldControl.resetSand = [this]() {
+			testTerrain.reset();
+			waterDefaultPending = true;
+		};
+		microworldControl.waterDefault = [this]() { waterDefaultPending = true; };
 	}
 }
 
@@ -134,8 +145,8 @@ void ofApp::updateSandBridge()
 				raw[(size_t)y * bw + x] = v < -1e8f ? NAN : v;
 			}
 		extent = glm::vec2(projWindow->getWidth(), projWindow->getHeight());
-		if (!sandWaterChosen && maxMm > minMm)
-			sandBridge.params.water = ofClamp((seaMm - minMm) / (maxMm - minMm), 0.0f, 1.0f);
+		// a new calibration (or base plane) sets the water anew from the sand
+		if (kinectProjector->isCalibrationUpdated() || kinectProjector->isBasePlaneUpdated()) waterDefaultPending = true;
 	} else {
 		// No Kinect: the test terrain over its domain, which has the projector's aspect
 		const ofRectangle& d = Microworlds::DefaultDomainMm;
@@ -145,6 +156,26 @@ void ofApp::updateSandBridge()
 		minMm = Microworlds::MinHeightMm;
 		maxMm = Microworlds::MaxHeightMm;
 		extent = glm::vec2(d.width, d.height);
+	}
+	// The default water level comes from the sand itself, as in the AR sandbox: just above flat sand (its median
+	// height plus WaterAboveMedianMm), so flat sand is mostly water with only its highest bumps dry. It is set on
+	// start, after calibration, when the sand's source or range changes and after Reset, then held at that height,
+	// so building up makes land and digging makes deeper water. A level chosen by hand overrides it.
+	if (sandFromKinect != lastSandFromKinect || minMm != lastSandMinMm || maxMm != lastSandMaxMm) waterDefaultPending = true;
+	lastSandFromKinect = sandFromKinect;
+	lastSandMinMm = minMm;
+	lastSandMaxMm = maxMm;
+	if (waterDefaultPending && !sandWaterChosen && maxMm > minMm) {
+		std::vector<float> h;
+		h.reserve(raw.size());
+		for (float v : raw)
+			if (std::isfinite(v)) h.push_back(v);
+		if (!h.empty()) {
+			std::nth_element(h.begin(), h.begin() + h.size() / 2, h.end());
+			const float waterMm = h[h.size() / 2] + WaterAboveMedianMm;
+			sandBridge.params.water = ofClamp((waterMm - minMm) / (maxMm - minMm), 0.0f, 1.0f);
+			waterDefaultPending = false;
+		}
 	}
 	sandBridge.submit(raw, minMm, maxMm, extent, ofGetElapsedTimef());
 }

@@ -233,6 +233,28 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 		if (ImGui::SliderFloat("Water level", &bridge->params.water, 0.0f, 1.0f, "%.3f")) waterChosen = true;
 		ImGui::SameLine();
 		ImGui::TextDisabled("%.0f mm", bridge->rangeMinMm() + bridge->params.water * range);
+		if (waterDefault) {
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!waterChosen);
+			if (ImGui::SmallButton("Default")) {
+				waterChosen = false;
+				waterDefault();
+			}
+			ImGui::EndDisabled();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+				ImGui::SetTooltip("The water just above flat sand: the sand's median height plus 10 mm,\n"
+				                  "set on start, after calibration and after Reset, then held at that height.");
+		}
+		if (sculpt) {
+			ImGui::TextDisabled("Sculpt: left-drag on the preview raises sand, right-drag digs.");
+			if (resetSand) {
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Reset sand")) {
+					waterChosen = false;
+					resetSand();
+				}
+			}
+		}
 		ImGui::Text("Hands: %d", (int)bridge->hands().size());
 		ImGui::SameLine();
 		ImGui::Checkbox("Test hand on the preview", &testHand);
@@ -248,7 +270,7 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 			ImGui::Image(ImTextureRef((ImTextureID)(uintptr_t)t.getTextureData().textureID), size);
 			// (an invisible button over it, so a press is the test hand's and does not move the window)
 			ImGui::SetCursorScreenPos(at);
-			ImGui::InvisibleButton("##preview", size);
+			ImGui::InvisibleButton("##preview", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
 			over = ImGui::IsItemHovered();
 			pressed = ImGui::IsItemActive();
 			// the hands found, and the test hand: the palm's size, the fingertip (green: touching)
@@ -267,7 +289,14 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 			const ImVec2 mp = ImGui::GetMousePos();
 			m = glm::clamp(glm::vec2((mp.x - at.x) / size.x, (mp.y - at.y) / size.y), glm::vec2(0.0f), glm::vec2(1.0f));
 		}
-		bridge->setTestHand(test, m, test && pressed);
+		bridge->setTestHand(test, m, test && pressed && ImGui::IsMouseDown(ImGuiMouseButton_Left));
+		// sculpting the test sandbox: a drag that began on the preview (left raises, right digs)
+		if (sculpt && !testHand && pressed) {
+			const ImVec2 mp = ImGui::GetMousePos();
+			const glm::vec2 uv((mp.x - at.x) / size.x, (mp.y - at.y) / size.y);
+			const float sign = ImGui::IsMouseDown(ImGuiMouseButton_Right) ? -1.0f : 1.0f;
+			if (uv.x >= 0 && uv.x <= 1 && uv.y >= 0 && uv.y <= 1) sculpt(uv, sign, ImGui::GetIO().DeltaTime);
+		}
 		if (ImGui::TreeNode("Filter")) {
 			auto& p = bridge->params;
 			ImGui::SliderFloat("Smoothing", &p.smoothing, 0.02f, 1.0f, "%.2f");
