@@ -1111,6 +1111,10 @@ ${w ? '' : '    if (sim.hand.more.y > 0.0) { handCut(i, kept, p.pos); }'}
       dn2 -= world * round(dn2 * invWorld);
       d2 = length(dn2);
     }
+    // SILT: a bond stretched past two cell diameters (four radii of the larger cell) breaks, so no thread spans open
+    // water (siltBondLong draws none past it either)
+    if (n1 != NONE && d1 > siltBondMax(g.size, genomes[sortedFull[n1].kind].size)) { n1 = NONE; d1 = 1e9; }
+    if (n2 != NONE && d2 > siltBondMax(g.size, genomes[sortedFull[n2].kind].size)) { n2 = NONE; d2 = 1e9; }
   }
   let keep1 = n1 != NONE; let keep2 = n2 != NONE;
 ` : /* wgsl */ `  let so = i * SENSE_W;
@@ -1314,7 +1318,7 @@ ${scan ? `  let walled = select(JELLY_WALL, 0u, (sortedLite[i].kr & JELLY_PIERCE
           wsum += w;
         }
         // (a free bond slot may take it up: asked at the pair's end, below, where less is held)
-        join = bonding && !tree && !siltTwin && qk == p.kind && j != n1 && j != n2 && (q.kr & ((1u << 13u) | (1u << 15u))) == 0u && ((!keep1 && r < d1) || (!keep2 && r < d2));
+        join = bonding && !tree && !siltTwin && qk == p.kind && r < siltBondMax(g.size, g.size) && j != n1 && j != n2 && (q.kr & ((1u << 13u) | (1u << 15u))) == 0u && ((!keep1 && r < d1) || (!keep2 && r < d2));
       }
       if (seekHunt && r < EAT_R && qk != p.kind && (q.kr & ((1u << 13u) | walled)) == 0u) {
         // how far its signature is from this cell's: |s - my|^2
@@ -3389,6 +3393,8 @@ fn keepBond(i: u32, j: u32, p: Particle) -> u32 {
 // Whether a cell of this one's species may take up a free bond slot to j: j is bonded to one of its
 // partners (mine: those it keeps, then those that keep it), closing a triangle in the tissue, or
 // neither has a partner yet (two free cells start a body). Strangers' bodies do not fuse.
+// SILT: the longest a bond between cells of these sizes holds (and forms at): two diameters of the larger cell
+fn siltBondMax(a: f32, b: f32) -> f32 { return 0.34 * max(a, b); }
 // SILT: whether cell i's body (its kind's cells joined to it by bonds, kept or keeping) holds SILT_COLONY_MAX cells
 // already: a walk of the body, stopped once it has found that many
 fn siltBodyFull(i: u32, k: u32) -> bool {
