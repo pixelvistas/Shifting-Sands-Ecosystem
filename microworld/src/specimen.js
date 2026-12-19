@@ -319,8 +319,8 @@ export function createSpecimen(api) {
   const glyphEl = $('glyph');
   function setGlyph(key, html) { if (glyphEl.dataset.k !== key) { glyphEl.dataset.k = key; glyphEl.innerHTML = html; } }
   const speciesGlyph = (g) => setGlyph(`sp${g.serial}`, sigilSVG(songOf(g).v, g, { size: 40 }));
-  // SILT: a copepod's emblem, in its orange (the catalogue's founder colour): its body, tail and antennae
-  const POD_GLYPH = '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><g fill="none" stroke="#e08a4f" stroke-width="1.6" stroke-linecap="round"><ellipse cx="17" cy="20" rx="8" ry="5"/><path d="M25 20h8M33 20l3-3M33 20l3 3M10 18C6 12 4 9 2 7M10 22C6 28 4 31 2 33"/></g></svg>'; // i18n-ignore (an SVG)
+  // SILT: a copepod's emblem, in its founders' shell colour (src/silt/copepod.js): its body, tail and antennae
+  const POD_GLYPH = '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><g fill="none" stroke="#7db0c9" stroke-width="1.6" stroke-linecap="round"><ellipse cx="17" cy="20" rx="8" ry="5"/><path d="M25 20h8M33 20l3-3M33 20l3 3M10 18C6 12 4 9 2 7M10 22C6 28 4 31 2 33"/></g></svg>'; // i18n-ignore (an SVG)
   const plainGlyph = (shape, col) => setGlyph(`g${shape}:${col}`, `<img alt="" src="${glyphURL(shape, col)}">`);
 
   // ------------------------------------------------------------ song
@@ -589,7 +589,23 @@ export function createSpecimen(api) {
       s += kv(tr('spec.vital.age', 'Age'), fmtDur(q.age));
       // i18n: a copepod's length, mouth to tail fork, in millimetres ({mm} a number)
       s += kv(tr('spec.pod.length', 'Length'), tr('spec.pod.length-mm', '{mm} mm', { mm: q.mm.toFixed(1) }));
+      // i18n: a copepod's generation: 0 a founder, a young one its parent's + 1
+      s += kv(tr('spec.pod.generation', 'Generation'), fmt(q.gen ?? 0));
       flow.push(['state', tr('spec.pod.tab', 'Copepod'), blk('', s)]);
+      // its genes: its four colours as swatches (its colour genes, which carry no function), and its five functional
+      // genes as labelled bars (0 to 1)
+      if (q.genes) {
+        const srgb = (c) => c.map((x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
+        // i18n: a copepod's colour genes: its shell (outline, antennae, tail), interior, pigment (the star near its head)
+        // and light (its spots and startle cloud)
+        const cn = { shell: tr('gene.pod.shell', 'shell'), inner: tr('gene.pod.inner', 'interior'), pigment: tr('gene.pod.pigment', 'pigment'), light: tr('gene.pod.light', 'light') };
+        let g = `<div class="pod-swatches">${Object.entries(q.colours || {}).map(([k, c]) => `<span class="pod-sw"><i style="background:${cssRgb(srgb(c))}"></i>${cn[k] ?? k}</span>`).join('')}</div>`;
+        // i18n: a copepod's functional genes, as in the census (each a bar, 0 to 1)
+        const gn = { size: tr('gene.pod.size', 'size'), sense: tr('gene.pod.sense', 'sense'), flash: tr('gene.pod.flash', 'flash'), thrust: tr('gene.pod.thrust', 'thrust'), store: tr('gene.pod.store', 'store') };
+        for (const k of ['size', 'sense', 'flash', 'thrust', 'store']) g += trait(gn[k], q.genes[k], 0, 1, q.genes[k].toFixed(2));
+        // i18n: the block of a copepod's genes
+        flow.push(['genes', tr('spec.pod.genes', 'Genes'), blk('', g)]);
+      }
     } else if (spView != null) {
       const life = api.life();
       const sp = life.reg.get(spView);

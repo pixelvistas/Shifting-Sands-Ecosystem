@@ -31,7 +31,7 @@ import { Director } from './director.js';
 import { Notes } from './notes.js';
 import { createNoteView } from './noteview.js';
 import { NoteCanvas } from './gpunotes.js';
-import { createCopepods, podLooks, podRecord, POD_COLOURS } from './silt/copepod.js';
+import { createCopepods, podLooks, podClouds, podRecord, GENES } from './silt/copepod.js';
 import { createChronicler, watchMap, durWords } from './chronicler.js';
 import { earned, reached, worthy, worldFacts, createPacer, PACE, EVENT_BITS } from './achievements.js';
 import { createCards, strangerCard, PORTRAIT_BOX, PORTRAIT_SHOWN, CARD_SCALE, CARD_W, CARD_H } from './card.js';
@@ -4714,9 +4714,23 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (!line) return;
     line.hidden = false;
     const list = copepods.list, n = list.length;
-    const mean = n ? list.reduce((s, q) => s + Math.max(0, q.energy), 0) / n : 0;
+    const mean = n ? list.reduce((s, q) => s + Math.max(0, q.energy) / (q.emax || 1), 0) / n : 0;
     // i18n: the census's Copepods line: {n} how many live, {pct} their average energy (a percentage of full)
     setText('pods-sum', n ? tr('census.copepods.sum', '{n, number} alive · average energy {pct}%', { n, pct: Math.round(mean * 100) }) : tr('census.copepods.none', 'none alive'));
+    // ... and the population's average of each functional gene (0 to 1), so a drift shows over a day
+    const avg = (k) => (n ? list.reduce((s, q) => s + (q.genes?.[k] ?? 0.5), 0) / n : 0).toFixed(2);
+    const name = podGeneNames();
+    // i18n: the census's copepod genes: the population's average of each functional gene ({v} a number, 0 to 1)
+    setText('pods-genes', n ? GENES.map((k) => tr('census.copepods.gene', '{gene} {v}', { gene: name[k], v: avg(k) })).join(' · ') : '');
+  }
+  // the copepod's functional genes' names (the census and the specimen panel)
+  function podGeneNames() {
+    return {
+      // i18n: a copepod's functional genes: its body's size, how far it senses prey, its light (spots, startle cloud and
+      // escape), its hops' thrust, and the energy it stores
+      size: tr('gene.pod.size', 'size'), sense: tr('gene.pod.sense', 'sense'), flash: tr('gene.pod.flash', 'flash'),
+      thrust: tr('gene.pod.thrust', 'thrust'), store: tr('gene.pod.store', 'store'),
+    };
   }
   // each frame: a new world's copepods placed, their simulated seconds, and their mouths handed to the engine
   function podTick(dt) {
@@ -7721,7 +7735,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // SILT's copepods: their simulated seconds this frame, and what the engine's copepod pass draws of them
       if (copepods) {
         podTick(state.phase === 'running' && !state.paused && step.steps ? step.dt * step.steps : 0);
-        eng.setPodLooks(podLooks(copepods.list), POD_COLOURS);
+        eng.setPodLooks(podLooks(copepods.list), podClouds(copepods.list));
         podFollow();
         podCensus(now);
       }

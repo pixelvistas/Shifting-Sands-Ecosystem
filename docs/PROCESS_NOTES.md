@@ -1260,3 +1260,32 @@ Check (granted for this task): the headless swim (cruise 0.5 lengths/s, a hop ev
 bend 8.0° (limit 8°), largest tail bend 25.0° (limit 25°), largest antenna joint bend 35.0° from rest (limit 35°), no
 joint outside its range in any frame, each antenna wholly on its own side in 600/600 frames, and the tail behind the
 head in 600/600 frames (nearest 0.49 lengths behind).
+
+## 2026-12-19: copepods evolve, and their look shows it
+
+Copepods now carry five functional genes (size, sense, flash, thrust, store) and four colour genes (shell, inner,
+pigment, light), each 0 to 1, founders 0.5, inherited with a normal deviate of 0.05 a generation, clamped to 0..1,
+with a generation count (founders 0). Benefits and costs as specified (`microworld/src/silt/copepod.js`, `traits`;
+`docs/ORGANISMS.md`, Copepod). The copepod's look was rebuilt after Shelby's reference
+(`docs/lookdev/organisms/copepod_reference.png`): a scalloped elliptical prosome with a mottled interior, oil drops
+and a pigment star; luminous side spots; a tail of five rings with glowing cores; fans of bristles on the fork;
+antennae with spines and feathered tips; ringed dark eyes; and a cloud of light left by a startle. Legs are no longer
+drawn. The drawing reads each copepod's genes and colours every frame (`podLooks`, `podClouds`, packed by
+`packPodDraw`; `siltPodWGSL` in `microworld/src/silt/organisms.js`), and the clouds are drawn as their own instances
+in the copepod pass, behind the copepods. The specimen panel shows a copepod's colour swatches, its five genes as bars
+and its generation; the census line shows the population's average of each functional gene.
+
+Gene scales are clamped so the extremes keep the reference's body plan: the antennae scale from their roots, which
+sit ahead of and outside the eyes, so they never touch them; every drawn feature lies within the copepod's quad
+(its points' reach plus 0.3 lengths).
+
+Where the specified ranges and "founders 0.5 reproduces today's values" disagree, the ranges were followed. At 0.5 a
+founder is 9.5 mm long (before: 7 to 10 mm at random), senses 5.5 lengths (before: 5), escapes 6 lengths (before: 4
+to 6), hops 1.3 times as far as before, and stores up to 1.2 (before: 1). Its drain at 0.5 equals POD.drain, as
+before.
+
+Sheet (rendered for this task, as asked): `docs/lookdev/organisms/copepod_genes.png`, a founder (startled) and each
+functional gene at 0 and at 1 (the others at 0.5), drawn by the copepod pass's own `fsPod` in headless Chromium's
+WebGPU (`microworld/tools/silt/copepod_genes.mjs`, laid out by `copepod_sheet.py`) beside the reference. A Gaussian
+glow in the layout stands in for the bloom pass, which is not part of `fsPod`. The unit tests in
+`microworld/test/copepod.test.js` were updated to the genes but not run (testing rule).

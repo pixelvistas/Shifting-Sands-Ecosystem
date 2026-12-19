@@ -43,13 +43,22 @@ export const ANT_S = 3 * (ANT - 1) + 1;
 export const LEG_S = 3 * (LEG - 1) + 1;
 // a copepod's points (vec2 each) in the pass's storage: the spine (xy, then r), antennae, legs, fork (base, tip, end
 // a side), eyes
+// a side), eyes; then the tail's rings (RINGS centres and one point holding their radius), the luminous spots (SPOTS:
+// a pair at each segment of the prosome), the oil drops (DROPS places; how many are drawn is its store gene's) and the
+// pigment star's centre
+export const RINGS = 5, SPOTS = 8, DROPS = 6;
 export const P_SPINE = 0, P_ANT = 2 * SPINE, P_LEG = P_ANT + 2 * ANT_S, P_FORK = P_LEG + 2 * LEGS * LEG_S, P_EYE = P_FORK + 6;
-export const POD_PTS = P_EYE + 2;
+export const P_RING = P_EYE + 2, P_SPOT = P_RING + RINGS + 1, P_DROP = P_SPOT + SPOTS, P_STAR = P_DROP + DROPS;
+export const POD_PTS = P_STAR + 1;
 
 export const BODY = {
   // the spine's places along the body, and the tail's half-widths (lengths; the prosome's follow its egg shape)
-  spineU: [0.36, 0.24, 0.12, 0.0, -0.08, -0.13, -0.19, -0.245, -0.29],
-  tailR: [0.048, 0.041, 0.035, 0.029],
+  // (the reference's proportions: the prosome a long ellipse 0.6 of the length, the tail a column of five rings 0.27,
+  // the fork's fans the rest)
+  spineU: [0.36, 0.24, 0.12, 0.0, -0.08, -0.19, -0.26, -0.33, -0.41],
+  tailR: [0.045, 0.043, 0.041, 0.039],
+  ringR: 0.045,          // a tail ring's radius
+  forkLen: 0.13,         // the fork's bristles (lengths), at a thrust gene of 0.5 (times 0.7 to 1.4 by it)
   legU: [0.08, 0.15, 0.22, 0.29],
   legAt: [2, 2, 1, 1],   // the spine node each pair of legs hangs from
   legLen: 0.045,         // each leg link
@@ -82,11 +91,14 @@ export const BODY = {
 
 const plumpOf = (g) => 1.35 + (1 - 1.35) * g;
 const tailOf = (g) => 0.6 + 0.4 * g;
-// the prosome's half-width at u (a long egg), as the catalogue's drawing has it
+// the prosome's half-width at u (a long ellipse, as the reference has it: its front at 0.44, its back at -0.15)
 function halfAt(u) {
-  const tt = Math.min(1, Math.max(0, (u + 0.08) / 0.56));
-  return 0.16 * Math.sqrt(Math.max(4 * tt * (1 - tt) * (0.55 + 0.45 * tt) / 0.62, 0));
+  return 0.13 * Math.sqrt(Math.max(0, 1 - ((u - 0.15) / 0.27) ** 2));
 }
+// its genes' scales of its drawing (clamped: even the extremes keep the reference's body plan): its antennae's length
+// (sense) and its fork's fans (thrust)
+export const antScale = (genes) => 0.75 + 0.5 * Math.min(1, Math.max(0, genes?.sense ?? 0.5));
+export const fanScale = (genes) => 0.7 + 0.7 * Math.min(1, Math.max(0, genes?.thrust ?? 0.5));
 
 // The chains: each a list of node indices whose first two give the reference direction for the first joint (the
 // links are between the nodes after the first); the spine's own chain links all its nodes.
@@ -134,7 +146,7 @@ CHAINS.forEach((c, ci) => {
  * spine's half-widths. g its growth; m its muscles { leg (extra sweep back, rad, a side's legs by pair: [k]), fold (0 to 1),
  * bend (the spine's extra bend by node, rad) }.
  */
-export function restShape(g = 1, m = null) {
+export function restShape(g = 1, m = null, genes = null) {
   const plump = plumpOf(g), ts = tailOf(g);
   const pos = new Float64Array(2 * NODES), rad = new Float64Array(SPINE);
   const h = BODY.spineU[0];
@@ -142,20 +154,23 @@ export function restShape(g = 1, m = null) {
   for (let i = 0; i < SPINE; i++) {
     const u = i < 5 ? BODY.spineU[i] : BODY.spineU[4] + (BODY.spineU[i] - BODY.spineU[4]) * ts;
     pos[2 * i] = u - h; pos[2 * i + 1] = 0;
-    rad[i] = i < 5 ? Math.max(0.06, halfAt(BODY.spineU[i]) * 0.97) * plump : BODY.tailR[i - 5] * (1.2 + (1 - 1.2) * g);
+    rad[i] = i < 5 ? Math.max(0.06, halfAt(BODY.spineU[i])) * plump : BODY.tailR[i - 5] * (1.2 + (1 - 1.2) * g);
   }
-  // the antennae: along the catalogue's curve, spread at rest, folded toward the swept pose by the stroke
-  const fold = m ? Math.min(1, m.fold) : 0;
+  // the antennae: from the head's front corners out to the sides in a gentle arc, their tips a little ahead of their
+  // roots (the reference's), spread at rest and folded toward the swept pose by the stroke; their length by its sense
+  // gene
+  const fold = m ? Math.min(1, m.fold) : 0, as = antScale(genes);
   for (let s = 0; s < 2; s++) {
     const sd = s ? 1 : -1;
-    const p0 = [0.40, sd * 0.07 * plump];
-    const p2 = [0.45 + (-0.45 - 0.45) * fold, sd * (0.95 + (0.32 - 0.95) * fold)];
-    const p1 = [p0[0] + (1 - fold) * 0.15 + fold * 0.05, p0[1] + sd * ((1 - fold) * 0.45 + fold * 0.28)];
+    const p0 = [0.41, sd * 0.075 * plump];
+    const p2 = [0.74 + (-0.45 - 0.74) * fold, sd * (1.05 + (0.32 - 1.05) * fold)];
+    const p1 = [0.70 + (0.46 - 0.70) * fold, sd * (0.42 + (0.28 - 0.42) * fold)];
     for (let j = 0; j < ANT; j++) {
       const t = j / (ANT - 1), a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
       const i = I_ANT + s * ANT + j;
-      pos[2 * i] = a * p0[0] + b * p1[0] + c * p2[0] - h;
-      pos[2 * i + 1] = a * p0[1] + b * p1[1] + c * p2[1];
+      const u = a * p0[0] + b * p1[0] + c * p2[0], v = a * p0[1] + b * p1[1] + c * p2[1];
+      pos[2 * i] = p0[0] + (u - p0[0]) * as - h;
+      pos[2 * i + 1] = p0[1] + (v - p0[1]) * as;
     }
   }
   // the legs: from the body's edge, out and back, swept further by the stroke
@@ -171,11 +186,13 @@ export function restShape(g = 1, m = null) {
       pos[2 * (base + j)] = x; pos[2 * (base + j) + 1] = y;
     }
   }
-  // the fork: from the last tail segment, its tip, then its bristles' end
+  // the fork: from the last tail segment, a short stub a side, then its fan of bristles, the two fans diverging
+  // (their bristles' length by its thrust gene; a young one's shorter)
+  const fl = BODY.forkLen * fanScale(genes) * ts;
   for (let s = 0; s < 2; s++) {
     const sd = s ? 1 : -1, i = I_FORK + s * FORK, e = pos[2 * (SPINE - 1)];
-    pos[2 * i] = e - 0.06 * ts; pos[2 * i + 1] = sd * 0.04;
-    pos[2 * (i + 1)] = e - 0.33 * ts; pos[2 * (i + 1) + 1] = sd * 0.12;
+    pos[2 * i] = e - 0.03 * ts; pos[2 * i + 1] = sd * 0.014;
+    pos[2 * (i + 1)] = pos[2 * i] - fl * Math.cos(0.26); pos[2 * (i + 1) + 1] = pos[2 * i + 1] + sd * fl * Math.sin(0.26);
   }
   return { pos, rad };
 }
@@ -184,7 +201,7 @@ const angle = (ax, ay, bx, by) => Math.atan2(ax * by - ay * bx, ax * bx + ay * b
 
 /** A new body for q (its head at q.x, q.y, facing q.heading, q.len long, growth q.grow): its nodes at rest. */
 export function createBody(q) {
-  const { pos } = restShape(q.grow ?? 1);
+  const { pos } = restShape(q.grow ?? 1, null, q.genes);
   const x = new Float64Array(2 * NODES), c = Math.cos(q.heading), s = Math.sin(q.heading);
   for (let i = 0; i < NODES; i++) {
     const u = pos[2 * i] * q.len, v = pos[2 * i + 1] * q.len;
@@ -291,7 +308,7 @@ export function stepBody(b, q, hx, hy, dt, heading = q.heading) {
   if (!(dt > 0)) return;
   const n = Math.max(1, Math.min(8, Math.ceil(dt / BODY.sub))), h = dt / n;
   const m = muscles(b);
-  const { pos } = restShape(q.grow ?? 1, m);
+  const { pos } = restShape(q.grow ?? 1, m, q.genes);
   const L = q.len;
   // the rest lengths and angles of this step's rest shape (the spine's bent by its muscles)
   const rest = LINKS.map(([i, j]) => Math.hypot(pos[2 * j] - pos[2 * i], pos[2 * j + 1] - pos[2 * i + 1]) * L);
@@ -459,9 +476,42 @@ export function podDrawPoints(b, q) {
   for (let k = 0; k < 2 * LEGS * LEG_S; k++) put(P_LEG + k, legs[2 * k], legs[2 * k + 1]);
   for (let k = 0; k < 6; k++) put(P_FORK + k, fork[2 * k], fork[2 * k + 1]);
   put(P_EYE, eyes[0], eyes[1]); put(P_EYE + 1, eyes[2], eyes[3]);
+  // a place on its body: f along the spine (a node's index, fractional) and v across it (a share of its half-width
+  // there, + to its left)
+  const plump = 1.35 + (1 - 1.35) * (q.grow ?? 1);
+  const along = (f, v) => {
+    const i = Math.max(0, Math.min(SPINE - 2, Math.floor(f))), t = f - i;
+    const ax = x[2 * i], ay = x[2 * i + 1], bx = x[2 * i + 2], by = x[2 * i + 3];
+    const ex = ax - bx, ey = ay - by, el = Math.hypot(ex, ey) || 1;
+    const r = (rad[i] + (rad[i + 1] - rad[i]) * t) * L;
+    return [ax + (bx - ax) * t - (ey / el) * v * r, ay + (by - ay) * t + (ex / el) * v * r];
+  };
+  // the tail's rings: RINGS evenly along the tail, from just behind the prosome to its last node
+  const tail = [[x[8], x[9]]];
+  for (let i = 5; i < SPINE; i++) tail.push([x[2 * i], x[2 * i + 1]]);
+  const segL = tail.slice(1).map((p, k) => Math.hypot(p[0] - tail[k][0], p[1] - tail[k][1]));
+  const total = segL.reduce((a, b) => a + b, 0), rr = BODY.ringR * plump * L, s0 = Math.min(total * 0.5, (rad[4] * 0.7) * L + rr);
+  for (let k = 0; k < RINGS; k++) {
+    let d = s0 + ((total - s0) * k) / (RINGS - 1), j = 0;
+    while (j < segL.length - 1 && d > segL[j]) { d -= segL[j]; j++; }
+    const t = segL[j] > 0 ? Math.min(1, d / segL[j]) : 0;
+    put(P_RING + k, tail[j][0] + (tail[j + 1][0] - tail[j][0]) * t, tail[j][1] + (tail[j + 1][1] - tail[j][1]) * t);
+  }
+  out[2 * (P_RING + RINGS)] = BODY.ringR * plump;
+  // its luminous spots: a pair at the side of each segment of the prosome, on its outline
+  for (let k = 0; k < SPOTS / 2; k++) for (let s = 0; s < 2; s++) { const p = along(1.15 + k * 0.9, (s ? 1 : -1) * 0.82); put(P_SPOT + 2 * k + s, p[0], p[1]); }
+  // its oil drops' places, fixed for it (its seed): within the middle of its prosome
+  let h = (q.seed >>> 0) || 1;
+  const rnd = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  for (let k = 0; k < DROPS; k++) { const p = along(1.1 + 2.6 * rnd(), (2 * rnd() - 1) * 0.55); put(P_DROP + k, p[0], p[1]); }
+  // the pigment star: behind its eyes, on its axis
+  { const p = along(0.55, 0); put(P_STAR, p[0], p[1]); }
   // (plus the body's half-width, up to 0.24 on a young one, and the bristles beyond the last points)
   return { cx, cy, reach: reach + 0.3, pts: out, eyeR: er };
 }
+
+/** Where its tail ends (world): its last spine node. */
+export function tailEnd(b) { return [b.x[2 * (SPINE - 1)], b.x[2 * (SPINE - 1) + 1]]; }
 
 /** The distance (world units) from (px, py) to the body's outline (negative inside), for picking. */
 export function bodyDistance(b, q, px, py) {

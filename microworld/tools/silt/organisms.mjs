@@ -13,7 +13,6 @@ import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { siltOrganismsWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
 import { FOUNDER_COLOURS, oklabToLinear } from '../../src/silt/palette.js';
-import { POD_COLOURS } from '../../src/silt/copepod.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const out = resolve(arg('--out', 'runs/silt/organisms.png'));

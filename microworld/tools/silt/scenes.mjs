@@ -9,7 +9,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { siltOrganismsWGSL, siltPodWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
 import { FOUNDER_COLOURS, oklabToLinear } from '../../src/silt/palette.js';
-import { POD_COLOURS } from '../../src/silt/copepod.js';
+import { packPodDraw, podColours } from '../../src/silt/copepod.js';
 import { createBody, stepBody, bodyStroke, podDrawPoints, POD_PTS } from '../../src/silt/podbody.js';
 
 // the copepod's two poses, from its soft body (podbody.js), 6 cell radii long: at rest, and mid hop (its head driven
@@ -26,7 +26,8 @@ function podPoses() {
       for (const p of [b.x, b.px]) for (let i = 0; i < p.length; i += 2) { p[i] -= 1.2 * L * Math.cos(q.heading); p[i + 1] -= 1.2 * L * Math.sin(q.heading); }
     }
     const d = podDrawPoints(b, q);
-    out.push({ one: [d.cx, d.cy, L, d.reach, 0, 1, 1, 1, d.eyeR, 0, 0, 0], pts: Array.from(d.pts) });
+    out.push({ x: d.cx, y: d.cy, len: L, reach: d.reach, pts: Array.from(d.pts), eyeR: d.eyeR, seed: 7, bright: 1, gut: 1, grow: 1,
+      sense: 0.5, flash: 0.5, thrust: 0.5, store: 0.5, colours: podColours(null) });
   }
   return out;
 }
@@ -206,7 +207,7 @@ struct T { size: u32, _a: u32, _b: u32, _c: u32 };
     let half = q.a.w * q.a.z * view.ppu;
     let corner = (scr - mid) / half;
     if (max(abs(corner.x), abs(corner.y)) > 1.0) { continue; }
-    acc += fsPod(PodVO(vec4f(0.0), corner * q.a.w, k)).all.rgb;
+    acc += fsPod(PodVO(vec4f(0.0), corner * q.a.w, k, 0u)).all.rgb;
   }
   img[id.y * t.size + id.x] = vec4f(acc, 1.0);
 }
@@ -288,13 +289,9 @@ export async function renderSheet(chromium, out) {
       const view = d.createBuffer({ size: 96, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(view, 0, vb);
       const L = 6;
-      // (PodDraw: a head of 80 bytes, then 48 a copepod for the 4 slots this module was made with: its place, heading
-      // and length; sweep, brightness, gut; growth and where its pupils look)
-      const db = new ArrayBuffer(80 + 48 * 4), df = new Float32Array(db), du = new Uint32Array(db);
-      du[0] = 2;
-      df.set([...pod.pig, 0, ...pod.gut, 0, ...pod.eye, 0, ...pod.edge, 0], 4);
-      poses.forEach((p, k) => df.set(p.one, 20 + 12 * k));
-      const pdb = d.createBuffer({ size: 80 + 48 * 4, usage: U.UNIFORM | U.COPY_DST });
+      // (PodDraw for the 4 slots this module was made with, packed by packPodDraw)
+      const db = new Float32Array(pod);
+      const pdb = d.createBuffer({ size: db.byteLength, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(pdb, 0, db);
       const ptsb = d.createBuffer({ size: 8 * POD_PTS * 4, usage: U.STORAGE | U.COPY_DST });
       d.queue.writeBuffer(ptsb, 0, new Float32Array(poses.flatMap((p) => p.pts)));
@@ -306,7 +303,7 @@ export async function renderSheet(chromium, out) {
     }
     out.push(row);
     return out;
-  }, { CELLS, POD, scenes, ZOOMS, TILE, pod: POD_COLOURS, NCELL, poses: podPoses(), POD_PTS });
+  }, { CELLS, POD, scenes, ZOOMS, TILE, pod: Array.from(packPodDraw(podPoses(), [], 4)), NCELL, poses: podPoses(), POD_PTS });
   await browser.close();
   // tiles: NCELL + 1 rows (organisms, the copepod last) by 3 zooms, TILE square, RGB float32
   const buf = Buffer.alloc((NCELL + 1) * ZOOMS.length * TILE * TILE * 12);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCopepods, podLooks, mouth, POD, MM } from '../src/silt/copepod.js';
+import { createCopepods, podLooks, mouth, POD, MM, traits } from '../src/silt/copepod.js';
 import { POD_PTS, SPINE, I_ANT, ANT } from '../src/silt/podbody.js';
 
 // a seeded generator, so each test runs the same
@@ -14,7 +14,7 @@ test('a new world places as many as the limit, in water', () => {
   c.reset(() => [10, 10]);
   assert.equal(c.list.length, 3);
   const L = c.list[0].len;
-  assert.ok(L >= 7 * MM && L <= 10 * MM);
+  assert.ok(Math.abs(L - 9.5 * MM) < 1e-9, 'a founder (size 0.5) 9.5 mm long');
 });
 
 const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -87,7 +87,7 @@ test('starved, it dies; well fed, it lays a young one; none left, one comes in f
   const c = pool();
   c.setLimit(2);
   c.reset(() => [15, 10]);
-  c.list[0].energy = 1; c.list[0].t = 100; c.list[0].heading = Math.PI; // a hop due, toward open water
+  c.list[0].energy = POD.lay * c.list[0].emax + 0.05; c.list[0].t = 100; c.list[0].heading = Math.PI; // a hop due, toward open water
   c.list.length = 1;
   c.tick(1 / 60);
   assert.equal(c.list.length, 2, 'laid one');
@@ -118,7 +118,7 @@ test('slots: each mouth at the front, its reach and sensing range', () => {
   c.reset(() => [15, 10]);
   const q = c.list[0], [s] = c.slots(), m = mouth(q);
   assert.deepEqual([s.x, s.y], m);
-  assert.ok(Math.abs(s.reach - POD.reach * q.len) < 1e-12 && Math.abs(s.sense - POD.sense * q.len) < 1e-12);
+  assert.ok(Math.abs(s.reach - POD.reach * q.len) < 1e-12 && Math.abs(s.sense - traits(q.genes).sense * q.len) < 1e-12);
 });
 
 test('drawn from its body: its points finite, the body following its head', () => {
@@ -133,7 +133,7 @@ test('drawn from its body: its points finite, the body following its head', () =
   // the tail (the last spine node) trails behind the head, about a body length's share behind it
   const x = q.body.x, tx = x[2 * (SPINE - 1)], ty = x[2 * (SPINE - 1) + 1];
   const d = Math.hypot(tx - q.x, ty - q.y);
-  assert.ok(d > 0.5 * q.len && d < 0.8 * q.len, `the tail behind the head (${d / q.len} lengths)`);
+  assert.ok(d > 0.5 * q.len && d < 0.9 * q.len, `the tail behind the head (${d / q.len} lengths)`);
 });
 
 test('a hop folds the antennae back, and they open again as it slows', () => {
@@ -163,7 +163,7 @@ test('a young one grows to the adult while eating, and stops while starving', ()
   const c = pool();
   c.setLimit(2);
   c.reset(() => [15, 10]);
-  c.list[0].energy = 1; c.list[0].t = 100; c.list[0].heading = Math.PI;
+  c.list[0].energy = POD.lay * c.list[0].emax + 0.05; c.list[0].t = 100; c.list[0].heading = Math.PI;
   c.list.length = 1;
   c.tick(1 / 60);
   const young = c.list[1];
@@ -181,3 +181,18 @@ test('a young one grows to the adult while eating, and stops while starving', ()
   assert.equal(podLooks([young])[0].grow, 1);
 });
 
+
+test('a young one inherits its parent\'s genes, a little changed, and its generation is its parent\'s + 1', () => {
+  const c = pool();
+  c.setLimit(2);
+  c.reset(() => [15, 10]);
+  const p = c.list[0];
+  p.genes.flash = 0.9;
+  p.energy = POD.lay * p.emax + 0.05; p.t = 100; p.heading = Math.PI;
+  c.list.length = 1;
+  c.tick(1 / 60);
+  const young = c.list[1];
+  assert.equal(young.gen, p.gen + 1);
+  for (const k of Object.keys(p.genes)) assert.ok(young.genes[k] >= 0 && young.genes[k] <= 1);
+  assert.ok(Math.abs(young.genes.flash - 0.9) < 0.3, 'near its parent\'s');
+});

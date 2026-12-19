@@ -1772,3 +1772,8 @@ body.silt-projector #card, body.silt-projector #tip, body.silt-projector #plate,
 body.silt-projector #aim, body.silt-projector #rose, body.silt-projector #padbar, body.silt-projector #intro,
 body.silt-projector #linked, body.silt-projector #fs { display: none !important; }
 body.silt-projector, body.silt-projector #stage { cursor: none; }
+/* SILT: a copepod's colour genes as swatches (the specimen panel) and its population's genes (the census) */
+.pod-swatches { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); }
+.pod-sw { display: inline-flex; align-items: center; gap: var(--s1, 4px); font-size: 0.85em; opacity: 0.85; }
+.pod-sw i { display: inline-block; width: 0.9em; height: 0.9em; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25); }
+.pods-genes { font-size: 0.85em; opacity: 0.8; font-variant-numeric: tabular-nums; }

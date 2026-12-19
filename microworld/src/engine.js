@@ -14,6 +14,7 @@ import { LOOK_WORDS } from './look.js';
 import { SILT } from './silt.js';
 import { siltPodWGSL } from './silt/organisms.js';
 import { POD_PTS } from './silt/podbody.js';
+import { packPodDraw, podDrawFloats } from './silt/copepod.js';
 // where the post uniforms' hand words begin (struct Post: the lamp, the lens), after the sea's
 const POST_LAMP = 104 + 4 * SEA_CASCADES;
 // the look's words (Post.look, src/look.js) after the hand's
@@ -625,11 +626,11 @@ class Engine {
     this.cpEventSync = cPipe({ layout: 'auto', compute: { module: this.eventModule, entryPoint: 'eventSync' }, label: 'eventSync' });
     b.eventU = d.createBuffer({ size: 32, usage: U.UNIFORM | U.COPY_DST });
     // SILT's copepods drawn (SILT_POD_WGSL in src/silt/organisms.js: their own pass in each view's scene, after the
-    // cells), from setPodLooks: how many, four colours, then each one's two words of four
+    // cells), from setPodLooks: how many copepods and clouds, its eyes' colour, then each copepod's eight words of four
+    // and each cloud's three (PodDraw in siltPodWGSL, packed by packPodDraw in src/silt/copepod.js)
     this.podModule = await shader({ code: siltPodWGSL(POD_MAX), label: 'pods' });
-    // (a head of 80 bytes, then 48 a copepod: PodOne in SILT_POD_WGSL)
-    b.podDraw = d.createBuffer({ size: 80 + 48 * POD_MAX, usage: U.UNIFORM | U.COPY_DST });
-    this.podData = new Float32Array(20 + 12 * POD_MAX);
+    this.podData = new Float32Array(podDrawFloats(POD_MAX));
+    b.podDraw = d.createBuffer({ size: this.podData.byteLength, usage: U.UNIFORM | U.COPY_DST });
     // (and each copepod's body as drawn from its nodes: POD_PTS points, src/silt/podbody.js)
     b.podPts = d.createBuffer({ size: 8 * POD_PTS * POD_MAX, usage: U.STORAGE | U.COPY_DST });
     this.podPtsData = new Float32Array(2 * POD_PTS * POD_MAX);
@@ -2853,21 +2854,18 @@ class Engine {
   }
   /** SILT's copepods (src/silt/copepod.js): each one's mouth [x, y], reach and sensing range, or null for none. */
   /**
-   * SILT's copepods as drawn (src/silt/copepod.js podLooks): [{ x, y (its centre), len, reach, pts (POD_PTS points,
-   * src/silt/podbody.js), eyeR, bright, gut, grow }], and their colours ({ pig, gut, eye, edge }, linear [r, g, b]).
+   * SILT's copepods as drawn (src/silt/copepod.js podLooks: each one's centre, length, reach, points (POD_PTS,
+   * src/silt/podbody.js), brightness, gut, growth, genes as drawn and colours), and the clouds of light their startles
+   * left (podClouds).
    */
-  setPodLooks(list, colours) {
-    const f = this.podData, u = new Uint32Array(f.buffer), n = Math.min((list || []).length, POD_MAX);
-    f.fill(0);
-    u[0] = n;
-    if (colours) ['pig', 'gut', 'eye', 'edge'].forEach((k, j) => f.set(colours[k], 4 + 4 * j));
-    for (let k = 0; k < n; k++) {
-      const q = list[k];
-      f.set([q.x, q.y, q.len, q.reach, 0, q.bright, q.gut, q.grow ?? 1, q.eyeR ?? 0.026, 0, 0, 0], 20 + 12 * k);
-      if (q.pts) this.podPtsData.set(q.pts, 2 * POD_PTS * k);
-    }
+  setPodLooks(list, clouds = []) {
+    list = list || [];
+    const n = Math.min(list.length, POD_MAX), m = Math.min(clouds.length, POD_MAX);
+    const f = packPodDraw(list, clouds, POD_MAX, this.podData);
+    for (let k = 0; k < n; k++) if (list[k].pts) this.podPtsData.set(list[k].pts, 2 * POD_PTS * k);
     if (n) this.device.queue.writeBuffer(this.b.podPts, 0, this.podPtsData, 0, 2 * POD_PTS * n);
-    this._podN = n;
+    // (the clouds' instances first, so they lie behind the copepods)
+    this._podN = n + m;
     this.device.queue.writeBuffer(this.b.podDraw, 0, f);
   }
   /**
