@@ -4,6 +4,9 @@
 // podTakes in src/shaders.js): a colony or a ciliate within its mouth's reach is eaten, and the prey within its
 // sensing range is summed for it, every step.
 //
+// Body: a soft network of particles and springs (podbody.js). Its place (x, y) is its head node, the only node steered;
+// the body, tail, legs and antennae follow through the springs, and a hop is a muscle stroke.
+//
 // Movement: a steering agent in the manner of Reynolds (1999, "Steering Behaviors for Autonomous Characters"):
 // - Continuous motion. Each copepod has a cruising velocity and a heading. Every step the steering forces are summed,
 //   the sum is limited to a maximum force, and the velocity they give turns the heading toward itself at no more than
@@ -34,6 +37,7 @@
 import { POD_MAX } from '../shaders.js';
 import { FOUNDER_COLOURS, oklabToLinear } from './palette.js';
 import { SILT_ORG } from './organisms.js';
+import { createBody, stepBody, bodyStroke, bodyDistance, podDrawPoints } from './podbody.js';
 
 export const MM = 0.085 / 1.3;
 
@@ -80,9 +84,6 @@ export const POD = {
   growTime: 120,      // s from laid to adult, while eating
   growFed: 30,        // s since its last meal within which it counts as eating
   growEnergy: 0.25,   // ... and the energy above which (below it, starving, it stops growing)
-  // the eyes: where its pupils look, relative to its heading (radians), and how fast they turn
-  lookMax: 1.3,
-  lookRate: 6,        // rad/s
   arrive: 45,         // s before one comes in, while the pool has room and none is left
 };
 
@@ -117,17 +118,24 @@ export function createCopepods(env) {
   // grow: 0 a young one just laid, 1 an adult; its length (len) follows from its adult length and its growth
   function make(x, y, heading, energy = 0.6, grow = 1) {
     const adult = range(POD.length, rng()) * MM, len = adult * lerp(POD.young, 1, grow), s = POD.cruise * len;
-    return { id: nextId++, x, y, heading, len, adult, grow, fedAgo: 0, look: 0, energy,
+    return { id: nextId++, x, y, heading, len, adult, grow, fedAgo: 0, energy,
       // the cruising velocity (steered), the burst's speed along the heading (a hop), the total velocity (drawn)
       cx: Math.cos(heading) * s, cy: Math.sin(heading) * s, burst: 0, vx: Math.cos(heading) * s, vy: Math.sin(heading) * s,
       wander: (rng() - 0.5) * Math.PI, rest: range(POD.rest, rng()), t: 0, hopT: 1e9,
       // an escape waiting to fire: its way (radians) and distance (world units); null for none
-      flee: null, dry: 0, calm: 0, phase: rng() * 6.283, meals: 0, sense: null, age: 0, laid: 0, escape: false };
+      flee: null, dry: 0, calm: 0, phase: rng() * 6.283, meals: 0, sense: null, age: 0, laid: 0, escape: false, body: null };
+  }
+  function spawn(x, y, heading, energy, grow) {
+    const q = make(x, y, heading, energy, grow);
+    q.body = createBody(q);
+    return q;
   }
 
   // a burst of distance d (world units) along its heading: a thrust dying away as exp(-t/tau) carries it d
   function burst(q, d, escape) {
     q.burst += d / POD.tau;
+    // (the muscles' stroke that drives it: the legs sweep back, the tail flexes)
+    if (q.body) bodyStroke(q.body);
     q.hopT = 0;
     q.escape = escape;
   }
@@ -193,7 +201,7 @@ export function createCopepods(env) {
       if (pods.length >= limit) return null;
       const s = spot();
       if (!s) return null;
-      const q = make(s[0], s[1], rng() * 6.283);
+      const q = spawn(s[0], s[1], rng() * 6.283);
       pods.push(q);
       since = 0;
       return q;
@@ -207,9 +215,7 @@ export function createCopepods(env) {
     at(x, y, slack) {
       let best = null, bd = Infinity;
       for (const q of pods) {
-        const cx = Math.cos(q.heading), cy = Math.sin(q.heading);
-        const u = Math.max(-0.5 * q.len, Math.min(0.5 * q.len, (x - q.x) * cx + (y - q.y) * cy));
-        const d = Math.hypot(x - q.x - u * cx, y - q.y - u * cy) - 0.15 * q.len;
+        const d = q.body ? bodyDistance(q.body, q, x, y) : Math.hypot(x - q.x, y - q.y) - 0.15 * q.len;
         if (d < slack && d < bd) { bd = d; best = q; }
       }
       return best;
@@ -217,7 +223,7 @@ export function createCopepods(env) {
     /** A new world: `limit` copepods at wet places (spot() → [x, y] | null). */
     reset(spot) {
       pods = []; since = 0;
-      for (let k = 0; k < limit; k++) { const s = spot(); if (s) pods.push(make(s[0], s[1], rng() * 6.283)); }
+      for (let k = 0; k < limit; k++) { const s = spot(); if (s) pods.push(spawn(s[0], s[1], rng() * 6.283)); }
     },
     /** What the engine read back (Engine.onPods), in the order of the last slots(). */
     sensed(list) {
@@ -271,10 +277,6 @@ export function createCopepods(env) {
         const [fx, fy] = steer(q, hands, dt);
         let cx = q.cx + fx * dt, cy = q.cy + fy * dt;
         const want = q.flee ? q.flee.a : Math.atan2(cy, cx);
-        // its eyes look where it is steering: the escape's way, else the prey it senses, else where it is turning
-        const lookTo = q.flee ? q.flee.a : q.sense ? Math.atan2(q.sense[1], q.sense[0]) : want;
-        const lk = Math.max(-POD.lookMax, Math.min(POD.lookMax, angleTo(q.heading, lookTo)));
-        q.look += Math.max(-POD.lookRate * dt, Math.min(POD.lookRate * dt, lk - q.look));
         const rate = q.flee ? POD.escapeTurn : POD.turnRate;
         const da = angleTo(q.heading, want), maxD = rate * dt;
         q.heading += Math.max(-maxD, Math.min(maxD, da));
@@ -300,7 +302,7 @@ export function createCopepods(env) {
             if (q.energy > POD.lay && pods.length + born.length < limit) {
               q.energy -= POD.layCost;
               q.laid++;
-              born.push(make(q.x - hx * 0.6 * L, q.y - hy * 0.6 * L, q.heading + Math.PI + (rng() - 0.5), POD.layCost * 0.8, 0));
+              born.push(spawn(q.x - hx * 0.9 * L, q.y - hy * 0.9 * L, q.heading + Math.PI + (rng() - 0.5), POD.layCost * 0.8, 0));
             }
           }
         }
@@ -314,6 +316,9 @@ export function createCopepods(env) {
         else q.hopT += dt;
         if (!wet || wetPath(q.x, q.y, sx, sy, 3)) { q.x += sx; q.y += sy; } else { q.burst = 0; q.hopT = 1e9; q.escape = false; }
         q.x = Math.min(W - 1e-3, Math.max(1e-3, q.x)); q.y = Math.min(H - 1e-3, Math.max(1e-3, q.y));
+        // the body follows its head through its springs
+        if (!q.body) q.body = createBody(q);
+        stepBody(q.body, q, q.x, q.y, dt);
         // the total velocity, as drawn (the antennae sweep back with the burst)
         q.vx = q.cx + hx * q.burst; q.vy = q.cy + hy * q.burst;
       }
@@ -322,7 +327,7 @@ export function createCopepods(env) {
       since = pods.length ? 0 : since + dt;
       if (limit > 0 && since > POD.arrive) {
         const s = env.edgeSpot?.();
-        if (s) { pods.push(make(s[0], s[1], rng() * 6.283)); since = 0; }
+        if (s) { pods.push(spawn(s[0], s[1], rng() * 6.283)); since = 0; }
       }
     },
     /** The engine's slots (Engine.setPods): each mouth, its reach and sensing range. */
@@ -345,18 +350,19 @@ export function podRecord(q) {
     mm: q.len / MM, state: q.flee || (q.hopT < 1e8 && q.escape) ? 'escape' : q.hopT < 1e8 ? 'hop' : 'rest' };
 }
 
-// where its mouth is: the front of the body, a little behind the tip of the head
+// where its mouth is: the front of the body, just behind the tip of the head (its head node, steered, is 0.1 of its
+// length behind that)
 export function mouth(q) {
-  const f = 0.42 * q.len;
+  const f = 0.1 * q.len;
   return [q.x + Math.cos(q.heading) * f, q.y + Math.sin(q.heading) * f];
 }
 
 // ------------------------------------------------------------------------------------------------- drawing
 // Drawn by the engine's copepod pass (SILT_POD_WGSL in src/silt/organisms.js: copepod() of the catalogue's draft3.py,
 // in the scene with the cells, through Tidemote's bloom and look), from what podLooks gives Engine.setPodLooks: each
-// copepod's place, heading, length, how far its antennae are swept back (0 spread at rest, 1 swept back mid hop: by
-// its speed, a hop's thrust), its brightness by its energy and how full its gut is; and its colours, the catalogue's
-// for it (POD_COLOURS: draft6.py's style for an eater).
+// copepod's soft body as drawn from its nodes (podbody.js podDrawPoints: its centre, reach and points), its length,
+// its brightness by its energy, how full its gut is and its growth; and its colours, the catalogue's for it
+// (POD_COLOURS: draft6.py's style for an eater, its eyes black).
 
 const GREY = [0.55, 0.60, 0.68];
 const LUMA = [0.2126, 0.7152, 0.0722];
@@ -378,8 +384,8 @@ export const POD_COLOURS = (() => {
   return {
     pig: col.map((v, k) => 0.6 * v + 0.4 * GREY[k] * lum / 0.6),
     gut: lin(f.L - 0.1, Math.min(f.C + 0.02, 0.18), f.oklabHue),
-    // its eyes' whites: pale, a little warm (the pupils are near black, in the copepod pass)
-    eye: lin(0.93, 0.025, f.oklabHue),
+    // its eyes: small, solid black, set on its outline
+    eye: [0.004, 0.0035, 0.005],
     edge: wallOf(col, 0.45),
   };
 })();
@@ -387,16 +393,14 @@ export const POD_COLOURS = (() => {
 /** What the copepod pass draws of each copepod (Engine.setPodLooks). */
 export function podLooks(list) {
   return list.map((q) => {
-    // (the antennae sweep back with a hop's burst, not with its slow cruise; its body lies along its heading, which
-    // follows its velocity)
-    const v0 = q.burst || 0;
+    // its body as drawn from its nodes (podDrawPoints): its centre, how far it reaches (lengths) and its points
+    const d = podDrawPoints(q.body, q);
     return {
-      x: q.x, y: q.y, heading: q.heading, len: q.len,
-      sweep: Math.min(1, (v0 / ((2 * q.len) / POD.tau)) * 3),
+      x: d.cx, y: d.cy, len: q.len, reach: d.reach, pts: d.pts, eyeR: d.eyeR,
       bright: 0.55 + 0.45 * Math.min(1, q.energy / 0.7),
       gut: 0.5 + 0.5 * Math.min(1, Math.max(0, q.energy)),
-      // its growth (0 just laid, 1 adult: its proportions) and where its pupils look, relative to its heading
-      grow: q.grow ?? 1, look: q.look || 0,
+      // its growth (0 just laid, 1 adult: its proportions)
+      grow: q.grow ?? 1,
     };
   });
 }

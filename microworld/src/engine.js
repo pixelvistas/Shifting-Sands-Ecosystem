@@ -13,6 +13,7 @@ import { makeRelief, reliefSteps, rankSteps, makeIceOrder, iceGrain, iceOrderOn 
 import { LOOK_WORDS } from './look.js';
 import { SILT } from './silt.js';
 import { siltPodWGSL } from './silt/organisms.js';
+import { POD_PTS } from './silt/podbody.js';
 // where the post uniforms' hand words begin (struct Post: the lamp, the lens), after the sea's
 const POST_LAMP = 104 + 4 * SEA_CASCADES;
 // the look's words (Post.look, src/look.js) after the hand's
@@ -629,6 +630,9 @@ class Engine {
     // (a head of 80 bytes, then 48 a copepod: PodOne in SILT_POD_WGSL)
     b.podDraw = d.createBuffer({ size: 80 + 48 * POD_MAX, usage: U.UNIFORM | U.COPY_DST });
     this.podData = new Float32Array(20 + 12 * POD_MAX);
+    // (and each copepod's body as drawn from its nodes: POD_PTS points, src/silt/podbody.js)
+    b.podPts = d.createBuffer({ size: 8 * POD_PTS * POD_MAX, usage: U.STORAGE | U.COPY_DST });
+    this.podPtsData = new Float32Array(2 * POD_PTS * POD_MAX);
     this._podN = 0;
     b.evPool = d.createBuffer({ size: EVFX_MAX * EVFX_BYTES, usage: U.STORAGE | U.COPY_SRC });
     b.evState = d.createBuffer({ size: 16, usage: U.STORAGE });
@@ -1325,7 +1329,7 @@ class Engine {
     this.recBG = { big: null, tiny: recBG(this.main.recTiny), granS: null, lobeS: null, flowS: null, granL: null, lobeL: null, flowL: null, biteGran: null, biteLobe: null, biteFlow: null };
     // each view's scene pass (the main view's, the loupe's, the close-up's: this.main's pipelines, at view k)
     const podBG = (view) => d.createBindGroup({ layout: this.main.pod.getBindGroupLayout(0), entries: [
-      { binding: 0, resource: { buffer: view } }, { binding: 1, resource: { buffer: b.podDraw } }] });
+      { binding: 0, resource: { buffer: view } }, { binding: 1, resource: { buffer: b.podDraw } }, { binding: 2, resource: { buffer: b.podPts } }] });
     this.sceneBG = [b.view, b.viewL, b.viewS].map((view, k) => ({ point: null, calcify: calcifyBG(view, k, this.main.calcify), pointLean: pointBG(view, k, this.main.pointLean), line: lineBG(this.main.line, view, k), bridge: null, flagellum: flagBG(view), eventFx: eventBG(view), pod: podBG(view) }));
     const bufs = (pipe, list, more = []) => d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [...list.map(([binding, buffer]) => ({ binding, resource: { buffer } })), ...more] });
     // the pipelines that may land late (_rebindLate makes theirs, now for those landed, the rest as they land)
@@ -2849,8 +2853,8 @@ class Engine {
   }
   /** SILT's copepods (src/silt/copepod.js): each one's mouth [x, y], reach and sensing range, or null for none. */
   /**
-   * SILT's copepods as drawn (src/silt/copepod.js podLooks): [{ x, y, heading, len, sweep, bright, gut }], and their
-   * colours ({ pig, gut, eye, edge }, linear [r, g, b]).
+   * SILT's copepods as drawn (src/silt/copepod.js podLooks): [{ x, y (its centre), len, reach, pts (POD_PTS points,
+   * src/silt/podbody.js), eyeR, bright, gut, grow }], and their colours ({ pig, gut, eye, edge }, linear [r, g, b]).
    */
   setPodLooks(list, colours) {
     const f = this.podData, u = new Uint32Array(f.buffer), n = Math.min((list || []).length, POD_MAX);
@@ -2859,8 +2863,10 @@ class Engine {
     if (colours) ['pig', 'gut', 'eye', 'edge'].forEach((k, j) => f.set(colours[k], 4 + 4 * j));
     for (let k = 0; k < n; k++) {
       const q = list[k];
-      f.set([q.x, q.y, q.heading, q.len, q.sweep, q.bright, q.gut, 0, q.grow ?? 1, q.look ?? 0, 0, 0], 20 + 12 * k);
+      f.set([q.x, q.y, q.len, q.reach, 0, q.bright, q.gut, q.grow ?? 1, q.eyeR ?? 0.026, 0, 0, 0], 20 + 12 * k);
+      if (q.pts) this.podPtsData.set(q.pts, 2 * POD_PTS * k);
     }
+    if (n) this.device.queue.writeBuffer(this.b.podPts, 0, this.podPtsData, 0, 2 * POD_PTS * n);
     this._podN = n;
     this.device.queue.writeBuffer(this.b.podDraw, 0, f);
   }

@@ -10,6 +10,26 @@ import { dirname } from 'node:path';
 import { siltOrganismsWGSL, siltPodWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
 import { FOUNDER_COLOURS, oklabToLinear } from '../../src/silt/palette.js';
 import { POD_COLOURS } from '../../src/silt/copepod.js';
+import { createBody, stepBody, bodyStroke, podDrawPoints, POD_PTS } from '../../src/silt/podbody.js';
+
+// the copepod's two poses, from its soft body (podbody.js), 6 cell radii long: at rest, and mid hop (its head driven
+// forward for a few steps after a stroke); each its draw words (PodOne) and its points
+function podPoses() {
+  const L = 6, out = [];
+  for (const hop of [false, true]) {
+    const q = { x: hop ? 0.75 * L : -0.35 * L, y: 0, heading: -0.5, len: L, grow: 1 };
+    const b = createBody(q);
+    for (let k = 0; k < 90; k++) stepBody(b, q, q.x, q.y, 1 / 60);
+    if (hop) {
+      bodyStroke(b);
+      for (let k = 0; k < 6; k++) { q.x += Math.cos(q.heading) * 0.4 * L; q.y += Math.sin(q.heading) * 0.4 * L; stepBody(b, q, q.x, q.y, 1 / 60); }
+      for (const p of [b.x, b.px]) for (let i = 0; i < p.length; i += 2) { p[i] -= 1.2 * L * Math.cos(q.heading); p[i + 1] -= 1.2 * L * Math.sin(q.heading); }
+    }
+    const d = podDrawPoints(b, q);
+    out.push({ one: [d.cx, d.cy, L, d.reach, 0, 1, 1, 1, d.eyeR, 0, 0, 0], pts: Array.from(d.pts) });
+  }
+  return out;
+}
 
 // px a cell's radius at each zoom: a point (below 2.8), the outline (2.8 to 6), the full drawing (from 9)
 export const ZOOMS = [2.2, 4.5, 30];
@@ -174,8 +194,8 @@ struct U { n: u32, size: u32, org: u32, _a: u32, px: f32, _b: f32, _c: f32, _d: 
 
 const POD = siltPodWGSL(4).replace('@fragment fn fsPod', 'fn fsPod') + /* wgsl */ `
 struct T { size: u32, _a: u32, _b: u32, _c: u32 };
-@group(0) @binding(2) var<storage, read_write> img: array<vec4f>;
-@group(0) @binding(3) var<uniform> t: T;
+@group(0) @binding(3) var<storage, read_write> img: array<vec4f>;
+@group(0) @binding(4) var<uniform> t: T;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= t.size || id.y >= t.size) { return; }
   let scr = vec2f(id.xy) + 0.5 - 0.5 * f32(t.size);
@@ -183,13 +203,10 @@ struct T { size: u32, _a: u32, _b: u32, _c: u32 };
   for (var k = 0u; k < pd.n.x; k++) {
     let q = pd.pods[k];
     let mid = q.a.xy * view.ppu;
-    let half = 1.1 * q.a.w * view.ppu;
+    let half = q.a.w * q.a.z * view.ppu;
     let corner = (scr - mid) / half;
     if (max(abs(corner.x), abs(corner.y)) > 1.0) { continue; }
-    let h = q.a.z;
-    let w = corner * 1.1;
-    let v = vec2f(w.x * cos(h) + w.y * sin(h), -w.x * sin(h) + w.y * cos(h));
-    acc += fsPod(PodVO(vec4f(0.0), v, k)).all.rgb;
+    acc += fsPod(PodVO(vec4f(0.0), corner * q.a.w, k)).all.rgb;
   }
   img[id.y * t.size + id.x] = vec4f(acc, 1.0);
 }
@@ -207,7 +224,7 @@ export async function renderSheet(chromium, out) {
   writeFileSync(out + '.html', '<html><body></body></html>');
   await page.goto('file://' + out + '.html');
   page.on('console', (m) => console.log('page:', m.text()));
-  const tiles = await page.evaluate(async ({ CELLS, POD, scenes, ZOOMS, TILE, pod, NCELL }) => {
+  const tiles = await page.evaluate(async ({ CELLS, POD, scenes, ZOOMS, TILE, pod, NCELL, poses, POD_PTS }) => {
     const a = await navigator.gpu.requestAdapter();
     const d = await a.requestDevice();
     const U = GPUBufferUsage;
@@ -276,18 +293,20 @@ export async function renderSheet(chromium, out) {
       const db = new ArrayBuffer(80 + 48 * 4), df = new Float32Array(db), du = new Uint32Array(db);
       du[0] = 2;
       df.set([...pod.pig, 0, ...pod.gut, 0, ...pod.eye, 0, ...pod.edge, 0], 4);
-      df.set([-0.55 * L, 0, -0.5, L, 0, 1, 1, 0, 1, 0.4, 0, 0, 0.55 * L, 0, -0.5, L, 1, 1, 1, 0, 1, -0.4, 0, 0], 20);
+      poses.forEach((p, k) => df.set(p.one, 20 + 12 * k));
       const pdb = d.createBuffer({ size: 80 + 48 * 4, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(pdb, 0, db);
+      const ptsb = d.createBuffer({ size: 8 * POD_PTS * 4, usage: U.STORAGE | U.COPY_DST });
+      d.queue.writeBuffer(ptsb, 0, new Float32Array(poses.flatMap((p) => p.pts)));
       const tb = d.createBuffer({ size: 16, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(tb, 0, new Uint32Array([TILE, 0, 0, 0]));
       const img = d.createBuffer({ size: TILE * TILE * 16, usage: U.STORAGE | U.COPY_SRC });
-      await go(pp, [{ binding: 0, resource: { buffer: view } }, { binding: 1, resource: { buffer: pdb } }, { binding: 2, resource: { buffer: img } }, { binding: 3, resource: { buffer: tb } }]);
+      await go(pp, [{ binding: 0, resource: { buffer: view } }, { binding: 1, resource: { buffer: pdb } }, { binding: 2, resource: { buffer: ptsb } }, { binding: 3, resource: { buffer: img } }, { binding: 4, resource: { buffer: tb } }]);
       row.push(await read(img, TILE * TILE * 16));
     }
     out.push(row);
     return out;
-  }, { CELLS, POD, scenes, ZOOMS, TILE, pod: POD_COLOURS, NCELL });
+  }, { CELLS, POD, scenes, ZOOMS, TILE, pod: POD_COLOURS, NCELL, poses: podPoses(), POD_PTS });
   await browser.close();
   // tiles: NCELL + 1 rows (organisms, the copepod last) by 3 zooms, TILE square, RGB float32
   const buf = Buffer.alloc((NCELL + 1) * ZOOMS.length * TILE * TILE * 12);

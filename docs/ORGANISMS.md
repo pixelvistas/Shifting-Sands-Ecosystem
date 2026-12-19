@@ -130,13 +130,13 @@ The food-web roles are a proposal, to be settled when the food web is designed.
 
 The one animal. It cannot be grown from cells: it is a single creature drawn from a fixed body plan, with behaviour of its own.
 
-- **Body:** an egg-shaped front body with faint segment lines, solid and opaque (since 2026-12-19, styled after The Bibites): filled with its orange in a gentle gradient, lighter along the back and deeper at the edges, with a deeper gut along its axis, covering what lies behind it. It keeps the pool's bright rim outline at the pool's stroke weight, and glows in the bloom with everything else.
-- **Eyes:** two large round eyes near the front, pale whites with dark pupils and a small highlight; the pupils look where it is steering (toward prey, away from a hand when startled), turning smoothly.
-- **Tail:** four narrowing segments, solid like the body, ending in two short forks with long fine bristles that fold in a little mid hop.
-- **Legs:** four pairs of short strokes at the sides.
-- **Antennae:** two long, thin, jointed antennae with bristles at the tips; spread wide at rest, swept back along the body mid hop.
+- **Body:** an egg-shaped front body with faint segment lines, solid and opaque: filled with its orange in a gentle gradient, lighter along the back and deeper at the edges, with a deeper gut along its axis, covering what lies behind it. It keeps the pool's bright rim outline at the pool's stroke weight, and glows in the bloom with everything else. Since 2026-12-19 it is a soft network of particles and springs (the head, four body segments, four narrow tail segments), so it bends along its path; the outline is drawn smoothly through its nodes.
+- **Eyes:** two small solid black eyes, one on each side of the head at its widest, set on the outline.
+- **Tail:** four narrowing segments, solid like the body, ending in two short forks with long fine bristles; the tail trails and swings behind the body, and flexes in a hop.
+- **Legs:** four pairs of short jointed legs at the sides, drawn as smooth tapered curves; they sweep back in a hop's stroke and paddle slightly at rest.
+- **Antennae:** two long, thin, jointed antennae (eight nodes each) with bristles at the tips, drawn as smooth tapered curves; spread wide at rest, folded back by the water's drag and the stroke in a hop, then springing open again as it slows.
 - **Behaviour:** cruises slowly in smooth, meandering curves, with sudden hops now and then along its heading; turns toward the prey it senses, away from hands hovering over the sand, from other copepods and from the shore, which it never crosses; a hand close over it startles it into an escape hop. In the microworld this is a steering agent in Reynolds' manner (`microworld/src/silt/copepod.js`).
-- **Growth:** a young one is laid at half the adult's length and plumper (a wider body, a shorter tail fork, larger eyes in proportion), and grows to the adult's size and proportions over about two minutes while it is eating; a starving one stops growing.
+- **Growth:** a young one is laid at half the adult's length and plumper (a wider body, a shorter tail and fork, larger eyes in proportion: the springs' rest lengths scale with it), and grows to the adult's size and proportions over about two minutes while it is eating; a starving one stops growing.
 - **On the sand:** 7–10 mm long as an adult; along mat edges.
 
 ## 5. What the simulation must produce

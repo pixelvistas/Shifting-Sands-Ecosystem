@@ -11,7 +11,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
-import { siltOrganismsWGSL, siltPodWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
+import { siltOrganismsWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
 import { FOUNDER_COLOURS, oklabToLinear } from '../../src/silt/palette.js';
 import { POD_COLOURS } from '../../src/silt/copepod.js';
 
@@ -87,28 +87,8 @@ struct U { org: u32, n: u32, half: f32, px: f32, dg: f32, seed: u32, _a: u32, _b
   for (var k = 0u; k < 10u; k++) { rows[y * 10u + k] = acc[k] * h * h; }
 }
 `;
-// the copepod's sums: x its edge, y its pigment, z its gut (full), w its eye; and its outline
-const POD = siltPodWGSL(4) .replace(/@group\(0\) @binding\(0\) var<uniform> view: PodView;/, '@group(1) @binding(0) var<uniform> view: PodView;')
-  .replace(/@group\(0\) @binding\(1\) var<uniform> pd: PodDraw;/, '@group(1) @binding(1) var<uniform> pd: PodDraw;') + /* wgsl */ `
-struct U { org: u32, n: u32, half: f32, px: f32, dg: f32, seed: u32, _a: u32, _b: u32 };
-@group(0) @binding(0) var<uniform> u: U;
-@group(0) @binding(1) var<storage, read_write> rows: array<f32>;
-@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let y = id.x;
-  if (y >= u.n) { return; }
-  let h = 2.0 * u.half / f32(u.n);
-  var acc = array<f32, 10>();
-  let fl = SILT_STROKE / u.px;
-  for (var x = 0u; x < u.n; x++) {
-    let v = vec2f(-u.half + (f32(x) + 0.5) * h, -u.half + (f32(y) + 0.5) * h);
-    let l = podSum(v, u.dg, u.px);
-    acc[0] += l.x; acc[1] += l.y; acc[2] += l.z; acc[3] += l.w;
-    let sd = podBody(v, 1.0);
-    acc[9] += exp(-sd * sd / (2.0 * fl * fl));
-  }
-  for (var k = 0u; k < 10u; k++) { rows[y * 10u + k] = acc[k] * h * h; }
-}
-`;
+// (the copepod is drawn from its soft body's nodes since 2026-12-19, src/silt/podbody.js: its light sums are no longer
+// measured here, and SILT_SUMS.copepod keeps the values last measured)
 // the sheet: each organism at full detail, its light by term in its founder's colours
 const DRAW = STUBS + siltOrganismsWGSL(zeros) + MEASURE + /* wgsl */ `
 struct D { org: u32, n: u32, half: f32, px: f32, col: vec4f, wall: vec4f, second: vec4f };
@@ -150,7 +130,7 @@ mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out + '.html', '<html><body></body></html>');
 await page.goto('file://' + out + '.html');
 page.on('console', (m) => console.log('page:', m.text()));
-const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile, cols, NCELL }) => {
+const res = await page.evaluate(async ({ SUM, DRAW, halfOf, PX, SEEDS, tile, cols, NCELL }) => {
   const a = await navigator.gpu.requestAdapter();
   const d = await a.requestDevice();
   const U = GPUBufferUsage;
@@ -202,8 +182,6 @@ const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile
   const out = {};
   for (let org = 0; org < NCELL; org++) out[org] = await mean(SUM, org, halfOf[org], 0, PX);
   out.daughter = await mean(SUM, 0, halfOf[0], 1, PX);
-  out.pod = await sums(POD, 0, halfOf[NCELL], 0, 0, PX * 2);
-  out.podSwept = await sums(POD, 0, halfOf[NCELL], 1, 0, PX * 2);
   // the sheet
   const sheet = [];
   for (let org = 0; org < NCELL; org++) {
@@ -218,7 +196,7 @@ const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile
     sheet.push(Array.from(await read(img, n * n * 16)));
   }
   return { out, sheet };
-}, { SUM, POD, DRAW, halfOf, PX, SEEDS, tile, NCELL, cols: FOUNDER_COLOURS.slice(0, NCELL).map((f) => {
+}, { SUM, DRAW, halfOf, PX, SEEDS, tile, NCELL, cols: FOUNDER_COLOURS.slice(0, NCELL).map((f) => {
   const col = lin(f);
   const lum = col[0] * 0.2126 + col[1] * 0.7152 + col[2] * 0.0722;
   const w = col.map((v, k) => 0.4 * v + 0.6 * lum * [0.89, 1, 1.26][k]);
@@ -239,8 +217,7 @@ for (let org = 0; org < NCELL; org++) {
   if (k === 'colony') { o.o = 6.28; o.dp = r4((res.out.daughter[0] - t[0]) * 9 / 8); o.ds = r4((res.out.daughter[2] - t[2]) * 9); }
   SUMS[k] = o;
 }
-const pod = res.out.pod, flp = 0.53 / (PX * 2);
-SUMS.copepod = { edge: r4(pod[0]), pig: r4(pod[1]), gut: r4(pod[2]), eye: r4(pod[3]), o: r4(pod[9] / (flp * 2.5066283)), sweptEdge: r4(res.out.podSwept[0]) };
+SUMS.copepod = SILT_SUMS.copepod;
 console.log('SILT_SUMS =', JSON.stringify(SUMS, null, 1));
 
 // the sheet, as a PPM-free PNG through a tiny encoder (no dependencies)

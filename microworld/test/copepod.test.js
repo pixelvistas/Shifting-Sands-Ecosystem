@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCopepods, podLooks, mouth, POD, MM } from '../src/silt/copepod.js';
+import { POD_PTS, SPINE, I_ANT, ANT } from '../src/silt/podbody.js';
 
 // a seeded generator, so each test runs the same
 const seeded = (s = 1) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -120,19 +121,42 @@ test('slots: each mouth at the front, its reach and sensing range', () => {
   assert.ok(Math.abs(s.reach - POD.reach * q.len) < 1e-12 && Math.abs(s.sense - POD.sense * q.len) < 1e-12);
 });
 
-test('drawn along its heading, the antennae swept back only by a hop', () => {
+test('drawn from its body: its points finite, the body following its head', () => {
+  const c = pool();
+  c.setLimit(1);
+  c.reset(() => [15, 10]);
+  const q = c.list[0];
+  for (let k = 0; k < 300; k++) c.tick(1 / 60);
+  const [look] = podLooks(c.list);
+  assert.equal(look.pts.length, 2 * POD_PTS);
+  assert.ok(look.pts.every(Number.isFinite), 'finite points');
+  // the tail (the last spine node) trails behind the head, about a body length's share behind it
+  const x = q.body.x, tx = x[2 * (SPINE - 1)], ty = x[2 * (SPINE - 1) + 1];
+  const d = Math.hypot(tx - q.x, ty - q.y);
+  assert.ok(d > 0.5 * q.len && d < 0.8 * q.len, `the tail behind the head (${d / q.len} lengths)`);
+});
+
+test('a hop folds the antennae back, and they open again as it slows', () => {
   const c = pool();
   c.setLimit(1);
   c.reset(() => [15, 10]);
   const q = c.list[0];
   q.t = -100;
-  c.tick(1 / 60);
-  const [rest] = podLooks(c.list);
-  assert.equal(rest.heading, q.heading);
-  assert.equal(rest.sweep, 0, 'cruising: antennae spread');
-  q.t = 100; q.heading = Math.PI;
-  c.tick(1 / 60);
-  assert.ok(podLooks(c.list)[0].sweep > 0.5, 'hopping: swept back');
+  for (let k = 0; k < 120; k++) c.tick(1 / 60);
+  // the left antenna's tip, across the body (lengths to its side of the head's axis)
+  const spread = () => {
+    const x = q.body.x, tip = I_ANT + ANT - 1, hx = Math.cos(q.heading), hy = Math.sin(q.heading);
+    const dx = x[2 * tip] - q.x, dy = x[2 * tip + 1] - q.y;
+    return Math.abs(-hy * dx + hx * dy) / q.len;
+  };
+  const rest = spread();
+  q.t = 100; q.heading = Math.PI; // a hop due, toward open water
+  let least = rest;
+  for (let k = 0; k < 12; k++) { c.tick(1 / 60); least = Math.min(least, spread()); }
+  assert.ok(least < 0.8 * rest, `folded (${least} of ${rest})`);
+  q.t = -100;
+  for (let k = 0; k < 180; k++) c.tick(1 / 60);
+  assert.ok(spread() > 0.8 * rest, 'open again');
 });
 
 test('a young one grows to the adult while eating, and stops while starving', () => {
@@ -157,18 +181,3 @@ test('a young one grows to the adult while eating, and stops while starving', ()
   assert.equal(podLooks([young])[0].grow, 1);
 });
 
-test('its pupils look toward the prey it senses, turning smoothly', () => {
-  const c = pool();
-  c.setLimit(1);
-  c.reset(() => [15, 10]);
-  const q = c.list[0];
-  q.t = -100; q.heading = 0; q.cx = POD.cruise * q.len; q.cy = 0;
-  c.sensed([{ meals: 0, sensed: 1, dx: 0, dy: 1 }]); // prey to its left (+y)
-  let prev = q.look;
-  for (let k = 0; k < 10; k++) {
-    c.tick(1 / 60);
-    assert.ok(Math.abs(q.look - prev) <= POD.lookRate / 60 + 1e-9, 'smoothly');
-    prev = q.look;
-  }
-  assert.ok(q.look > 0.5, `looking toward the prey (${q.look})`);
-});
