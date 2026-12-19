@@ -1226,3 +1226,37 @@ The copepod's body is rebuilt as a network of particles and springs in the manne
 - `POD_COLOURS.eye` is now near black. The copepod's light sums (`SILT_SUMS.copepod`) are no longer measured by `tools/silt/organisms.mjs`, which keeps the last values. `tools/silt/scenes.mjs` draws its two poses from bodies built and stepped with `podbody.js`.
 - `test/copepod.test.js`: the gaze test is removed; new tests check that the drawn points are finite, that the tail trails behind the head, and that a hop folds the antennae and they open again. Not run, under the testing rule.
 - Build: the copepod shader and the main shaders checked without errors, page built. Not run.
+
+## 2026-12-19: the copepod's soft body held together
+
+In a headless swim the soft body collapsed: a spine joint bent to 117°, the tail came ahead of the head, and both
+antennae ended on one side. Changes in `microworld/src/silt/podbody.js`, keeping the particles and springs:
+
+- Anisotropic drag: each node's velocity split along and across the body's axis there (along the spine from its
+  neighbours; on a limb, along the link to the node it hangs from), the across part damped ten times as strongly
+  (`dragAlong` 4 /s, `dragAcross` 40 /s), after resistive force theory for slender swimmers [verify a resistive force
+  theory reference, e.g. Gray and Hancock 1955, before citing in the thesis].
+- The head's direction steered: the head node and the first body node form a rigid segment placed each substep by the
+  steering's position and heading (the heading interpolated across the substeps).
+- A nearly rigid prosome: its joints held within ±8° (stiffness 0.9); the tail's within ±25° (0.25); antennae and legs
+  keep soft springs.
+- Hard limits on every joint after the springs in each substep: the spine as above; an antenna's first joint within
+  0.15 to 2.4 rad of the head's direction on its own side; its later joints within ±35° of rest; a leg's root ±10°,
+  its other joints ±0.5 rad; the fork ±30°. Errors are clamped, never reinterpreted the other way round (`wrap()`
+  removed). The limits are enforced exactly, from the head outward, by turning each joint's whole subtree rigidly, so
+  no length and no joint further out changes. Each antenna node is also kept on its own side of the body's axis (a
+  margin of 0.08 head segments); where its own joint cannot do this within its range, the joints nearer the head take
+  up the rest, each within its range.
+- Angular corrections on both sides of a joint where both nodes are free and of the same chain (the spine behind the
+  head's segment; a limb past its root), half each. The first version of this diverged within three frames: a
+  two-sided turn about the joint moves the centroid of its three nodes, and Verlet turned that shift into velocity
+  that grew without bound. The three nodes are now shifted back so their centroid stays where it was, which makes the
+  correction internal (no momentum added); the body is then stable.
+- `bodyState` reports each joint's angle, its range at the last step and its bend (the angle on the spine and at an
+  antenna's base; the turn from rest elsewhere).
+
+Check (granted for this task): the headless swim (cruise 0.5 lengths/s, a hop every 1.5 s with a random turn of up to
+±60°, 10 s at 60 frames/s), at turn rates of 12 rad/s and instant, seeds 1 to 8, each twice (32 runs): largest prosome
+bend 8.0° (limit 8°), largest tail bend 25.0° (limit 25°), largest antenna joint bend 35.0° from rest (limit 35°), no
+joint outside its range in any frame, each antenna wholly on its own side in 600/600 frames, and the tail behind the
+head in 600/600 frames (nearest 0.49 lengths behind).
