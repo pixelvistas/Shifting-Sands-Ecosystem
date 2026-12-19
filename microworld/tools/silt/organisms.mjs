@@ -86,7 +86,7 @@ struct U { org: u32, n: u32, half: f32, px: f32, dg: f32, seed: u32, _a: u32, _b
   for (var k = 0u; k < 10u; k++) { rows[y * 10u + k] = acc[k] * h * h; }
 }
 `;
-// (the copepod is drawn from its soft body's nodes since 2026-12-19, src/silt/podbody.js: its light sums are no longer
+// (the copepod is drawn by its own pass, from its kinematic body, src/silt/podpose.js: its light sums are no longer
 // measured here, and SILT_SUMS.copepod keeps the values last measured)
 // the sheet: each organism at full detail, its light by term in its founder's colours
 const DRAW = STUBS + siltOrganismsWGSL(zeros) + MEASURE + /* wgsl */ `

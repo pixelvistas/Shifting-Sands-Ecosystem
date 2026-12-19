@@ -33,7 +33,7 @@
 // The copepod is not a cell: its own pass (SILT_POD_WGSL) draws it over the scene's cells, into the same scene and bloom.
 
 // The organisms (catalogue order, docs/ORGANISMS.md, section 4)
-import { POD_PTS, P_SPINE, P_ANT, P_FORK, P_EYE, P_RING, P_SPOT, P_DROP, P_STAR, SPINE, ANT_S, RINGS, SPOTS, DROPS } from './podbody.js';
+import { POD_PTS, P_TAIL, P_ANTC, TAIL, SEGS } from './podpose.js';
 export const SILT_ORG = { colony: 0, twin: 1, lens: 2, star: 3, burr: 4, ciliate: 5, copepod: 6 };
 
 // The light each drawing sums to (tools/silt/organisms.mjs, at 120 px a unit), by term: p the species' colour, w its
@@ -790,20 +790,22 @@ fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
 }
 `;
 
-// ---- the copepod, after its reference (docs/lookdev/organisms/copepod_reference.png), in its own pass over the
-// scene's cells, drawn from its soft body's nodes (src/silt/podbody.js): one instance a copepod (its centre and length
-// in world units, how far its drawing reaches; its brightness, gut and growth; its eyes' size; its functional genes,
-// as drawn; its four colours), and its points in a storage buffer (POD_PTS a copepod, in lengths from its centre,
-// world axes); and one instance a cloud of light a startle left (drawn first, behind the copepods).
-// Its prosome is a long ellipse through the spine's front nodes (each a disc of its half-width, joined by round cones
-// and blended smoothly), its outline scalloped at each segment, laid over what lies behind it (the pass's over blend,
-// engine.js): its interior glows in its inner colour, saturated by its store gene, deeper along its gut, with its oil
-// drops (store) lighter in it and its pigment star behind its eyes. Its tail is a column of rings, dark inside with a
-// glowing core in its light colour. Its outline, segment lines, ring outlines, antennae (with their spines, by its
-// sense gene, and feathered tips) and the fans of its fork (their width and bristles by its thrust gene) are lines of
-// light in its shell colour; its spots (by its flash gene), its antennae's roots and its tail's cores are light in its
-// light colour. Its eyes are dark, ringed in its shell colour, with a glint. All of it blooms with the rest of the
-// scene. Lines narrower than the pool's thinnest stroke are drawn at it with their light kept (podLn).
+// ---- the copepod, after its reference (docs/lookdev/organisms/draft15_copepod.py, copepod(), and
+// draft17_copepod_biolum.py, lights(); their output, silt_copepod_biolum.png), in its own pass over the scene's cells.
+// Its body is a kinematic drawing (src/silt/podpose.js): its prosome, eyes and antennae laid out in its body's frame
+// along its heading (u along it toward the head, v across it, in lengths), its tail's joints following the path it
+// swam. One instance a copepod (PodOne: its centre at u = 0.2, its length and reach; its seed, brightness, growth and
+// flare; its heading, its fan's opening; its functional genes; its drops and spines; its four colours), its points in a
+// storage buffer (POD_PTS a copepod: its tail's joints in lengths from its centre, the world's axes; its antennae's
+// curves in its body's frame); and one instance a cloud of light a startle left (drawn first, behind the copepods).
+// As in the reference, it is light: a glassy shell lit at its rim (a bright rim line, a soft halo inside it, a faint
+// fill, its segment lines), an interior mass seen through it that hides what lies behind it in part, a pigment star
+// behind its head, oil drops (its store gene), a tail of glassy segments, a feathered fan (thrust), jointed antennae
+// with spines along their front edge (their number by sense) and setae at their tips, two black marble eyes with a
+// glint, and its bioluminescent spots (flash), flaring when startled. The reference's sums are drawn in order, its
+// occlusions (the mass, the eyes) as the pass's premultiplied over blend (engine.js): the light so far darkened by an
+// occluder, and the occluder's coverage taken from what lies behind. All of it blooms with the rest of the scene.
+// Lines and spots narrower than the pool's thinnest stroke are drawn at it with their light kept (siltSplat, siltLine).
 export const siltPodWGSL = (POD_MAX) => /* wgsl */ `// i18n-ignore (WGSL)
 const TAU = 6.28318530718;
 fn renderHash(v: u32) -> f32 {
@@ -820,33 +822,29 @@ struct PodView {
   focusOn: u32, roleMask: u32, stateMode: u32, mute: f32,
   memberKind: u32, memberN: u32, detail: u32, culled: u32,
 };
-// a: its centre x, y, its length, how far its drawing reaches (lengths); b: its seed (bits), brightness, gut, growth;
-// c: its eyes' radius (lengths), its sense, flash and thrust genes; d: its store gene, its oil drops, its antennae's
-// spines, 0; then its colours: shell, inner, pigment, light (linear)
-struct PodOne { a: vec4f, b: vec4f, c: vec4f, d: vec4f, shell: vec4f, inner: vec4f, pig: vec4f, light: vec4f };
-// a cloud: a: its centre x, y, its spread (world units), its age (s); b: its dots, its seed (bits), its fading (1 to 0),
-// a dot's radius (world units); col: its light
-struct CloudOne { a: vec4f, b: vec4f, col: vec4f };
-// how many copepods and clouds; its eyes' colour; the copepods; the clouds
-struct PodDraw { n: vec4u, eye: vec4f, pods: array<PodOne, ${POD_MAX}>, clouds: array<CloudOne, ${POD_MAX}> };
+// a: its centre x, y (world, at u = 0.2), its length (world units), how far its drawing reaches (lengths); b: its seed
+// (bits), brightness, growth, flare; c: its heading (unit vector), its fan's opening, 0; d: its sense, flash, thrust
+// and store genes; e: its oil drops, its antennae's spines, 0, 0; then its colours: shell, inner, pigment, light
+// (linear, each its brightest channel 1)
+struct PodOne { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, shell: vec4f, inner: vec4f, pig: vec4f, light: vec4f };
+// a cloud: a: its origin x, y (where the copepod's u = 0 was), its length then, its age (s); b: its dots, its seed
+// (bits), its fading (1 to 0), its flash gene; c: its heading then (unit vector); col: its light
+struct CloudOne { a: vec4f, b: vec4f, c: vec4f, col: vec4f };
+// how many copepods and clouds; (unused); the copepods; the clouds
+struct PodDraw { n: vec4u, pad: vec4f, pods: array<PodOne, ${POD_MAX}>, clouds: array<CloudOne, ${POD_MAX}> };
 @group(0) @binding(0) var<uniform> view: PodView;
 @group(0) @binding(1) var<uniform> pd: PodDraw;
-// its points (podDrawPoints): the spine (a node, then its half-width), antennae, legs, fork, eyes, rings, spots, drops,
-// star
 @group(0) @binding(2) var<storage, read> pp: array<vec2f>;
 const POD_PTS = ${POD_PTS}u;
-const P_SPINE = ${P_SPINE}u;
-const P_ANT = ${P_ANT}u;
-const P_FORK = ${P_FORK}u;
-const P_EYE = ${P_EYE}u;
-const P_RING = ${P_RING}u;
-const P_SPOT = ${P_SPOT}u;
-const P_DROP = ${P_DROP}u;
-const P_STAR = ${P_STAR}u;
-const SPINE = ${SPINE}u;
-const ANT_S = ${ANT_S}u;
-const RINGS = ${RINGS}u;
-const SPOTS = ${SPOTS}u;
+const P_TAIL = ${P_TAIL}u;
+const P_ANTC = ${P_ANTC}u;
+const TAILN = ${TAIL.length}u;
+// its tail's segments' half-widths, and where its shell's segments meet (podpose.js TAIL, SEGS)
+fn podTailW(i: u32) -> f32 { var a = array<f32, ${TAIL.length}>(${TAIL.map((t) => t[1].toFixed(4)).join(', ')}); return a[min(i, ${TAIL.length - 1}u)]; }
+fn podSeg(i: u32) -> f32 { var a = array<f32, 4>(${SEGS.slice(0, 4).map((x) => x.toFixed(3)).join(', ')}); return a[min(i, 3u)]; }
+// where the cloud's box is centred, behind its origin, and its half-size (lengths)
+const CLOUD_U = -0.72;
+const CLOUD_HALF = 0.85;
 struct PodVO {
   @builtin(position) pos: vec4f,
   @location(0) v: vec2f,
@@ -864,12 +862,12 @@ struct PodOut { @location(0) all: vec4f, @location(1) live: vec4f };
   var halfW: f32;
   var vs: f32;
   if (ii < nc) {
-    // a cloud (in world units from its centre)
+    // a cloud (in lengths from its box's centre, the world's axes)
     let c = pd.clouds[ii];
     o.k = ii; o.cl = 1u;
-    centre = c.a.xy;
-    halfW = c.a.z * 1.6 + 4.0 * c.b.w;
-    vs = halfW;
+    centre = c.a.xy + c.c.xy * CLOUD_U * c.a.z;
+    vs = CLOUD_HALF * (1.0 + 0.15 * c.a.w);
+    halfW = vs * c.a.z;
   } else {
     let k = ii - nc;
     if (k >= pd.n.x) { return o; }
@@ -886,267 +884,281 @@ struct PodOut { @location(0) all: vec4f, @location(1) live: vec4f };
   if (any(abs(mid) > view.res * 0.5 + vec2f(half))) { return o; }
   let scr = mid + corner * half;
   o.pos = vec4f(scr.x / (view.res.x * 0.5), -scr.y / (view.res.y * 0.5), 0.0, 1.0);
-  // (a copepod's in lengths from its centre, a cloud's in world units, the world's axes)
   o.v = corner * vs;
   return o;
 }
 fn atan2z(y: f32, x: f32) -> f32 { return select(atan2(y, x), 0.0, x == 0.0 && y == 0.0); }
-fn podP(k: u32, i: u32) -> vec2f { return pp[k * POD_PTS + i]; }
-// a round cone from a (radius ra) to b (radius rb): the distance from its outline (Quilez's)
-fn podCone(p: vec2f, a: vec2f, b: vec2f, ra: f32, rb: f32) -> f32 {
-  let ba = b - a;
-  let l2 = dot(ba, ba);
-  let rr = ra - rb;
-  let a2 = l2 - rr * rr;
-  if (a2 <= 1e-9) { return min(length(p - a) - ra, length(p - b) - rb); }
-  let il2 = 1.0 / l2;
-  let pa = p - a;
-  let y = dot(pa, ba);
-  let z = y - l2;
-  let xv = pa * l2 - ba * y;
-  let x2 = dot(xv, xv);
-  let y2 = y * y * l2;
-  let z2 = z * z * l2;
-  let k = sign(rr) * rr * rr * x2;
-  if (sign(z) * a2 * z2 > k) { return sqrt(x2 + z2) * il2 - rb; }
-  if (sign(y) * a2 * y2 < k) { return sqrt(x2 + y2) * il2 - ra; }
-  return (sqrt(x2 * a2 * il2) + y * rr) * il2 - ra;
+// a world-axes offset from its centre (lengths) in its body's frame, for heading f
+fn podBody(p: vec2f, f: vec2f) -> vec2f { return vec2f(0.2 + dot(p, f), -p.x * f.y + p.y * f.x); }
+// its tail's joint i in its body's frame
+fn podJ(k: u32, i: u32, f: vec2f) -> vec2f { return podBody(pp[k * POD_PTS + P_TAIL + i], f); }
+// the prosome's half-width at u (the reference's halfw)
+fn podHalfw(u: f32) -> f32 {
+  let t = clamp((u + 0.02) / 0.56, 0.0, 1.0);
+  return 0.112 * sqrt(max(4.0 * t * (1.0 - t) * (0.55 + 0.45 * t) / 0.62, 0.0)) * max(1.12 - 0.12 * t, 0.0);
 }
-fn podSmin(a: f32, b: f32, k: f32) -> f32 { let h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
-// a line of light: its profile at distance d, sigma w, never narrower than the floor fl, its light kept when widened
-fn podLn(d: f32, w: f32, fl: f32) -> f32 { let s = max(w, fl); return (w / s) * exp(-d * d / (2.0 * s * s)); }
-// the prosome at p: the distance from its (scalloped) outline; how far across it (0 its axis, 1 its edge); its gut's
-// share there; and its segment lines
-struct PodB { sd: f32, across: f32, gut: f32, seg: f32 };
-fn podProsome(k: u32, p: vec2f, w: f32, fl: f32) -> PodB {
-  var o = PodB(1e3, 1.0, 0.0, 0.0);
-  var best = 1e3;
-  for (var i = 0u; i < 4u; i++) {
-    let a = podP(k, P_SPINE + 2u * i);
-    let b = podP(k, P_SPINE + 2u * i + 2u);
-    let ra = podP(k, P_SPINE + 2u * i + 1u).x;
-    let rb = podP(k, P_SPINE + 2u * i + 3u).x;
-    let d = podCone(p, a, b, ra, rb);
-    o.sd = podSmin(o.sd, d, 0.02);
-    let ba = b - a;
-    let t = clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-9), 0.0, 1.0);
-    let off = p - (a + ba * t);
-    let ad = length(off);
-    if (d < best) { best = d; o.across = clamp(ad / max(mix(ra, rb, t), 1e-4), 0.0, 1.0); }
-    // the gut: a deeper streak along its axis, to one side
-    o.gut = max(o.gut, exp(-sqr2(ad - 0.02) / (2.0 * 0.04 * 0.04)));
-  }
-  // the scallops: a notch in its outline at each segment's boundary, and a faint line across it there
-  for (var i = 1u; i < 5u; i++) {
-    let b = podP(k, P_SPINE + 2u * i);
-    let dir = normalize(podP(k, P_SPINE + 2u * i - 2u) - b + vec2f(1e-9));
-    let al = dot(p - b, dir) - 0.035;
-    o.sd += 0.009 * exp(-al * al / (2.0 * 0.012 * 0.012)) * smoothstep(0.55, 0.95, o.across);
-    o.seg += podLn(al, w, fl) * smoothstep(0.98, 0.6, o.across);
-  }
-  return o;
+// smooth value noise of about unit spread, cells sz across (the reference's blurred noise, its stand-in)
+fn podNoise(p: vec2f, sz: f32, s: u32) -> f32 {
+  let g = p / sz;
+  let i = vec2i(floor(g));
+  let f = g - floor(g);
+  let w = f * f * (3.0 - 2.0 * f);
+  let a = siltR(s ^ siltCell(i), 0u);
+  let b = siltR(s ^ siltCell(i + vec2i(1, 0)), 0u);
+  let c = siltR(s ^ siltCell(i + vec2i(0, 1)), 0u);
+  let d = siltR(s ^ siltCell(i + vec2i(1, 1)), 0u);
+  return (mix(mix(a, b, w.x), mix(c, d, w.x), w.y) - 0.5) / 0.18;
 }
-// the tail's rings at p: the distance from the nearest ring's outline, and from its centre
-fn podRings(k: u32, p: vec2f) -> vec2f {
-  let R = podP(k, P_RING + RINGS).x;
-  var o = vec2f(1e3, 1e3);
-  for (var i = 0u; i < RINGS; i++) {
-    let r = R * (1.0 - 0.08 * f32(i) / f32(RINGS - 1u));
-    let d = length(p - podP(k, P_RING + i));
-    if (d - r < o.x) { o = vec2f(d - r, d / r); }
-  }
-  return o;
+// a point on an antenna's curve, and its direction
+fn podBez(a: vec2f, b: vec2f, c: vec2f, t: f32) -> vec2f { let s = 1.0 - t; return s * s * a + 2.0 * s * t * b + t * t * c; }
+fn podBezD(a: vec2f, b: vec2f, c: vec2f, t: f32) -> vec2f { return normalize(2.0 * (1.0 - t) * (b - a) + 2.0 * t * (c - b) + vec2f(1e-9)); }
+// a line of the reference's (draft2.line): from a to b, sigma sg, its brightness amp0 at a to amp1 at b
+fn podLine(p: vec2f, a: vec2f, b: vec2f, sg: f32, amp0: f32, amp1: f32, fl: f32, px: f32) -> f32 {
+  let s = siltSeg(p, a, b);
+  return siltLine(s.x, sg, mix(amp0, amp1, s.y), fl, siltStep(sg, px));
 }
-// a smooth tapered curve through n points from index i0: its nearest distance and how far along it (0..1), and the
-// segment it is nearest
-fn podNear(k: u32, p: vec2f, i0: u32, n: u32) -> vec3f {
-  var best = vec3f(1e9, 0.0, 0.0);
-  for (var s = 0u; s + 1u < n; s++) {
-    let sg = siltSeg(p, podP(k, i0 + s), podP(k, i0 + s + 1u));
-    if (sg.x < best.x) { best = vec3f(sg.x, (f32(s) + sg.y) / f32(n - 1u), f32(s)); }
-  }
-  return best;
-}
-// a fan of nb bristles from a, along dir, spread over +-half (radians), each ln long: its light at p
-fn podFan(p: vec2f, a: vec2f, dir: f32, half: f32, ln: f32, nb: u32, w: f32, fl: f32) -> f32 {
-  var l = 0.0;
-  for (var b = 0u; b < nb; b++) {
-    let f = f32(b) / f32(nb - 1u) * 2.0 - 1.0;
-    let an = dir + f * half;
-    let sg = siltSeg(p, a, a + ln * (1.0 - 0.15 * abs(f)) * vec2f(cos(an), sin(an)));
-    l += podLn(sg.x, w * (1.0 - 0.5 * sg.y), fl) * (1.0 - 0.4 * sg.y);
-  }
-  return l;
-}
-// What it is at v (lengths from its centre): its solid body's colour (premultiplied) and coverage, and its light (added)
-struct PodL { body: vec3f, cov: f32, light: vec3f };
-fn podDraw(k: u32, v: vec2f, fl: f32, px: f32) -> PodL {
+// The reference's sums in order: what lies behind kept by (1 - cov), then its light added (premultiplied)
+struct PodL { rgb: vec3f, cov: f32 };
+fn podOcc(o: ptr<function, PodL>, m: f32) { (*o).rgb *= 1.0 - m; (*o).cov = 1.0 - (1.0 - (*o).cov) * (1.0 - m); }
+// b: its body frame; w: its rim's sigma; fl: the floor; px: a pixel (lengths); full: its full detail
+fn podDraw(k: u32, b: vec2f, w0: vec2f, fl: f32, px: f32, full: bool) -> PodL {
   let q = pd.pods[k];
   let seed = bitcast<u32>(q.b.x);
-  let sense = q.c.y;
-  let flash = q.c.z;
-  let thrust = q.c.w;
-  let store = q.d.x;
+  let f = q.c.xy;
+  let grow = q.b.z;
+  let flare = q.b.w;
+  let sense = q.d.x;
+  let flash = q.d.y;
+  let thrust = q.d.z;
+  let store = q.d.w;
+  let w = w0.x;
+  // its proportions as a young one: plumper, its eyes larger
+  let plump = mix(1.35, 1.0, grow);
+  let eyeS = mix(1.25, 1.0, grow);
   let shell = q.shell.rgb;
-  let lightC = q.light.rgb;
+  let rimc = 0.18 * vec3f(1.0) + 0.82 * shell;
   // its interior: its inner colour, saturated by its store gene
-  let lumI = dot(q.inner.rgb, SILT_LUMA);
-  let inner = max(mix(vec3f(lumI), q.inner.rgb, 0.7 + store), vec3f(0.0));
-  let aa = max(px, 0.5 * fl);
-  let w = max(0.0035, fl);
-  var o = PodL(vec3f(0.0), 0.0, vec3f(0.0));
-  // its prosome
-  let pr = podProsome(k, v, w, fl);
-  let covP = 0.5 * (1.0 - siltTanh(pr.sd / aa));
-  // (its interior: brighter in the middle, deeper at its edges and along its gut)
-  var fill = inner * (0.55 + 0.45 * (1.0 - pr.across * pr.across)) * (1.0 - 0.25 * pr.gut * q.b.z);
-  // its interior mottled (soft blotches, deeper and lighter, about its drops' places), and its oil drops lighter in it
-  let nd = u32(q.d.y);
-  var mot = 0.0;
-  for (var i = 0u; i < ${DROPS}u; i++) {
-    let dd = length(v - podP(k, P_DROP + i));
-    mot += (siltR(seed, 70u + i) - 0.5) * exp(-dd * dd / (2.0 * 0.055 * 0.055));
-    if (i < nd) {
-      let rd = 0.026 + 0.012 * siltR(seed, 40u + i);
-      fill = mix(fill, mix(inner, vec3f(1.0, 0.92, 0.55), 0.3) * 1.2, (1.0 - smoothstep(rd * 0.2, rd, dd)) * 0.75);
-    }
+  let inner = max(mix(vec3f(dot(q.inner.rgb, SILT_LUMA)), q.inner.rgb, 0.4 + 1.2 * store), vec3f(0.0));
+  let pig = q.pig.rgb;
+  let lc = q.light.rgb;
+  var o = PodL(vec3f(0.0), 0.0);
+  let U = b.x;
+  let V = b.y / plump;
+  // ---- the prosome: its rim, a halo inside it, a faint fill, its segment lines
+  var hw = podHalfw(U);
+  for (var i = 0u; i < 4u; i++) {
+    let u0 = podSeg(i);
+    hw -= 0.012 * exp(-sqr2(U - u0) / (2.0 * 0.010 * 0.010));
   }
-  fill *= clamp(1.0 + 0.7 * mot, 0.6, 1.4);
-  // its pigment star, behind its eyes: rays from a soft core
-  {
-    let sv = v - podP(k, P_STAR);
-    let rp = length(sv) / 0.07;
-    let th = atan2z(sv.y, sv.x) + TAU * siltR(seed, 3u);
-    let ray = pow(0.5 + 0.5 * cos(8.0 * th), 6.0);
-    let star = (exp(-rp * rp * 4.0) + 0.8 * ray * (1.0 - smoothstep(0.25, 1.0, rp))) * step(rp, 1.0);
-    fill = mix(fill, q.pig.rgb * 1.05, clamp(star, 0.0, 1.0) * 0.85);
+  let sd = select(1e3, (abs(V) - hw) * plump, U > -0.03 && U < 0.545);
+  let inside = 0.5 * (1.0 - siltTanh(sd / w));
+  let rim = exp(-sd * sd / (2.0 * w * w));
+  let halo = exp(-sqr2(sd + 2.5 * w) / (2.0 * sqr2(2.0 * w))) * inside;
+  o.rgb += rim * 0.95 * rimc + halo * 0.30 * shell + inside * 0.12 * shell;
+  var seg = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let u0 = podSeg(i);
+    seg += exp(-sqr2(U - u0) / (2.0 * sqr2(0.7 * w)));
   }
-  // its tail's rings, under the prosome: dark inside, a glowing core in its light colour
-  let rg = podRings(k, v);
-  let covR = 0.5 * (1.0 - siltTanh(rg.x / aa));
-  let ringFill = inner * 0.06 + shell * 0.05;
-  o.cov = max(covP, covR);
-  o.body = mix(ringFill * covR, fill * covP, covP);
-  // ... and their outlines, and their cores (by its flash gene)
-  o.light += shell * podLn(rg.x, w * 0.8, fl) * 0.9 * (1.0 - covP);
-  o.light += lightC * exp(-rg.y * rg.y / (2.0 * 0.22 * 0.22)) * (0.4 + 0.8 * flash) * (1.0 - covP);
-  // the prosome's outline (a bright line, and a fainter one just inside it) and its segment lines
-  o.light += shell * (podLn(pr.sd, w, fl) * 1.0 + podLn(pr.sd + 0.014, w * 0.7, fl) * 0.3 + pr.seg * 0.1 * covP);
-  // its spots (flash): a pair at each segment, on its outline
-  let sr = 0.009 + 0.014 * flash;
-  for (var i = 0u; i < SPOTS; i++) {
-    let d2 = dot(v - podP(k, P_SPOT + i), v - podP(k, P_SPOT + i));
-    o.light += lightC * siltSplat(d2, sr, 0.45 + 1.0 * flash, fl);
-  }
-  // its eyes: dark, ringed in its shell colour, with a glint
-  let er = q.c.x;
-  for (var s = 0u; s < 2u; s++) {
-    let c = podP(k, P_EYE + s);
-    let de = length(v - c);
-    let disc = 1.0 - smoothstep(er - aa, er + aa, de);
-    o.body = mix(o.body, pd.eye.rgb, disc);
-    o.cov = max(o.cov, disc);
-    o.light += shell * podLn(de - er, w * 0.7, fl) * 0.8;
-    o.light += vec3f(1.0) * siltSplat(dot(v - c - vec2f(-0.3, -0.35) * er, v - c - vec2f(-0.3, -0.35) * er), er * 0.18, 0.7, fl);
-  }
-  // the head's forward direction
-  let fwd = normalize(podP(k, P_SPINE) - podP(k, P_SPINE + 2u) + vec2f(1e-9));
-  // its antennae: thin tapered lines, spines along their front (sense), feathered tips, glowing roots
-  let ns = u32(q.d.z);
-  for (var s = 0u; s < 2u; s++) {
-    let i0 = P_ANT + s * ANT_S;
-    let nr = podNear(k, v, i0, ANT_S);
-    o.light += shell * podLn(nr.x, mix(0.004, 0.0025, nr.y), fl) * 1.0;
-    let root = podP(k, i0);
-    o.light += lightC * siltSplat(dot(v - root, v - root), 0.012, 0.35 + 0.9 * flash, fl);
-    let tip = podP(k, i0 + ANT_S - 1u);
-    let td = tip - podP(k, i0 + ANT_S - 2u);
-    o.light += shell * podFan(v, tip, atan2z(td.y, td.x), 0.55, 0.06, 5u, 0.0022, fl) * 0.9;
-    if (nr.x < 0.08) {
-      for (var j = 0u; j < ns; j++) {
-        let f = (0.1 + 0.82 * (f32(j) + 0.5) / f32(ns)) * f32(ANT_S - 1u);
-        let ia = min(u32(f), ANT_S - 2u);
-        let a = podP(k, i0 + ia);
-        let b = podP(k, i0 + ia + 1u);
-        let at = mix(a, b, f - f32(ia));
-        let tg = normalize(b - a + vec2f(1e-9));
-        var nn = vec2f(-tg.y, tg.x);
-        if (dot(nn, fwd) < 0.0) { nn = -nn; }
-        let sl = 0.042 * (1.0 - 0.35 * f / f32(ANT_S - 1u));
-        let sg = siltSeg(v, at, at + sl * normalize(nn * 0.8 - tg * 0.6));
-        o.light += shell * podLn(sg.x, 0.0022 * (1.0 - 0.5 * sg.y), fl) * 0.9;
+  o.rgb += seg * inside * 0.12 * rimc;
+  // ---- its interior: a mass seen through its shell, lobed and mottled, densest along its middle
+  if (inside > 1e-3) {
+    var n1 = 0.0;
+    var n2 = 0.0;
+    if (full) { n1 = podNoise(b, 0.0875, seed + 1u); n2 = podNoise(b, 0.03, seed + 2u); }
+    let core = exp(-V * V / (2.0 * sqr2(0.070 + 0.012 * n1))) * clamp(U / 0.08, 0.0, 1.0) * clamp((0.50 - U) / 0.10, 0.0, 1.0);
+    let mass = clamp(core * (0.85 + 0.30 * n1 + 0.12 * n2), 0.0, 1.3) * inside;
+    podOcc(&o, 0.75 * clamp(mass, 0.0, 1.0));
+    o.rgb += mass * 1.25 * inner;
+    // its pigment star behind its head
+    let pu = U - 0.42;
+    let ang = atan2z(pu, V);
+    let rr = length(vec2f(pu, V));
+    let star = 1.6 * exp(-rr / (0.030 * (1.0 + 0.35 * cos(6.0 * ang + f32(seed % 1000u))))) * inside;
+    o.rgb += clamp(star, 0.0, 1.0) * 2.0 * pig;
+    // its oil drops (its store gene)
+    if (full) {
+      let nd = u32(q.e.x);
+      for (var i = 0u; i < nd; i++) {
+        let c = vec2f(0.06 + 0.25 * siltR(seed, 40u + i), (siltR(seed, 50u + i) - 0.5) * 0.10 * plump);
+        o.rgb += inner * siltSplat(dot(b - c, b - c), 0.016, 0.8, fl);
       }
     }
   }
-  // its fork: a short stub a side, and a fan of bristles (thrust: its width and the bristles' length)
-  let fs = 0.7 + 0.7 * thrust;
-  let tailEnd = podP(k, P_SPINE + 2u * (SPINE - 1u));
-  for (var s = 0u; s < 2u; s++) {
-    let tip = podP(k, P_FORK + 3u * s + 1u);
-    let end = podP(k, P_FORK + 3u * s + 2u);
-    o.light += shell * podLn(siltSeg(v, tailEnd, tip).x, 0.004, fl) * 1.0;
-    let d = end - tip;
-    o.light += shell * podFan(v, tip, atan2z(d.y, d.x), 0.35 * fs, length(d), 5u, 0.003, fl) * 1.1;
+  // ---- its tail: glassy segments along the path it swam
+  for (var i = 0u; i < TAILN; i++) {
+    let ja = podJ(k, i, f);
+    let jb = podJ(k, i + 1u, f);
+    let m = 0.5 * (ja + jb);
+    let dm = b - m;
+    if (dot(dm, dm) > 0.08 * 0.08) { continue; }
+    let ln = max(length(ja - jb), 1e-4);
+    let ax = (ja - jb) / ln;
+    let wd = podTailW(i);
+    let e = length(vec2f(dot(dm, ax) / (0.62 * ln), (-dm.x * ax.y + dm.y * ax.x) / wd));
+    o.rgb += (exp(-sqr2(e - 1.0) / (2.0 * sqr2(w / wd))) * 0.6 + clamp(1.0 - e, 0.0, 1.0) * 0.25) * rimc;
   }
+  // ---- its fan: five feathered setae a side from its tail's end, wider by its thrust gene, opened in a hop's thrust
+  {
+    let je = podJ(k, TAILN, f);
+    let fw = normalize(podJ(k, TAILN - 1u, f) - je + vec2f(1e-9));
+    let ac = vec2f(-fw.y, fw.x);
+    if (dot(b - je, b - je) < 0.25 * 0.25) {
+      let fsc = 0.7 + 0.7 * thrust;
+      let open = 1.0 + 0.4 * q.c.z;
+      for (var s = 0u; s < 2u; s++) {
+        let side = f32(s) * 2.0 - 1.0;
+        let base = je + 0.01 * fw + side * 0.018 * ac;
+        for (var bi = 0u; bi < 5u; bi++) {
+          let a = side * (4.0 + 9.0 * f32(bi)) * open * mix(1.0, fsc, 0.6) * 0.017453293;
+          let ln = (0.13 - 0.012 * abs(f32(bi) - 1.0)) * fsc;
+          let end = base - ln * cos(a) * fw + ln * sin(a) * ac;
+          o.rgb += rimc * podLine(b, base, end, 0.0030, 0.45, 0.225, fl, px);
+          if (full) {
+            for (var j = 1u; j < 5u; j++) {
+              let p = mix(base, end, f32(j) / 5.0);
+              o.rgb += rimc * podLine(b, p, p - 0.012 * fw + 0.010 * ac, 0.0015, 0.12, 0.12, fl, px);
+              o.rgb += rimc * podLine(b, p, p - 0.012 * fw - 0.010 * ac, 0.0015, 0.12, 0.12, fl, px);
+            }
+          }
+        }
+      }
+    }
+  }
+  // ---- its antennae: jointed, spines along their front edge (sense), setae at their tips
+  let ns = u32(q.e.y);
+  for (var s = 0u; s < 2u; s++) {
+    let side = f32(s) * 2.0 - 1.0;
+    let a0 = pp[k * POD_PTS + P_ANTC + 3u * s];
+    let a1 = pp[k * POD_PTS + P_ANTC + 3u * s + 1u];
+    let a2 = pp[k * POD_PTS + P_ANTC + 3u * s + 2u];
+    // the reference's 160 spots along it, as one line: its spacing
+    let ds = 0.5 * (length(a1 - a0) + length(a2 - a1) + length(a2 - a0)) / 159.0;
+    var best = vec2f(1e9, 0.0);
+    var prev = a0;
+    for (var j = 1u; j <= 20u; j++) {
+      let t = f32(j) / 20.0;
+      let cur = podBez(a0, a1, a2, t);
+      let sg = siltSeg(b, prev, cur);
+      if (sg.x < best.x) { best = vec2f(sg.x, (f32(j - 1u) + sg.y) / 20.0); }
+      prev = cur;
+    }
+    if (best.x > 0.12) { continue; }
+    let t = best.y;
+    o.rgb += rimc * siltLine(best.x, 0.0060 * (1.0 - 0.55 * t), 0.50 * (1.0 - 0.3 * t), fl, max(ds, 0.25 * px));
+    if (full && best.x < 0.06) {
+      for (var j = 0u; j < ns; j++) {
+        let kk = 10.0 + 144.0 * f32(j) / f32(max(ns, 2u) - 1u);
+        let tk = kk / 159.0;
+        let at = podBez(a0, a1, a2, tk);
+        let dn = podBezD(a0, a1, a2, tk);
+        var nrm = vec2f(dn.y, -dn.x) * side;
+        if (nrm.x < 0.0) { nrm = -nrm; }
+        o.rgb += rimc * siltSplat(dot(b - at, b - at), 0.0075 * (1.0 - 0.5 * kk / 160.0), 0.35, fl);
+        let ln = 0.040 * (1.0 - 0.4 * kk / 160.0) * (0.8 + 0.4 * siltR(seed, 300u + 40u * s + j));
+        o.rgb += rimc * podLine(b, at, at + (nrm + dn) * ln * 0.7, 0.0018, 0.30, 0.30, fl, px);
+      }
+    }
+    if (full) {
+      let d = podBezD(a0, a1, a2, 1.0);
+      let an = atan2z(d.y, d.x);
+      for (var j = 0u; j < 4u; j++) {
+        let a = an + (f32(j) - 1.5) * 0.35;
+        o.rgb += rimc * podLine(b, a2, a2 + 0.09 * vec2f(cos(a), sin(a)), 0.0018, 0.30, 0.0, fl, px);
+      }
+    }
+  }
+  // ---- its eyes: two small black marbles at the front corners of its head, a glint on each (lit from the upper left
+  // of the screen, as the reference draws them)
+  let R = 0.024 * eyeS;
+  for (var s = 0u; s < 2u; s++) {
+    let side = f32(s) * 2.0 - 1.0;
+    let e = vec2f(0.505, side * 0.072 * plump);
+    let d = length(b - e) / R;
+    let cov = 0.5 * (1.0 - siltTanh((d - 1.0) / max(fl / R, 0.08)));
+    podOcc(&o, cov);
+    o.rgb += exp(-sqr2(d - 1.0) / (2.0 * 0.08 * 0.08)) * 0.35 * rimc;
+    // (the glint's place, the screen's upper left of the eye, in its body's frame)
+    let gs = vec2f(-0.35, -0.38) * R;
+    let g = e + vec2f(dot(gs, f), -gs.x * f.y + gs.y * f.x);
+    o.rgb += vec3f(1.0) * siltSplat(dot(b - g, b - g), 0.17 * R, 2.0, fl);
+  }
+  // ---- its lights (draft17): spots along its sides, its tail's cores and its antennae's bases; flaring when startled,
+  // its own colours dimmed a little beside the flash
+  o.rgb *= 1.0 - 0.15 * flare;
+  let kf = (1.0 + 0.9 * flare) * (0.5 + flash);
+  let ls = 0.6 + 0.8 * flash;
+  var l = 0.0;
+  for (var i = 0u; i < 4u; i++) {
+    let u0 = podSeg(i) + 0.02;
+    let vv = (podHalfw(u0) - 0.014) * plump;
+    let d0 = b - vec2f(u0, vv);
+    let d1 = b - vec2f(u0, -vv);
+    let mt = 0.5 * (podJ(k, i, f) + podJ(k, i + 1u, f));
+    let d2 = b - mt;
+    for (var j = 0u; j < 3u; j++) {
+      let dd = select(select(d2, d1, j == 1u), d0, j == 0u);
+      let r2 = dot(dd, dd);
+      l += siltSplat(r2, 0.010 * ls, 1.6, fl) + siltSplat(r2, 0.030 * ls, 0.10, fl);
+    }
+  }
+  for (var s = 0u; s < 2u; s++) {
+    let dd = b - vec2f(0.535, (f32(s) * 2.0 - 1.0) * 0.055);
+    let r2 = dot(dd, dd);
+    l += siltSplat(r2, 0.010 * ls, 1.6, fl) + siltSplat(r2, 0.030 * ls, 0.10, fl);
+  }
+  o.rgb += lc * l * kf;
   return o;
 }
 @fragment fn fsPod(i: PodVO) -> PodOut {
   if (i.cl == 1u) {
-    // a cloud of light a startle left: dots of its light, spread from its centre, a dense core and a few strays,
-    // fading as it ages
+    // a cloud of light a startle left (draft17): dots of its light trailing behind where it fled, fading as it ages
     let c = pd.clouds[i.k];
     let seed = bitcast<u32>(c.b.y);
-    let fl = SILT_STROKE / view.ppu;
-    let R = c.a.z * (0.6 + 0.4 * (1.0 - exp(-c.a.w / 0.35))) * (1.0 + 0.12 * c.a.w);
+    let len = c.a.z;
+    let fl = SILT_STROKE / (view.ppu * len);
+    let spread = 1.0 + 0.15 * c.a.w;
+    let d = i.v + c.c.xy * CLOUD_U;
+    let cb = vec2f(dot(d, c.c.xy), -d.x * c.c.y + d.y * c.c.x) / spread;
     var l = 0.0;
     let n = u32(c.b.x);
     for (var j = 0u; j < n; j++) {
-      let th = TAU * siltR(seed, j);
-      let u = siltR(seed, j + 997u);
-      let at = vec2f(cos(th), sin(th)) * R * pow(u, 1.2) * (1.0 + 0.9 * step(0.93, siltR(seed, j + 3001u)));
-      let dr = c.b.w * (0.45 + 0.9 * siltR(seed, j + 5003u));
-      l += siltSplat(dot(i.v - at, i.v - at), dr, 0.55 + 0.6 * siltR(seed, j + 7001u), fl);
+      let cu = -0.40 - abs(siltN(seed, 3u * j)) * 0.22;
+      let cv = siltN(seed, 3u * j + 1u) * (0.05 + 0.22 * (-cu - 0.35));
+      let dr = vec2f(cu, cv) - cb;
+      let r2 = dot(dr, dr);
+      if (r2 > 0.0016) { continue; }
+      l += siltSplat(r2, mix(0.004, 0.012, siltR(seed, 3u * j + 2u)), mix(0.2, 0.7, siltR(seed, 3u * j + 50021u)), fl);
     }
-    let rgb = c.col.rgb * l * c.b.z * c.b.z * view.pointGain;
+    let rgb = c.col.rgb * l * c.b.z * c.b.z * view.pointGain * POD_GAIN;
     return PodOut(vec4f(rgb, 0.0), vec4f(rgb, 0.0));
   }
   let q = pd.pods[i.k];
   let L = q.a.z * view.ppu;
   let r = 0.5 * L;
-  let bright = q.b.y * view.pointGain;
-  let lumI = dot(q.inner.rgb, SILT_LUMA);
-  let inner = max(mix(vec3f(lumI), q.inner.rgb, 0.7 + q.d.x), vec3f(0.0));
-  let pig = mix(inner, q.shell.rgb, 0.35) * bright;
+  let bright = q.b.y * view.pointGain * POD_GAIN;
   // rule 1: below 2.8 px a radius a soft point in its colours (Tidemote's sprite, radius half its length)
   let uv = i.v / 0.5;
   let t = max(0.0, 1.0 - dot(uv, uv) / 0.7225);
   let far = t * t / 0.7225;
+  let pt = mix(q.inner.rgb, q.shell.rgb, 0.4) * 0.6 + q.light.rgb * 0.25;
   let lod = smoothstep(2.8, 6.0, r);
-  if (lod <= 0.0) { let c = vec4f(pig * far, far * 0.6); return PodOut(c, c); }
+  if (lod <= 0.0) { let c = vec4f(pt * far * bright, far * 0.4); return PodOut(c, c); }
   let px = 1.0 / L;
   let fl = SILT_STROKE * px;
-  // the middle tier: its body solid in its interior's colour, its outline a line of its shell's
+  let w = max(0.0055, fl);
+  let b = podBody(i.v, q.c.xy);
+  // the middle tier its outline, its interior and eyes, without its fine detail; the full tier all of it
   let full = smoothstep(6.0, 9.0, r);
-  var rgb = vec3f(0.0);
-  var cov = 0.0;
-  if (full > 0.0) {
-    let f = podDraw(i.k, i.v, fl, px);
-    rgb = f.body * POD_FILL * bright + f.light * POD_LINE * bright;
-    cov = f.cov;
-  }
+  var o = PodL(vec3f(0.0), 0.0);
+  if (full > 0.0) { o = podDraw(i.k, b, vec2f(w, 0.0), fl, px, true); }
   if (full < 1.0) {
-    let pr = podProsome(i.k, i.v, fl, fl);
-    let rg = podRings(i.k, i.v);
-    let sd = min(pr.sd, rg.x);
-    let ringCov = 0.5 * (1.0 - siltTanh(sd / fl));
-    let rgbRing = inner * POD_FILL * bright * ringCov + q.shell.rgb * podLn(sd, fl, fl) * POD_LINE * bright;
-    rgb = select(rgbRing, mix(rgbRing, rgb, full), full > 0.0);
-    cov = select(ringCov, mix(ringCov, cov, full), full > 0.0);
+    let m = podDraw(i.k, b, vec2f(w, 0.0), fl, px, false);
+    o = PodL(mix(m.rgb, o.rgb, full), mix(m.cov, o.cov, full));
   }
-  let c = vec4f(mix(pig * far, rgb, lod), mix(far * 0.6, cov, lod));
+  let c = vec4f(mix(pt * far, o.rgb, lod) * bright, mix(far * 0.4, o.cov, lod));
   return PodOut(c, c);
 }
-// its solid interior's brightness and its lines' light, against its colours and brightness
-const POD_FILL = 0.42;
-const POD_LINE = 1.0;
+// its light against the scene's (the reference's light units into the pool's)
+const POD_GAIN = 1.0;
 `;

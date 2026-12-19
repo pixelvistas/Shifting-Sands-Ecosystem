@@ -128,15 +128,15 @@ The food-web roles are a proposal, to be settled when the food web is designed.
 
 ### Copepod
 
-The one animal. It cannot be grown from cells: it is a single creature drawn from a fixed body plan, with behaviour of its own. Since 2026-12-19 its look follows `docs/lookdev/organisms/copepod_reference.png` (Shelby's reference: founders and other lineages, calm and startled), and it evolves (below).
+The one animal. It cannot be grown from cells: it is a single creature drawn from a fixed body plan, with behaviour of its own. Since 2026-12-19 its look follows `docs/lookdev/organisms/draft15_copepod.py` (its body) and `draft17_copepod_biolum.py` (its lights), whose output is `silt_copepod_biolum.png`, and it evolves (below). It has no particle body: its body is a kinematic drawing laid out along its heading every frame (`microworld/src/silt/podpose.js`), so it can never fold, flip or tangle.
 
-- **Body:** a long elliptical prosome, its outline a bright line in its shell colour with a fainter line just inside, scalloped at each segment, with faint segment lines. It is solid and covers what lies behind it; its interior glows in its inner colour, deeper along its gut and mottled, with lighter oil drops in it. A pigment star of soft rays sits on its axis behind the eyes. A soft network of particles and springs (`microworld/src/silt/podbody.js`), so it bends along its path.
-- **Eyes:** two small dark eyes at the front corners of the head, ringed in its shell colour, each with a glint.
-- **Spots:** a pair of luminous spots at the side of each segment of the prosome, in its light colour.
-- **Tail:** a column of five rings, dark inside with a glowing core in its light colour, outlined in its shell colour; it trails and swings behind the body, and flexes in a hop.
-- **Fork:** a short stub a side, then a fan of five bristles, the two fans diverging.
-- **Antennae:** two long antennae from the head's front corners, reaching out to the sides in a gentle arc that rises toward their tips, each with short spines along its front edge and a feathered tip, and a glowing root in its light colour; folded back by the water's drag and the stroke in a hop, then springing open again. No legs are drawn (the reference shows none; the body still has them as nodes).
-- **Startle:** a startle leaves a cloud of light behind it, many small dots of its light colour with a dense core and a few strays, spreading and fading over 2.5 s.
+- **Body:** a glassy shell lit from its rim: a bright rim line (white mixed into its shell colour), a soft halo just inside it and a faint fill, notched at each segment, with faint segment lines. Through it an interior mass in its inner colour, lobed and mottled and densest along the middle, hides part of what lies behind it. A pigment star of short rays sits behind the head; oil drops lie further back.
+- **Eyes:** two small black marble eyes at the front corners of the head, each with a faint rim and a glint.
+- **Lights:** luminous spots in its light colour along both sides of the prosome, at the core of the first four tail segments and at the antennae's bases, each with a soft halo; they flare when it is startled, its other colours dimming a little beside them.
+- **Tail:** five glassy, tapering segments. It is a follow-the-leader chain: each segment trails the one before it along the path the copepod actually swam, so the tail curves through turns and straightens on straight runs, each joint bending at most 20°.
+- **Fan:** five feathered setae a side from the tail's end, opening a little wider during a hop's thrust and closing as it coasts.
+- **Antennae:** two long jointed antennae from the head, out to the sides and a little forward, one held slightly higher than the other, with spines along their front edge and four setae at each tip. The reference's sweep sets their pose, 0 spread at rest to 1 swept back mid-hop, driven by its speed against the hop's peak speed and eased (about 0.1 s in, 0.3 s out); at rest they sway gently, the two out of phase.
+- **Startle:** a startle leaves a cloud of small dots of its light colour trailing behind where it fled, fading over 2.5 s.
 - **Behaviour:** cruises slowly in smooth, meandering curves, with sudden hops now and then along its heading; turns toward the prey it senses, away from hands hovering over the sand, from other copepods and from the shore, which it never crosses; a hand close over it startles it into an escape hop. In the microworld this is a steering agent in Reynolds' manner (`microworld/src/silt/copepod.js`).
 - **Growth:** a young one is laid at half the adult's length and plumper, and grows to the adult's size and proportions over about two minutes while it is eating; a starving one stops growing.
 - **Genes:** five functional genes, each 0 to 1, founders 0.5; a young one inherits its parent's with a normal deviate of 0.05 a generation, clamped to 0..1, and its generation is its parent's + 1 (founders 0). Each has a benefit and a cost, and each is drawn:
@@ -144,9 +144,9 @@ The one animal. It cannot be grown from cells: it is a single creature drawn fro
 | Gene | Benefit | Cost (energy) | Drawn as |
 |---|---|---|---|
 | size | adult length 7 to 12 mm; reach and hop distance scale with length | its drain times (length / 9.5 mm)² | the whole body's length |
-| sense | sensing range 3 to 8 lengths | a further 30 % of its drain times (sense − 0.5) | antenna length (0.75 to 1.25 of the reference's) and the spines along them (10 to 26) |
-| flash | escape hop 3 to 9 lengths | each startle 0.02 + 0.06 × flash | its spots' size and brightness, its tail cores and antennae roots, and its startle cloud's density |
-| thrust | hops 1 to 1.6 times as far, their thrust dying away faster (time constant 1.25 to 0.75 of 0.09 s) | each hop 0.002 + 0.008 × thrust | its fork's fans: width and bristle length (0.7 to 1.4) |
+| sense | sensing range 3 to 8 lengths | a further 30 % of its drain times (sense − 0.5) | antenna length (0.75 to 1.25 of the reference's) and the spines along them (9 to 25; 17 at 0.5, as in the reference) |
+| flash | escape hop 3 to 9 lengths | each startle 0.02 + 0.06 × flash | its lights' size (0.6 to 1.4) and brightness (0.5 to 1.5), and its startle cloud's density |
+| thrust | hops 1 to 1.6 times as far, their thrust dying away faster (time constant 1.25 to 0.75 of 0.09 s) | each hop 0.002 + 0.008 × thrust | its tail fan: its setae's length (0.7 to 1.4) and spread |
 | store | largest energy 0.8 to 1.6 | lays at 0.9 of its largest energy, so later | its oil drops (0 to 6) and its interior's saturation |
 
   Four colour genes (shell, inner, pigment, light), also 0 to 1 and inherited the same way, turn each of its four colours round the Oklab hue circle from the founders' (sampled from the reference; a whole turn over 0..1, lightness and chroma kept). They carry no function. The specimen panel shows a copepod's colours as swatches, its five functional genes as bars and its generation; the census shows the population's average of each functional gene.

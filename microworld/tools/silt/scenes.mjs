@@ -9,25 +9,24 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { siltOrganismsWGSL, siltPodWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
 import { FOUNDER_COLOURS, oklabToLinear } from '../../src/silt/palette.js';
-import { packPodDraw, podColours } from '../../src/silt/copepod.js';
-import { createBody, stepBody, bodyStroke, podDrawPoints, POD_PTS } from '../../src/silt/podbody.js';
+import { packPodDraw } from '../../src/silt/copepod.js';
+import { createPose, stepPose } from '../../src/silt/podpose.js';
+import { podLooks } from '../../src/silt/copepod.js';
+import { POD_PTS } from '../../src/silt/podpose.js';
 
-// the copepod's two poses, from its soft body (podbody.js), 6 cell radii long: at rest, and mid hop (its head driven
-// forward for a few steps after a stroke); each its draw words (PodOne) and its points
+// the copepod's two poses, from its kinematic body (podpose.js), 6 cell radii long: at rest, and mid hop (its antennae
+// swept back and its fan open: its burst at its peak for a while); each its draw words (PodOne) and its points
 function podPoses() {
   const L = 6, out = [];
   for (const hop of [false, true]) {
-    const q = { x: hop ? 0.75 * L : -0.35 * L, y: 0, heading: -0.5, len: L, grow: 1 };
-    const b = createBody(q);
-    for (let k = 0; k < 90; k++) stepBody(b, q, q.x, q.y, 1 / 60);
-    if (hop) {
-      bodyStroke(b);
-      for (let k = 0; k < 6; k++) { q.x += Math.cos(q.heading) * 0.4 * L; q.y += Math.sin(q.heading) * 0.4 * L; stepBody(b, q, q.x, q.y, 1 / 60); }
-      for (const p of [b.x, b.px]) for (let i = 0; i < p.length; i += 2) { p[i] -= 1.2 * L * Math.cos(q.heading); p[i + 1] -= 1.2 * L * Math.sin(q.heading); }
-    }
-    const d = podDrawPoints(b, q);
-    out.push({ x: d.cx, y: d.cy, len: L, reach: d.reach, pts: Array.from(d.pts), eyeR: d.eyeR, seed: 7, bright: 1, gut: 1, grow: 1,
-      sense: 0.5, flash: 0.5, thrust: 0.5, store: 0.5, colours: podColours(null) });
+    const q = { x: hop ? 0.75 * L : -0.35 * L, y: 0, heading: -0.5, len: L, grow: 1, seed: 7, energy: 0.8, emax: 1,
+      genes: null, burst: hop ? 1 : 0, burstPeak: hop ? 1 : 0, flare: 0 };
+    q.pose = createPose(q);
+    for (let k = 0; k < 60; k++) stepPose(q.pose, q, 1 / 60);
+    const [look] = podLooks([q]);
+    look.pts = Array.from(look.pts);
+    look.bright = 1;
+    out.push(look);
   }
   return out;
 }

@@ -4,8 +4,9 @@
 // podTakes in src/shaders.js): a colony or a ciliate within its mouth's reach is eaten, and the prey within its
 // sensing range is summed for it, every step.
 //
-// Body: a soft network of particles and springs (podbody.js). Its place (x, y) is its head node, the only node steered;
-// the body, tail, legs and antennae follow through the springs, and a hop is a muscle stroke.
+// Body: a kinematic drawing laid out along its heading every frame (podpose.js), with no springs or integration: its
+// place (x, y) is its head; its tail follows the path it swam; its antennae sweep back with a hop's speed and sway at
+// rest; its tail fan opens during a hop's thrust.
 //
 // Movement: a steering agent in the manner of Reynolds (1999, "Steering Behaviors for Autonomous Characters"):
 // - Continuous motion. Each copepod has a cruising velocity and a heading. Every step the steering forces are summed,
@@ -51,7 +52,7 @@
 
 import { POD_MAX } from '../shaders.js';
 import { linearToOklab, oklabToLinear } from './palette.js';
-import { createBody, stepBody, bodyStroke, bodyDistance, podDrawPoints, tailEnd } from './podbody.js';
+import { createPose, stepPose, bodyDistance, podDrawPoints, toWorld, U_FRONT, U_HEAD } from './podpose.js';
 
 export const MM = 0.085 / 1.3;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -90,6 +91,7 @@ export const POD = {
   escapeJitter: 0.1,  // ... give or take this share
   startleCost: [0.02, 0.06], // energy a startle: the first plus the second times its flash gene
   cloud: 2.5,         // s the cloud of light a startle leaves lasts
+  flare: 0.8,         // s: how fast its lights' flare at a startle dies away
   tau: 0.09,          // s: how fast a hop's thrust dies away (exponential), at a thrust gene of 0.5
   rest: [0.5, 2],     // s between hops while hungry (sated: twice as long)
   aimed: 0.6,         // rad: an escape fires once its heading is this near the escape's way
@@ -170,26 +172,27 @@ export function createCopepods(env) {
     const tr = traits(genes);
     const adult = tr.mm * MM, len = adult * lerp(POD.young, 1, grow), s = POD.cruise * len;
     return { id: nextId++, x, y, heading, len, adult, grow, fedAgo: 0, energy, genes, gen, tr, tau: tr.tau, emax: tr.emax,
-      // the cloud of light its last startle left: { x, y (where), t (s since), r (its spread, world units), seed }
-      cloud: null, seed: Math.floor(rng() * 4294967296),
+      // the cloud of light its last startle left: { x, y (its body's origin then), h (its heading then), t (s since),
+      // seed }; and its lights' flare (1 at a startle, dying away)
+      cloud: null, flare: 0, seed: Math.floor(rng() * 4294967296), burstPeak: 0,
       // the cruising velocity (steered), the burst's speed along the heading (a hop), the total velocity (drawn)
       cx: Math.cos(heading) * s, cy: Math.sin(heading) * s, burst: 0, vx: Math.cos(heading) * s, vy: Math.sin(heading) * s,
       wander: (rng() - 0.5) * Math.PI, rest: range(POD.rest, rng()), t: 0, hopT: 1e9,
       // an escape waiting to fire: its way (radians) and distance (world units); null for none
-      flee: null, dry: 0, calm: 0, phase: rng() * 6.283, meals: 0, sense: null, age: 0, laid: 0, escape: false, body: null };
+      flee: null, dry: 0, calm: 0, phase: rng() * 6.283, meals: 0, sense: null, age: 0, laid: 0, escape: false, pose: null };
   }
   function spawn(x, y, heading, energy, grow, genes, gen) {
     const q = make(x, y, heading, energy, grow, genes, gen);
-    q.body = createBody(q);
+    q.pose = createPose(q);
     return q;
   }
 
   // a burst of distance d (world units) along its heading: a thrust dying away as exp(-t/tau) carries it d
   function burst(q, d, escape) {
     q.burst += d / q.tau;
+    // (its peak speed: its antennae sweep back and its fan opens against it)
+    q.burstPeak = q.burst;
     q.energy -= q.tr.hopCost;
-    // (the muscles' stroke that drives it: the legs sweep back, the tail flexes)
-    if (q.body) bodyStroke(q.body);
     q.hopT = 0;
     q.escape = escape;
   }
@@ -269,7 +272,7 @@ export function createCopepods(env) {
     at(x, y, slack) {
       let best = null, bd = Infinity;
       for (const q of pods) {
-        const d = q.body ? bodyDistance(q.body, q, x, y) : Math.hypot(x - q.x, y - q.y) - 0.15 * q.len;
+        const d = q.pose ? bodyDistance(q.pose, q, x, y) : Math.hypot(x - q.x, y - q.y) - 0.15 * q.len;
         if (d < slack && d < bd) { bd = d; best = q; }
       }
       return best;
@@ -300,6 +303,7 @@ export function createCopepods(env) {
         q.t += dt; q.calm -= dt; q.phase += dt * 6; q.age += dt; q.fedAgo += dt;
         q.energy -= POD.drain * ((q.len / (POD.lengthRef * MM)) ** 2 + q.tr.senseDrain) * dt;
         if (q.cloud) { q.cloud.t += dt; if (q.cloud.t > POD.cloud) q.cloud = null; }
+        q.flare *= Math.exp(-dt / POD.flare);
         // growing, while it is eating and not starving
         if (q.grow < 1 && q.fedAgo < POD.growFed && q.energy > POD.growEnergy) {
           q.grow = Math.min(1, q.grow + dt / POD.growTime);
@@ -317,10 +321,11 @@ export function createCopepods(env) {
             const b = wetWay(q.x, q.y, away, d);
             if (b != null) {
               q.flee = { a: b, d }; q.calm = POD.refractory;
-              // the startle's cost, and the cloud of light it leaves where its tail was
+              // the startle's cost, its lights' flare, and the cloud of light it leaves behind it as it flees
               q.energy -= q.tr.startleCost;
-              const t = q.body ? tailEnd(q.body) : [q.x - Math.cos(q.heading) * 0.5 * L, q.y - Math.sin(q.heading) * 0.5 * L];
-              q.cloud = { x: t[0], y: t[1], t: 0, r: (0.25 + 0.2 * q.genes.flash) * L, seed: Math.floor(rng() * 4294967296) };
+              q.flare = 1;
+              const o = toWorld(q.x, q.y, q.heading, L, 0, 0);
+              q.cloud = { x: o[0], y: o[1], h: q.heading, len: L, t: 0, seed: Math.floor(rng() * 4294967296) };
             }
           }
         }
@@ -379,9 +384,9 @@ export function createCopepods(env) {
         else q.hopT += dt;
         if (!wet || wetPath(q.x, q.y, sx, sy, 3)) { q.x += sx; q.y += sy; } else { q.burst = 0; q.hopT = 1e9; q.escape = false; }
         q.x = Math.min(W - 1e-3, Math.max(1e-3, q.x)); q.y = Math.min(H - 1e-3, Math.max(1e-3, q.y));
-        // the body follows its head through its springs
-        if (!q.body) q.body = createBody(q);
-        stepBody(q.body, q, q.x, q.y, dt);
+        // its body laid out along its heading: its tail's path, its antennae's sweep and its fan
+        if (!q.pose) q.pose = createPose(q);
+        stepPose(q.pose, q, dt);
         // the total velocity, as drawn (the antennae sweep back with the burst)
         q.vx = q.cx + hx * q.burst; q.vy = q.cy + hy * q.burst;
       }
@@ -414,92 +419,94 @@ export function podRecord(q) {
     mm: q.len / MM, state: q.flee || (q.hopT < 1e8 && q.escape) ? 'escape' : q.hopT < 1e8 ? 'hop' : 'rest' };
 }
 
-// where its mouth is: the front of the body, just behind the tip of the head (its head node, steered, is 0.1 of its
-// length behind that)
+// where its mouth is: the front of its prosome (podpose.js U_FRONT; its place is its head, U_HEAD)
 export function mouth(q) {
-  const f = 0.1 * q.len;
+  const f = (U_FRONT - U_HEAD) * q.len;
   return [q.x + Math.cos(q.heading) * f, q.y + Math.sin(q.heading) * f];
 }
 
 // ------------------------------------------------------------------------------------------------- drawing
-// Drawn by the engine's copepod pass (siltPodWGSL in src/silt/organisms.js, after the reference
-// docs/lookdev/organisms/copepod_reference.png, in the scene with the cells, through Tidemote's bloom and look), from
-// what podLooks and podClouds give Engine.setPodLooks (packed by packPodDraw): each copepod's soft body as drawn from
-// its nodes (podbody.js podDrawPoints: its centre, reach and points), its length, its brightness by its energy, how
-// full its gut is, its growth, its functional genes (each drawn as a feature) and its colours (its colour genes); and
-// the clouds of light startles left.
+// Drawn by the engine's copepod pass (siltPodWGSL in src/silt/organisms.js), after the reference
+// (docs/lookdev/organisms/draft15_copepod.py and draft17_copepod_biolum.py), in the scene with the cells, through
+// Tidemote's bloom and look, from what podLooks and podClouds give Engine.setPodLooks (packed by packPodDraw): each
+// copepod's body as laid out along its heading (podpose.js podDrawPoints: its centre, reach, heading, tail joints and
+// antennae's curves), its length, its brightness by its energy, its growth, its lights' flare, its fan's opening, its
+// functional genes (each drawn as a feature) and its colours (its colour genes); and the clouds of light startles left.
 
-// the founders' colours (colour genes at 0.5), sampled from the reference: its shell (outline, antennae, tail), its
-// interior, the pigment star near its head and its light (its spots and cloud); each colour gene turns its hue round
-// the Oklab hue circle, a whole turn over 0..1, its lightness and chroma kept
-const FOUNDER_HEX = { shell: '#7db0c9', inner: '#f0aa40', pigment: '#e0603e', light: '#00e8ec' };
-const s2l = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const FOUNDER_LAB = Object.fromEntries(Object.entries(FOUNDER_HEX).map(([k, h]) => [k, linearToOklab([1, 3, 5].map((i) => s2l(parseInt(h.slice(i, i + 2), 16) / 255)))]));
-/** A copepod's colours, linear [r, g, b] each, from its colour genes. */
+// the founders' colours (colour genes at 0.5), the reference's (Oklab lightness, chroma, hue in degrees): its shell,
+// interior, pigment star and light; each colour gene turns its hue round the Oklab hue circle, a whole turn over 0..1,
+// its lightness and chroma kept (its chroma lowered until it lies inside sRGB, as the reference's to_lin does). Each
+// is then scaled so its brightest channel is 1 (the reference's unit()).
+export const FOUNDER_LCH = { shell: [0.78, 0.15, 235], inner: [0.76, 0.20, 65], pigment: [0.62, 0.23, 35], light: [0.80, 0.16, 200] };
+/** A copepod's colours, linear [r, g, b] each (its brightest channel 1), from its colour genes. */
 export function podColours(g) {
   const o = {};
   for (const k of COLOUR_GENES) {
-    const [L, a, b] = FOUNDER_LAB[k], C = Math.hypot(a, b), h = Math.atan2(b, a) + ((g?.[k] ?? 0.5) - 0.5) * 2 * Math.PI;
-    let c = C, rgb;
-    // (its chroma lowered until it lies inside sRGB)
-    for (let n = 0; n < 12; n++) { rgb = oklabToLinear([L, c * Math.cos(h), c * Math.sin(h)]); if (rgb.every((v) => v >= -1e-4 && v <= 1.0001)) break; c *= 0.85; }
-    o[k] = rgb.map((v) => Math.min(1, Math.max(0, v)));
+    const [L, C0, hd] = FOUNDER_LCH[k], h = (hd * Math.PI) / 180 + ((g?.[k] ?? 0.5) - 0.5) * 2 * Math.PI;
+    let C = C0, rgb = null;
+    while (C > 0) {
+      const c = oklabToLinear([L, C * Math.cos(h), C * Math.sin(h)]);
+      if (c.every((v) => v >= 0 && v <= 1)) { rgb = c; break; }
+      C -= 0.004;
+    }
+    rgb = rgb || oklabToLinear([L, 0, 0]);
+    const m = Math.max(...rgb, 1e-3);
+    o[k] = rgb.map((v) => Math.max(0, v) / m);
   }
   return o;
 }
-/** The founders' colours (its emblem's, in the specimen panel). */
+/** The founders' colours. */
 export const POD_COLOURS = podColours(null);
 
 /** What the copepod pass draws of each copepod (Engine.setPodLooks). */
 export function podLooks(list) {
   return list.map((q) => {
-    // its body as drawn from its nodes (podDrawPoints): its centre, how far it reaches (lengths) and its points
-    const d = podDrawPoints(q.body, q);
+    if (!q.pose) q.pose = createPose(q);
+    const d = podDrawPoints(q.pose, q);
     const g = q.genes || {};
     return {
-      x: d.cx, y: d.cy, len: q.len, reach: d.reach, pts: d.pts, eyeR: d.eyeR, seed: q.seed >>> 0,
+      x: d.cx, y: d.cy, len: q.len, reach: d.reach, pts: d.pts, fx: d.fx, fy: d.fy, seed: q.seed >>> 0,
       bright: 0.55 + 0.45 * Math.min(1, q.energy / (0.7 * (q.emax || 1))),
-      gut: 0.5 + 0.5 * Math.min(1, Math.max(0, q.energy / (q.emax || 1))),
-      // its growth (0 just laid, 1 adult: its proportions)
-      grow: q.grow ?? 1,
-      // its genes as drawn: the spines on its antennae (sense), its spots (flash), its fans (thrust), its oil drops
-      // and interior's saturation (store)
+      // its growth (0 just laid, 1 adult: its proportions), its lights' flare and its fan's opening
+      grow: q.grow ?? 1, flare: q.flare || 0, fan: q.pose.fan,
+      // its genes as drawn: its antennae's spines (sense), its lights (flash), its fans (thrust), its oil drops and
+      // interior's saturation (store)
       sense: g.sense ?? 0.5, flash: g.flash ?? 0.5, thrust: g.thrust ?? 0.5, store: g.store ?? 0.5,
       colours: podColours(g),
     };
   });
 }
-/** The clouds of light the copepods' startles left (Engine.setPodLooks): where, how far they spread, how long ago, how
- * dense (by its flash gene), their light's colour. */
+/** The clouds of light the copepods' startles left (Engine.setPodLooks): where its body's origin was then and its
+ * heading then, its length, how long ago, how many dots (the reference's 420 at a flash gene of 0.5), its fading, its
+ * light's colour. */
 export function podClouds(list) {
   const out = [];
   for (const q of list) {
     if (!q.cloud) continue;
     const c = q.cloud, f = q.genes?.flash ?? 0.5;
-    out.push({ x: c.x, y: c.y, r: c.r, t: c.t, n: Math.round(80 + 160 * f), seed: c.seed >>> 0,
-      fade: Math.max(0, 1 - c.t / POD.cloud), dot: (0.003 + 0.005 * f) * q.len, light: podColours(q.genes).light });
+    out.push({ x: c.x, y: c.y, fx: Math.cos(c.h), fy: Math.sin(c.h), len: c.len, t: c.t, n: Math.round(420 * (0.4 + 1.2 * f)),
+      seed: c.seed >>> 0, fade: Math.max(0, 1 - c.t / POD.cloud), flash: f, light: podColours(q.genes).light });
   }
   return out;
 }
 /** The copepod pass's words (PodDraw in siltPodWGSL) for up to N copepods and N clouds: a Float32Array. */
-export const PODDRAW_HEAD = 8, POD_ONE = 32, CLOUD_ONE = 12;
+export const PODDRAW_HEAD = 8, POD_ONE = 36, CLOUD_ONE = 16;
 export const podDrawFloats = (N) => PODDRAW_HEAD + (POD_ONE + CLOUD_ONE) * N;
 export function packPodDraw(looks, clouds, N, f = new Float32Array(podDrawFloats(N))) {
   const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
   f.fill(0);
   const n = Math.min(looks.length, N), m = Math.min(clouds.length, N);
   u[0] = n; u[1] = m;
-  // its eyes: small and dark, a light ring round them (drawn in its shell's colour)
-  f.set([0.004, 0.0035, 0.005, 0], 4);
   for (let k = 0; k < n; k++) {
     const q = looks[k], o = PODDRAW_HEAD + POD_ONE * k, c = q.colours;
-    f.set([q.x, q.y, q.len, q.reach, 0, q.bright, q.gut, q.grow ?? 1, q.eyeR ?? 0.026, q.sense, q.flash, q.thrust,
-      q.store, Math.round(6 * q.store), Math.round(10 + 16 * q.sense), 0, ...c.shell, 0, ...c.inner, 0, ...c.pigment, 0, ...c.light, 0], o);
+    f.set([q.x, q.y, q.len, q.reach, 0, q.bright, q.grow ?? 1, q.flare || 0, q.fx, q.fy, q.fan || 0, 0,
+      q.sense, q.flash, q.thrust, q.store, Math.round(6 * q.store), Math.round(9 + 16 * q.sense), 0, 0,
+      ...c.shell, 0, ...c.inner, 0, ...c.pigment, 0, ...c.light, 0], o);
     u[o + 4] = q.seed >>> 0;
   }
   for (let k = 0; k < m; k++) {
     const c = clouds[k], o = PODDRAW_HEAD + POD_ONE * N + CLOUD_ONE * k;
-    f.set([c.x, c.y, c.r, c.t, c.n, 0, c.fade, c.dot, ...c.light, 0], o);
+    f.set([c.x, c.y, c.len, c.t, c.n, 0, c.fade, c.flash, c.fx, c.fy, 0, 0, ...c.light, 0], o);
     u[o + 5] = c.seed >>> 0;
   }
   return f;

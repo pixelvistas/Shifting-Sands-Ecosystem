@@ -13,7 +13,7 @@ import { makeRelief, reliefSteps, rankSteps, makeIceOrder, iceGrain, iceOrderOn 
 import { LOOK_WORDS } from './look.js';
 import { SILT } from './silt.js';
 import { siltPodWGSL } from './silt/organisms.js';
-import { POD_PTS } from './silt/podbody.js';
+import { POD_PTS } from './silt/podpose.js';
 import { packPodDraw, podDrawFloats } from './silt/copepod.js';
 // where the post uniforms' hand words begin (struct Post: the lamp, the lens), after the sea's
 const POST_LAMP = 104 + 4 * SEA_CASCADES;
@@ -626,12 +626,12 @@ class Engine {
     this.cpEventSync = cPipe({ layout: 'auto', compute: { module: this.eventModule, entryPoint: 'eventSync' }, label: 'eventSync' });
     b.eventU = d.createBuffer({ size: 32, usage: U.UNIFORM | U.COPY_DST });
     // SILT's copepods drawn (SILT_POD_WGSL in src/silt/organisms.js: their own pass in each view's scene, after the
-    // cells), from setPodLooks: how many copepods and clouds, its eyes' colour, then each copepod's eight words of four
-    // and each cloud's three (PodDraw in siltPodWGSL, packed by packPodDraw in src/silt/copepod.js)
+    // cells), from setPodLooks: how many copepods and clouds, then each copepod's nine words of four and each cloud's
+    // four (PodDraw in siltPodWGSL, packed by packPodDraw in src/silt/copepod.js)
     this.podModule = await shader({ code: siltPodWGSL(POD_MAX), label: 'pods' });
     this.podData = new Float32Array(podDrawFloats(POD_MAX));
     b.podDraw = d.createBuffer({ size: this.podData.byteLength, usage: U.UNIFORM | U.COPY_DST });
-    // (and each copepod's body as drawn from its nodes: POD_PTS points, src/silt/podbody.js)
+    // (and each copepod's body as laid out along its heading: POD_PTS points, src/silt/podpose.js)
     b.podPts = d.createBuffer({ size: 8 * POD_PTS * POD_MAX, usage: U.STORAGE | U.COPY_DST });
     this.podPtsData = new Float32Array(2 * POD_PTS * POD_MAX);
     this._podN = 0;
@@ -2854,8 +2854,8 @@ class Engine {
   }
   /** SILT's copepods (src/silt/copepod.js): each one's mouth [x, y], reach and sensing range, or null for none. */
   /**
-   * SILT's copepods as drawn (src/silt/copepod.js podLooks: each one's centre, length, reach, points (POD_PTS,
-   * src/silt/podbody.js), brightness, gut, growth, genes as drawn and colours), and the clouds of light their startles
+   * SILT's copepods as drawn (src/silt/copepod.js podLooks: each one's centre, length, reach, heading, points
+   * (POD_PTS, src/silt/podpose.js), brightness, growth, flare, fan, genes as drawn and colours), and the clouds of light their startles
    * left (podClouds).
    */
   setPodLooks(list, clouds = []) {
