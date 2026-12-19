@@ -7842,7 +7842,9 @@ fn pointCell(ii: u32) -> PointCellOut {
     let org = siltOrgAt(k, px);
     if (org != SILT_NONE) {
       siltFx = true;
-      qExtent = max(qExtent, siltReach(org));
+      // (and room for the outline tier's stroke, three widths and a pixel past the drawing)
+      let margin = (3.0 * SILT_STROKE + 1.0) / max(px, 1.0);
+      qExtent = max(qExtent, siltReach(org) + margin);
       if (alive && org == 0u) {
         // a colonial sphere: its body's drawer draws the sphere whole, over a quad that holds it; the rest keep only
         // their sprites' share and, once in full detail, are not drawn (src/silt/organisms.js, siltColonyColor)
@@ -7855,7 +7857,7 @@ fn pointCell(ii: u32) -> PointCellOut {
           rec.bonds1 = vec4u(dw[2], dw[3], dw[4], rec.bonds1.w);
           rec.contacts0 = vec4u(dw[5], dw[6], dw[7], rec.contacts0.w);
           rec.contacts1 = vec4u(dw[8], 0u, 0u, rec.contacts1.w);
-          qExtent = max(qExtent, length(cb.c) + 1.06 * cb.R + 0.2);
+          qExtent = max(qExtent, length(cb.c) + 1.06 * cb.R + 0.2 + margin);
         } else {
           rec.morph = vec4f(0.0);
           if (detailLOD(min(px, view.pointSize)) >= 1.0) { siltCull = true; }

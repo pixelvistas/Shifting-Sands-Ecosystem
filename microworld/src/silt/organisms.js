@@ -25,10 +25,12 @@
 // - Detail by zoom (docs/ORGANISMS.md, rule 1): below 2.8 px a radius a round point in the species' colour; from 2.8
 //   to 6 px the organism's outline as a ring of Tidemote's stroke (its colour 85 % the species' own, rule 3); from 6
 //   to 9 px the full drawing comes in (its walls 45 % the species' colour).
-// - Bodies (the colony, the twin, the filament) are drawn a cell at a time, each cell its share of the body: a
-//   colony's cell the lattice points in its own part of the sphere (its side of each kin it touches) and, well fed, a
-//   daughter colony; a twin's cell its half of the twin it makes with its partner; a filament's cell its stretch of the
-//   tube, to halfway along each link, tapered by its place along the chain (SILT_BODY_WGSL packs both in the record).
+// - Bodies: a colonial sphere is drawn whole by one cell of its body (its drawer); a twin cell draws a whole twin about
+//   itself, turned along its partner when the partner lies beside it (a cell's mother or daughter is seldom beside it
+//   in a packed sheet, so a twin is never split across two cells); a filament's cell draws its stretch of the tube, to
+//   halfway along each link to a neighbour no more than SILT_FIL_LINK away, tapered by its place along the chain
+//   (SILT_BODY_WGSL packs these in the record). Every drawing fits its cell's quad (siltReach, and pointCell's margin
+//   for the outline tier's stroke): nothing is clipped at any level of detail.
 //
 // The copepod is not a cell: its own pass (SILT_POD_WGSL) draws it over the scene's cells, into the same scene and bloom.
 
@@ -182,12 +184,12 @@ fn siltScale(org: u32) -> f32 {
 }
 fn siltReach(org: u32) -> f32 {
   switch (org) {
-    case 1u: { return 1.95; }  // twin: its half of the pair's envelope and halo
-    case 2u: { return 1.45; }
-    case 4u: { return 1.4; }
-    case 5u: { return 1.2; }
-    case 6u: { return 1.6; }   // filament: to halfway along each link
-    default: { return 1.15; }
+    case 1u: { return 1.35; }  // twin: its whole envelope and halo, (1.465 + 0.45) SILT_TWIN_R
+    case 2u: { return 1.45; }  // lens: 1.08 of its half-length 1.3
+    case 4u: { return 1.4; }   // glass burr: 1.15 of its R 1.2
+    case 5u: { return 1.3; }   // ciliated sphere: its hairs, to 1.25
+    case 6u: { return 1.8; }   // filament: halfway along a link (at most SILT_FIL_LINK / 2) and the tube's halfwidth
+    default: { return 1.15; }  // spoked star: its spokes' tips, to 1.1
   }
 }
 fn siltSums(org: u32) -> SiltL {
@@ -408,6 +410,11 @@ fn siltBurr(v: vec2f, c: SiltCtx) -> SiltL {
 
 // ---- twin() (draft2.py): its lobes' R = 1, U along the pair, the lobes at +-0.465 (split 0.75)
 const SILT_TWIN_OFF = 0.465;
+// a twin's lobe radius in its cell's radii: each cell draws a whole twin, sized so twins in a sheet of touching cells
+// (2 radii apart) pack as silt_organisms_draft10.png shows them, envelope to envelope
+const SILT_TWIN_R = 0.68;
+// how near its partner must be (radii) for a twin to turn along it
+const SILT_TWIN_NEAR = 2.2;
 fn siltTwinSD(v: vec2f) -> f32 {
   let d1 = length(v - vec2f(SILT_TWIN_OFF, 0.0));
   let d2 = length(v + vec2f(SILT_TWIN_OFF, 0.0));
@@ -525,6 +532,8 @@ fn siltDaughter(w: vec2f, at: vec2f, seed: u32, k: u32, fl: f32) -> SiltDaughter
 // for none) as one tube of halfwidth SILT_FIL_W, tapered by where along the chain each point lies (t: 0 at its first
 // cell's end, 1 at its last's; the cell's own place depth of n cells)
 const SILT_FIL_W = 0.42;
+// the longest link drawn (radii)
+const SILT_FIL_LINK = 2.5;
 fn siltFilHalf(t: f32) -> f32 {
   let base = select(1.0, sqrt(clamp(t / 0.08, 0.0, 1.0)), t < 0.08);
   let tip = select(1.0, 1.0 - 0.85 * pow(max(t - 0.6, 0.0) / 0.4, 1.3), t > 0.6);
@@ -657,8 +666,8 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   var ctx = SiltCtx(SILT_STROKE * pxu, pxu, seed, SILT_LIGHT, px * unit);
   var L = siltZero();
   var sums = siltSums(org);
-  // how much of its drawing the cell holds, in the drawing's units squared against radii (the twin's lobes squared,
-  // halved for a pair; the filament's length)
+  // how much of its drawing the cell holds, in the drawing's units squared against radii (the twin's lobes squared;
+  // the filament's length)
   var area = unit * unit;
   // the middle tier: the outline's distance (radii)
   var sd = 1e9;
@@ -668,32 +677,17 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
       // (drawn whole by its body's drawer below; never reached)
     }
     case 1u: {
-      // the twin it makes with its partner (morph.x 1 paired, morph.y the partner's seed; bond 0 its offset): its half
-      // (the lower seed's the -U half), or, alone, the whole twin about itself
+      // the whole twin about the cell (morph.x 1 and bond 0: its partner's offset), turned along its partner when the
+      // partner lies beside it, else along its heading; never half a twin shared with a cell elsewhere
       let o = unpack2x16float(i.bondOffset[0]);
-      let paired = i.morph.x > 0.5 && dot(o, o) > 1e-4;
-      var mid = vec2f(0.0);
-      var ax = dir;
-      var R = 1.0 / (1.0 + SILT_TWIN_OFF);
-      var side = 0.0;
-      var pairSeed = seed;
-      let own = renderHash(p.id);
-      if (paired) {
-        let dl = length(o);
-        let first = own < i.morph.y;
-        ax = select(-o, o, first) / dl;
-        mid = 0.5 * o;
-        R = (0.5 * dl + 1.0) / (1.0 + SILT_TWIN_OFF);
-        side = select(1.0, -1.0, first);
-        pairSeed = u32(renderHash(u32(min(own, i.morph.y) * 16777215.0) ^ u32(max(own, i.morph.y) * 4194303.0)) * 16777215.0);
-      }
-      let w = localPoint(uv - mid, ax) / R;
-      ctx = SiltCtx(SILT_STROKE / (px * R), 1.0 / (px * R), pairSeed, SILT_LIGHT, px * R);
-      if (side == 0.0 || w.x * side >= 0.0) {
-        L = siltTwin(w, ctx);
-        sd = siltTwinSD(w) * R;
-      }
-      area = R * R * select(1.0, 0.5, paired);
+      let near = i.morph.x > 0.5 && dot(o, o) > 1e-4 && dot(o, o) < SILT_TWIN_NEAR * SILT_TWIN_NEAR;
+      let ax = select(dir, o * inverseSqrt(max(dot(o, o), 1e-8)), near);
+      let R = SILT_TWIN_R;
+      let w = localPoint(uv, ax) / R;
+      ctx = SiltCtx(SILT_STROKE / (px * R), 1.0 / (px * R), seed, SILT_LIGHT, px * R);
+      L = siltTwin(w, ctx);
+      sd = siltTwinSD(w) * R;
+      area = R * R;
     }
     case 2u: {
       let w = localPoint(uv, dir) / unit;
@@ -868,8 +862,11 @@ fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
     for (var s = 0u; s < 64u; s++) { let c = siltChild(x, k); if (c == NO) { break; } rest++; x = c; }
     let m = siltMother(ii, k);
     let c = siltChild(ii, k);
-    if (m != NO) { let o = siltOffset(m, at, px); if (dot(o, o) < 16.0) { b.bonds.x = pack2x16float(o); } }
-    if (c != NO) { let o = siltOffset(c, at, px); if (dot(o, o) < 16.0) { b.bonds.y = pack2x16float(o); } }
+    // (a link only to a neighbour beside it, SILT_FIL_LINK at most: a longer one is drawn as two ends, as its halves
+    // would not fit their cells' quads)
+    let lk = SILT_FIL_LINK * SILT_FIL_LINK;
+    if (m != NO) { let o = siltOffset(m, at, px); if (dot(o, o) < lk) { b.bonds.x = pack2x16float(o); } }
+    if (c != NO) { let o = siltOffset(c, at, px); if (dot(o, o) < lk) { b.bonds.y = pack2x16float(o); } }
     b.morph = vec4f(f32(depth), f32(depth + rest), 0.0, 0.0);
   }
   return b;

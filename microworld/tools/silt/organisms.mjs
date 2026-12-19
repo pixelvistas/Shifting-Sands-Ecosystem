@@ -1,6 +1,8 @@
 // SILT's organisms (src/silt/organisms.js) measured and drawn alone, in headless Chromium's WebGPU (SwiftShader where
 // there is no GPU):
 //   node tools/silt/organisms.mjs [--out runs/silt/organisms.png] [--size 300] [--px 120]
+// or, with --render runs/silt/render.raw, the eight in small mats at three zooms as the microworld draws them
+// (tools/silt/scenes.mjs; tools/silt/sheet.py lays the tiles out beside silt_organisms_draft6.png)
 // prints SILT_SUMS: each drawing's light summed over it by term (the species' colour, its wall's, its second colour,
 // warm and cool granules, absolute tints, wall-tinted fringes), averaged over several seeds, and its outline's length,
 // at --px a unit, for siltColor and fsPod to conserve light by; and writes a sheet of the eight organisms at full
@@ -9,12 +11,13 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { createRequire } from 'node:module';
-import { siltOrganismsWGSL, siltPodWGSL, SILT_SUMS } from '../../src/silt/organisms.js';
+import { siltOrganismsWGSL, siltPodWGSL, SILT_SUMS, SILT_DRAW_WGSL } from '../../src/silt/organisms.js';
 import { FOUNDER_COLOURS, oklabToLinear } from '../../src/silt/palette.js';
 import { POD_COLOURS } from '../../src/silt/copepod.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const out = resolve(arg('--out', 'runs/silt/organisms.png'));
+const renderOut = arg('--render', null);
 const tile = +arg('--size', 300);
 const PX = +arg('--px', 120);
 const SEEDS = 6;
@@ -30,8 +33,11 @@ fn renderHash(v: u32) -> f32 {
   h = (h >> 22u) ^ h;
   return f32(h) / 4294967296.0;
 }
-struct Genome { shape: f32 };
+struct Genome { dev: vec4u, photo: f32, adhesion: f32, calcify: f32, shape: f32, tail: vec4f };
 @group(1) @binding(0) var<storage, read> genomes: array<Genome>;
+const FIRST_LIFE = 1u;
+const BOND_THREAD = 3u;
+fn bondKindOf(a: u32, b: u32, c: u32, d: u32) -> u32 { return 0u; }
 `;
 const zeros = Object.fromEntries(Object.keys(SILT_SUMS).map((k) => [k, { p: 0, w: 0, s: 0, g: [0, 0], x: 0, xw: [0, 0, 0], o: 1 }]));
 // one organism's light at v (its drawing's units), by term, and its outline's distance; for the colony dg its daughter
@@ -136,6 +142,11 @@ const keys = ['colony', 'twin', 'lens', 'star', 'burr', 'ciliate', 'filament', '
 const halfOf = [1.05, 2.0, 1.1, 1.12, 1.15, 1.2, 1.0, 1.1];
 const lin = (f) => oklabToLinear([f.L, f.C * Math.cos(f.oklabHue), f.C * Math.sin(f.oklabHue)]).map((v) => Math.max(0, v));
 
+if (renderOut) {
+  const { renderSheet } = await import('./scenes.mjs');
+  await renderSheet(chromium, resolve(renderOut));
+  process.exit(0);
+}
 const browser = await chromium.launch({ args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader'] });
 const page = await browser.newPage();
 // (a file page: WebGPU needs a secure context)
