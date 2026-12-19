@@ -1970,9 +1970,17 @@ class Engine {
   get pondLevel() {
     const s = this.sand;
     if (!s?.sorted?.length) return this.level;
-    if (this.level >= 1) return s.water;
-    const q = s.sorted, k = Math.min(q.length - 1, Math.max(0, Math.floor(this.level * q.length)));
-    return Math.min(s.water, q[k]);
+    // SILT: the water stands at the height SILT sends, as in the AR sandbox, so piling sand makes land and digging
+    // makes water; the era's level is not applied (it would hold the share wet and the water would follow the sand).
+    // An event that draws the water down (a drought: levelDrop, a share of the floor) bares that much more of the
+    // sand than SILT's water does.
+    const drop = this.levelDrop || 0;
+    if (drop <= 0) return s.water;
+    const q = s.sorted;
+    let wet = 0, hi = q.length;
+    while (wet < hi) { const m = (wet + hi) >> 1; if (q[m] < s.water) wet = m + 1; else hi = m; }
+    const k = Math.floor(Math.max(0, wet / q.length - drop) * q.length);
+    return Math.min(s.water, q[Math.min(q.length - 1, k)]);
   }
 
   /** Three active tide waves (the fourth is left idle for the first climate era to raise) with random phases. */
@@ -4003,7 +4011,8 @@ class Engine {
         this._evOn = true;
       } else this._evOn = false;
       // Step physics flagella for resolved swimmers in view (only when zoomed close enough for flagella to show)
-      if (maxPs >= 7 && this.flagStepBG) {
+      // (SILT: no flagella: every species is drawn as one of the catalogue's organisms, docs/ORGANISMS.md)
+      if (!SILT && maxPs >= 7 && this.flagStepBG) {
         const clk = this._clock();
         const fi = new Int32Array(this.flagData), ff = new Float32Array(this.flagData);
         fi.set(u, 0);

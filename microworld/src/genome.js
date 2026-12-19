@@ -34,16 +34,14 @@ export function bondKindLike(g, h, infoP = 0, infoQ = 0, K = DEFAULT_K) {
   const tight = (Math.min(g.adhesion || 0, h.adhesion || 0) - K.tightFrom) / K.tightSpan;
   if (tight > 0.9) return 0;
   const tree = (x) => x.grow?.[0] >= 0.5;
-  const tailCell = (x, info) => !tree(x) && (x.adhesion || 0) > DEFAULT_K.adhMin && (x.tail?.[0] ?? 0) > 0 && (info >>> 30) === 2;
-  if (tree(g) || tailCell(g, infoP) || tailCell(h, infoQ)) return g.beat[0] > 0 ? 5 : 4;
+  // (SILT: no tails, stalks or nets: a tree is the filament's chain, growOf in shaders.js)
+  if (tree(g)) return 4;
   let m = tight > 0.25 ? 1 << 1 : 0;
   const plan = cellShape(g, 0);
   if (plan === 3 || plan === 5 || plan === 6) m |= 1 << 3;
-  const producer = g.photo > 0.55;
   if (sheathOf(g)) return 7;
   if (tight <= 0.5) {
     if (g.calcify > 0.3) m |= 1 << 2;
-    if (!producer) m |= 1 << 6;
   }
   if (!m) return 1;
   let bits = 0;

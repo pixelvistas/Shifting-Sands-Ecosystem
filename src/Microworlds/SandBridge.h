@@ -43,7 +43,7 @@ public:
 		float noiseMm = 3.0f;           // differences within this band never reach the floor
 		float settleSeconds = 0.5f;     // how long a difference must persist to be committed
 		float handRiseMm = 40.0f;       // above the floor by more than this: a hand
-		float handSettleSeconds = 3.0f; // a "hand" still for this long is sand after all
+		float handSettleSeconds = 1.0f; // a "hand" still for this long is sand after all (a heap left by a hand)
 		int handMargin = 2;             // texels around a hand also held
 		float fingerMm = 6.0f;          // next to a hand, texels risen more than this are its fingers
 		int fingerTexels = 16;          // how far from the hand's body fingers are followed (texels)
@@ -67,7 +67,9 @@ public:
 	// One raw height map in millimetres, w × h (NaN where nothing was measured), the heights
 	// that map to 0 and 1 on the normalised scale, and the sandbox's extent (any unit: only its
 	// aspect is used). Filters it into the floor and sends a frame when one is due.
-	void submit(const std::vector<float>& rawMm, float minMm, float maxMm, glm::vec2 extent, double nowSeconds);
+	// detectHands: false for a surface with no hands in it (the test sandbox, sculpted with the mouse), whose every
+	// change is sand: it reaches the floor once it settles, never held back as a hand.
+	void submit(const std::vector<float>& rawMm, float minMm, float maxMm, glm::vec2 extent, double nowSeconds, bool detectHands = true);
 
 	// The floor (mm) and which texels the last frame held as hands.
 	const std::vector<float>& floorMm() const { return floor; }
@@ -109,6 +111,7 @@ private:
 	std::vector<Hand> found;
 	int nextHandId = 1;
 	bool testOn = false, testTouching = false;
+	bool handsOn = true;   // the last frame's detectHands
 	glm::vec2 testAt{0.0f};
 	bool primed = false;
 	double lastNow = 0, lastSend = -1;

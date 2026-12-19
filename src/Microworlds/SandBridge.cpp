@@ -56,8 +56,9 @@ void SandBridge::exit()
 	server.stop();
 }
 
-void SandBridge::submit(const std::vector<float>& raw, float minMm, float maxMm, glm::vec2 extent, double now)
+void SandBridge::submit(const std::vector<float>& raw, float minMm, float maxMm, glm::vec2 extent, double now, bool detectHands)
 {
+	handsOn = detectHands;
 	if (raw.size() != avg.size() || !(maxMm > minMm)) return;
 	const float dt = primed ? (float)std::max(0.0, now - lastNow) : 0.0f;
 	lastNow = now;
@@ -91,7 +92,7 @@ void SandBridge::filter(const std::vector<float>& raw, double now, float dt)
 		const bool steady = std::fabs(raw[i] - lastRaw[i]) < 2.0f * params.noiseMm;
 		still[i] = steady ? still[i] + dt : 0.0f;
 		lastRaw[i] = raw[i];
-		if (raw[i] - floor[i] > params.handRiseMm) core[i] = 1;
+		if (handsOn && raw[i] - floor[i] > params.handRiseMm) core[i] = 1;
 	}
 	findHands(raw, core);
 	const int m = std::max(0, params.handMargin);

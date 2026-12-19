@@ -177,7 +177,7 @@ void ofApp::updateSandBridge()
 			waterDefaultPending = false;
 		}
 	}
-	sandBridge.submit(raw, minMm, maxMm, extent, ofGetElapsedTimef());
+	sandBridge.submit(raw, minMm, maxMm, extent, ofGetElapsedTimef(), sandFromKinect);
 }
 
 void ofApp::drawMicroworldWindow()

@@ -589,6 +589,10 @@ export const EDGE_SWAY_W = [0.7, 0.45, 1.3];
 // What every module shares, with the tunables K (tailCell's adhMin): the simulation's with its run's (simWGSL), the
 // passes that only show or hear the world (COMMON) with the defaults, as they read the heat (shownThermal).
 const commonWGSL = (K) => /* wgsl */ `
+// SILT: every species is drawn as one of the catalogue's organisms at every level of detail (src/silt/organisms.js):
+// none of Tidemote's appendages between cells (bridges, pads, strands, jelly hulls) is drawn, only a spoked star's
+// glass threads
+const SILT_ORGS = true;
 // x squared: pow(x, 2.0) is undefined for negative x (NaN, drawn black, on Metal and Vulkan), so never use it to square
 fn sqr(x: f32) -> f32 { return x * x; }
 // an angle: atan2(0, 0) is NaN on Metal (0 on Windows), and a NaN mixed in at weight 0 is still NaN, so the drawing's
@@ -714,18 +718,15 @@ fn orderOf(info: u32) -> u32 { return info >> 30u; }
 // one-sided, opposite, forking, or alternate with the curl changing side cell by cell: a zigzag); and how
 // many orders of branches branch again
 struct Grow { tree: bool, angle: f32, every: u32, curl: f32, pattern: u32, depth: u32, beat: vec3f };
+// SILT: every species is one of the catalogue's organisms (docs/ORGANISMS.md): a tree grows only as the filament's
+// single chain (straight, never branching, never beating: no stalk), and no species grows tails (tailCell) or nets
+// (bondKindOf). The genes are read as off here, so they cannot arise by mutation either.
 fn growOf(g: Genome) -> Grow {
-  let w = unpack4x8unorm(g.dev.w);
-  let every = g.dev.z >> 29u;
-  let curl = w.y * 2.0 - 1.0;
-  return Grow(g.dev.x >= 0x80000000u, mix(0.25, 2.1, f32(g.dev.y >> 24u) / 255.0), select(every, 2u, every == 1u),
-    curl * curl * curl * 0.7, min(u32(w.z * 5.0), 4u), min(u32(w.w * 4.0), 3u), vec3f(g.beat.x, g.beat.y * TAU, g.beat.z));
+  return Grow(g.dev.x >= 0x80000000u, mix(0.25, 2.1, f32(g.dev.y >> 24u) / 255.0), 0u, 0.0, 0u, 0u, vec3f(0.0));
 }
 // A packed body's tail: a cell of a species that is no tree, bonded, of branch order 2 (tailCell) grows as
 // a straight filament from its base (a cell of the body), from its tip, and beats with the species' beat.
-fn tailCell(g: Genome, info: u32) -> bool {
-  return g.dev.x < 0x80000000u && g.adhesion > ${f(K.adhMin)} && g.tail.x > 0.0 && orderOf(info) == 2u;
-}
+fn tailCell(g: Genome, info: u32) -> bool { return false; }   // (SILT: no tails, growOf)
 // A cell's growth plan: its species', or a tail's (straight, never branching)
 fn growAt(g: Genome, info: u32) -> Grow {
   var gr = growOf(g);
@@ -1112,7 +1113,7 @@ ${w ? '' : '    if (sim.hand.more.y > 0.0) { handCut(i, kept, p.pos); }'}
   let tree = bonding && gr.tree;
   // a tail cell (a packed body's), and a cell of such a body that bears tails (tails: its species' habit)
   let tail = tree && tailCell(*g, p.info);
-  let tails = bonding && !tree && g.tail.x > 0.0;
+  let tails = false;   // (SILT: no tails, growOf)
   // how tightly its bodies hold: the most adhesive species grow tissue, membrane to membrane; the
   // least keep open, strung-out bodies (a tree's cells touch)
   let tight = select(clamp((g.adhesion - ${f(K.tightFrom)}) / ${f(K.tightSpan)}, 0.0, 1.0), 1.0, tree);
@@ -6934,6 +6935,8 @@ fn calcStage(t: f32) -> vec2f { return vec2f(min(2.0 * t, 1.0), max(2.0 * t - 1.
 // How far a cell stranded on the drying mud has dried out (0..1): it shrivels, browns and darkens (spriteOf)
 fn dryShown(p: Particle) -> f32 {
   if (view.level >= 1.0) { return 0.0; }
+  // (SILT: debris is drawn the same wet or dry, so it never traces the sand's shores; a cell still dries)
+  if (sandFineOn() && p.kind < FIRST_LIFE) { return 0.0; }
   return smoothstep(0.0, 0.012, floorAt(p.pos) - view.level);
 }
 // Match vsPoint's living-cell radius, including a stranded cell's shrivelling, focus and unresolved highlights.
@@ -7830,9 +7833,9 @@ fn pointCell(ii: u32) -> PointCellOut {
   let hasBite = !ghost && an.mark > 0.0;
   let biteFx = hasBite && px >= 7.5;
   let specialFx = ghost || actMode != 0u || (hasBite && px < 7.5) || an.novel > 0.0 || hasMeal || isNewborn || hasNecks;
-  // SILT: in full detail (siltOrgAt) a species is drawn as its catalogue organism: the room for its drawing, and the
-  // partner its twin or the stretch of its filament is drawn with (src/silt/organisms.js); drawn by the record
-  // pipeline that reads them all (list 0). Below it, Tidemote's drawing, untouched.
+  // SILT: every species is drawn as its catalogue organism at every level of detail (siltOrgAt): the room for its
+  // drawing, and the partner its twin or the stretch of its filament is drawn with (src/silt/organisms.js); drawn by
+  // the record pipeline that reads them all (list 0).
   var siltFx = false;
   var siltCull = false;
   if (k >= FIRST_LIFE) {
@@ -7855,7 +7858,7 @@ fn pointCell(ii: u32) -> PointCellOut {
           qExtent = max(qExtent, length(cb.c) + 1.06 * cb.R + 0.2);
         } else {
           rec.morph = vec4f(0.0);
-          siltCull = true;
+          if (detailLOD(min(px, view.pointSize)) >= 1.0) { siltCull = true; }
         }
       } else if (alive) {
         let sb = siltBody(ii, k, org, at, px);
@@ -8109,7 +8112,10 @@ fn soloCell(p: Particle, ii: u32) -> PO {
     for (var k = 0u; k < TUBE_TAPS; k++) {
       let a = f32(k) * 2.39996 + turn;
       j.uv = i.uv + vec2f(cos(a), sin(a)) * blur * sqrt((f32(k) + shift) / f32(TUBE_TAPS));
-      var tap = cellColor(j, p, p.kind, spriteFalloff(j.uv, j.shape & 255u));
+      // (SILT: a species' blurred taps are its catalogue organism's, as pointColor draws it)
+      let tapFar = spriteFalloff(j.uv, j.shape & 255u);
+      let tapOrg = siltOrgAt(p.kind, j.geom.x);
+      var tap = select(cellColor(j, p, p.kind, tapFar), siltColor(j, p, p.kind, tapOrg, tapFar), tapOrg != SILT_NONE);
       // (a cell's hairline and granules, a few bright points, glittered through so few taps: its even fill, all of it
       // by a third of its radius out of focus, as the disc's mean has it)
       tap = vec4f(mix(tap.rgb, evenFill(j, tap.a).rgb, smoothstep(0.05, 0.33, blur)), tap.a);
@@ -8125,7 +8131,7 @@ fn pointColor(i: PO) -> vec4f {
   let p = parts[i.index];
   let kind = i.shape >> 8u;
   if (allowMatter() && kind < FIRST_LIFE) { return matterColor(i, p, far); }
-  // (SILT: in full detail a species is drawn as its catalogue organism, src/silt/organisms.js)
+  // (SILT: every species is drawn as its catalogue organism, src/silt/organisms.js)
   let org = siltOrgAt(kind, i.geom.x);
   var c = select(cellColor(i, p, kind, far), siltColor(i, p, kind, org, far), org != SILT_NONE);
   if (SPECIAL_FX && i.fx.y > 0.0) { return ghostFinish(c, i, p); }
@@ -9330,15 +9336,13 @@ const BOND_BRIDGE_FROM = 0.25;
 const BOND_LOOSE_UNTIL = 0.5;
 // (the genes read one by one from the table, each only once it is needed: most bonds are tissue's, decided by the
 // adhesions alone)
-fn bondTail(k: u32, info: u32) -> bool {
-  return genomes[k].dev.x < 0x80000000u && genomes[k].adhesion > ${f(DEFAULT_K.adhMin)} && genomes[k].tail.x > 0.0 && orderOf(info) == 2u;
-}
+fn bondTail(k: u32, info: u32) -> bool { return false; }   // (SILT: no tails, growOf)
 // bondKind reckoned from the genomes, for a bond kept by a cell of species kp (info word infoP) to one of kq (infoQ)
 fn bondKindOf(kp: u32, kq: u32, infoP: u32, infoQ: u32) -> u32 {
   let tight = (min(genomes[kp].adhesion, genomes[kq].adhesion) - view.tightFrom) / view.tightSpan;
   if (tight > BOND_WALL_FROM) { return BOND_WALL; }
   if (genomes[kp].dev.x >= 0x80000000u || bondTail(kp, infoP) || bondTail(kq, infoQ)) {
-    return select(BOND_HYPHA, BOND_STALK, genomes[kp].beat.x > 0.0);
+    return BOND_HYPHA;   // (SILT: the filament's chain; no beating stalk, growOf)
   }
   var m = select(0u, 1u << BOND_BRIDGE, tight > BOND_BRIDGE_FROM);
   let plan = choosePlan(genomes[kp], 0u);
@@ -9348,7 +9352,7 @@ fn bondKindOf(kp: u32, kq: u32, infoP: u32, infoQ: u32) -> u32 {
   if (sheathOf(genomes[kp])) { return BOND_JELLY; }
   if (tight <= BOND_LOOSE_UNTIL) {
     if (genomes[kp].calcify > 0.3) { m |= 1u << BOND_THREAD; }
-    if (!producer) { m |= 1u << BOND_NET; }
+    // (SILT: no nets, growOf)
   }
   // (the pick-th of the kinds it qualifies for; a closing body of an eater of round cells has only the bridge, and a
   // body that qualifies for none, a loose producer without jelly that neither calcifies nor has long cells, the bridge)
@@ -9464,6 +9468,7 @@ struct LO { @builtin(position) pos: vec4f, @location(0) col: vec3f };
   let kind = bondKind(p, q);
   // a jelly envelope draws no line: its hull holds the body
   if (kind == BOND_JELLY) { return o; }
+  if (SILT_ORGS && kind != BOND_THREAD) { return o; }
   let dq = wrapd(q.pos - p.pos);
   let t = clamp(1.0 - length(dq) / view.linkR, 0.0, 1.0);
   let isEnd = (vi & 1u) == 1u;
@@ -10046,7 +10051,7 @@ fn netWave(t: f32, h: f32) -> f32 {
   if (n == NONE) { return o; }
   let p = parts[index];
   let q = parts[n];
-  if (p.kind < FIRST_LIFE || q.kind < FIRST_LIFE) { return o; }
+  if (p.kind < FIRST_LIFE || q.kind < FIRST_LIFE || SILT_ORGS) { return o; }
   // (a newborn buds from its mother's side, vsPoint)
   var at = drawnPos(p);
   var dq = wrapd(drawnPos(q) - at);
@@ -10502,9 +10507,8 @@ fn jellyPartners(i: u32) -> vec2u {
   if (view.bond < 0.0 && genomes[p.kind].photo <= 0.55) { return jellyHole(i, vi); }
   let q = parts[n];
   if (q.kind < FIRST_LIFE || bondKind(p, q) != BOND_JELLY) { return o; }
-  // (SILT: in full detail a body drawn as a colonial sphere has no hull of jelly: its drawer draws the sphere's
-  // outline, siltColonyColor)
-  if (siltOrgAt(p.kind, view.pointSize * genomes[p.kind].size) == ${SILT_ORG.colony}u) { return o; }
+  // (SILT: no hull of jelly: a colonial sphere's drawer draws its outline, a twin its own envelope, siltColor)
+  if (SILT_ORGS) { return o; }
   // a torn jelly's as much as is left (jellyAmp), and as its tear reaches it, its flash
   let torn = view.bond < 0.0 && (p.info & JELLY_TORN) != 0u;
   let secs = select(1e3, tearDrawn(p.info), torn);
@@ -13055,6 +13059,10 @@ ${sandFineWGSL('heatField')}// (a cubic B-spline, with its slope: the edge drawn
 // through the cells (Catmull-Rom) would dip beside steep sides, the ice or dry floor showing at once over a patch
 // where the simulation, bilinear, has none; its edge lies within a fraction of a unit of this one)
 fn pondPost(p: vec2f) -> vec3f {
+  // (SILT: while the sandbox is the floor nothing drawn follows the terrain: every pixel is drawn as open water, deep
+  // and level, so the water's edge, its shallows and the dry floor shade nothing; the simulation's own wet test,
+  // pondWith, still reads the sand)
+  if (siltNoTerrain()) { return vec3f(1e3, 0.0, 0.0); }
   // (SILT's sand at its own resolution while it is the floor: the shore the simulation's wall follows too)
   var f: vec3f;
   if (sandFineOn()) { f = sandFloor(p); } else { f = fieldPost(${MAX_CELLS}u, p); }

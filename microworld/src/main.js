@@ -418,9 +418,11 @@ async function boot(tries = 4) {
   // (SILT: the canvas setup the desktop window's canvases take, kept as the display's changes reconfigure the page's)
   canvasSetup = { format, config: plan.config };
   // #k={"shade":0.1} opens the page with tunables overridden (DEFAULT_K), to watch a variant live
-  let K = {};
+  // SILT: on the sandbox, sand piled above the water strands the cells there, and they dry and fade within a few
+  // seconds: none rests as a cyst (dryCyst), and a stranded cell's energy drains fast (dryCost)
+  let K = SILT ? { dryCyst: 0, dryCost: 0.5 } : {};
   const kHash = /[#&]k=([^&]*)/.exec(location.hash);
-  if (kHash) { try { K = JSON.parse(decodeURIComponent(kHash[1])); } catch { console.warn('[tidemote] ignoring a #k= that is not JSON'); } }
+  if (kHash) { try { K = { ...K, ...JSON.parse(decodeURIComponent(kHash[1])) }; } catch { console.warn('[tidemote] ignoring a #k= that is not JSON'); } }
   let eng;
   // a device lost mid-compile may leave getCompilationInfo waiting forever
   const lostWhile = device.lost.then((info) => { throw new Error(`device lost while compiling: ${info.message || info.reason}`); });

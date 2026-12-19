@@ -158,6 +158,9 @@ export function createClimate(eng, rng = Math.random) {
     if (ev && e.phase !== before) climate.onEvent?.(ev, e.phase, before);
     // between events the level eases to the era's through two lags (about two minutes in all), so it sets off
     // gently and the first islands grow from nothing rather than opening at speed
+    // (SILT: on the sandbox the water stands at SILT's height whatever the era's level; only an event draws it down,
+    // by the share of the floor it bares, levelDrop: Engine.pondLevel)
+    eng.levelDrop = ev && t >= ev.t ? Math.max(0, climate.levelTo - e.level) : 0;
     if (ev && t >= ev.t) { eng.level = e.level; climate.levelMid = e.level; } else {
       const k = Math.min(1, dt / 60);
       climate.levelMid ??= eng.level;

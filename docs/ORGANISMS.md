@@ -1,6 +1,6 @@
 # SILT organism catalogue
 
-This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is Tidemote's own: its founders, body plans, species and colours are Tidemote's, and this catalogue no longer defines which species exist or what colour they are. Instead, each Tidemote species is drawn, once a cell is shown in full detail, as the catalogue organism its genome maps to (section 4, "From genome to organism"); at every coarser level of detail Tidemote's drawing is unchanged. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
+This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is Tidemote's own: its founders, body plans, species and colours are Tidemote's, and this catalogue no longer defines which species exist or what colour they are. Instead, every Tidemote species is one of the catalogue's eight organisms, mapped from its genome (section 4, "From genome to organism"), and is drawn as that organism at every level of detail (section 2, rule 1): a point in its colour when smallest, the organism's own outline at the outline level, and its full drawing up close. Tidemote's finish stays (bloom, colour handling, stroke weight); Tidemote's cell shapes, shape atlas and appendages are never drawn for any species. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
 
 ## 1. The look
 
@@ -64,7 +64,9 @@ Each Tidemote species is drawn up close as one catalogue organism, chosen from i
 | a producer body in a jelly sheath | colonial sphere |
 | any other bonded producer body (tissue) | twin jelly cell, each cell drawn granular |
 
-The copepod is not a Tidemote species; it stays its own animal. Each organism keeps its Tidemote species' colour. The switch is made at the start of Tidemote's full close-range level of detail (a cell radius of 30 px); below that, Tidemote's drawing is shown at every tier, unchanged. The copepod eats the species drawn as colonial spheres and ciliated spheres.
+The copepod is not a Tidemote species; it stays its own animal. Each organism keeps its Tidemote species' colour and is drawn as its organism at every level of detail. The copepod eats the species drawn as colonial spheres and ciliated spheres.
+
+In the simulation no species grows tails, flagella, beating stalks, nets or branching trees: the genes and growth that make them are read as off, so they cannot arise by mutation either. A tree grows only as the filament's single unbranched chain. Tidemote's ecology, colour genetics and mats are otherwise unchanged.
 
 ### Founder colours
 
