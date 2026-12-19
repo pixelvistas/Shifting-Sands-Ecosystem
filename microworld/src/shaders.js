@@ -29,7 +29,12 @@ export const ICE_WORDS = ICE_AXES + MAX_CELLS;
 export const SAND_FINE = ICE_WORDS;
 export const SAND_FINE_HEAD = 8;
 export const SAND_FINE_MAX = MAX_CELLS;
-export const THERMAL_BUFFER_WORDS = SAND_FINE + SAND_FINE_HEAD + SAND_FINE_MAX;
+// then, a word a grid cell, the step (sim.frame) at which SILT's sand last rose there above the water (0: never): the
+// moving sand front, which pushes what lies there aside into the water as Touch's rod does (siltFrontPush)
+export const SAND_RISE = SAND_FINE + SAND_FINE_HEAD + SAND_FINE_MAX;
+export const THERMAL_BUFFER_WORDS = SAND_RISE + MAX_CELLS;
+// SILT: the hands touching the sand, each a Touch rod (sim.siltRods, src/hand.js's rods)
+export const SILT_RODS = 8;
 // the ice's grains' spacing (world units; iceLook's ICE_GS)
 const ICE_GRAIN = 2.0;
 // The water seen in tiles (TILES × TILES of them over the world, a word a row and a bit a column): which hold ice and
@@ -1850,6 +1855,10 @@ struct Sim {
   wraps: vec4u,
   // SILT's copepods: each one's mouth (xy), its reach (z; 0: none) and how far it senses prey (w); zero in Tidemote
   pods: array<vec4f, ${POD_MAX}>,
+  // SILT's hands touching the sand: each one's Touch rod, its center and where it was when the world last stepped, and
+  // its radius (siltRodR, four a word; 0: none); zero in Tidemote
+  siltRods: array<vec4f, ${SILT_RODS}>,
+  siltRodR: array<vec4f, ${SILT_RODS / 4}>,
 };
 // The viewer's hand (docs/hand.md): a local cause the world could have made itself, all zero (its ids NONE) in
 // every headless run. Centers in world units, reaches the radius of a disc (disc).
@@ -2164,7 +2173,35 @@ fn strokeD(p: vec2f) -> f32 {
   let ab = handD(sim.hand.cut.zw, sim.hand.cut.xy);
   return length(a - ab * clamp(dot(a, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0));
 }
-fn handPush(p: vec2f) -> vec2f { if (IDLE_HAND) { return vec2f(0.0); } return needlePush(p) + rodPush(p); }
+fn handPush(p: vec2f) -> vec2f {
+  if (IDLE_HAND) { return vec2f(0.0); }
+  var v = needlePush(p) + rodPush(p) + siltFrontPush(p);
+  // (SILT: every hand touching the sand is a rod of its own)
+  for (var k = 0u; k < ${SILT_RODS}u; k++) {
+    let R = sim.siltRodR[k / 4u][k % 4u];
+    if (R > 0.0) { v += rodPushAt(p + v, sim.siltRods[k], R); }
+  }
+  return v;
+}
+// SILT: the moving sand front. Where the sand rose above the water lately (SAND_RISE: within SILT_FRONT_STEPS steps of
+// the frame that raised it), what lies there is pushed out of the risen ground the shortest way, down its slope to the
+// water's edge, at most SILT_FRONT_MOVE a step, as the rod pushes what lies under it out to its rim: swept ahead of
+// the sand into the water, never buried under it.
+const SILT_FRONT_STEPS = 45u;
+const SILT_FRONT_MOVE = 0.8;
+fn siltFrontPush(p: vec2f) -> vec2f {
+  if (!sandFineOn()) { return vec2f(0.0); }
+  let c = vec2i(floor(p));
+  if (c.x < 0 || c.y < 0 || u32(c.x) >= sim.grid.x || u32(c.y) >= sim.grid.y) { return vec2f(0.0); }
+  let at = bitcast<u32>(thermal[${SAND_RISE}u + u32(c.y) * sim.grid.x + u32(c.x)]);
+  if (at == 0u || at > sim.frame || sim.frame - at > SILT_FRONT_STEPS) { return vec2f(0.0); }
+  let r = sandFloor(p);
+  let above = r.x - sim.pond.x;
+  let gl = length(r.yz);
+  if (above <= 0.0 || gl < 1e-5) { return vec2f(0.0); }
+  // (the distance to the water's edge, the floor taken as its slope there, and a little past it)
+  return -r.yz / gl * min(above / gl + 0.3, SILT_FRONT_MOVE);
+}
 // The needle: its shaft, tapering to its point, a cell's breadth wider than the steel as the cells see it. What
 // lies within it is pushed out the near way; what the shaft crossed since the last step (on one side of it then,
 // on the other now) is kept on its own side, at the shaft's edge.
@@ -2200,8 +2237,12 @@ fn needlePush(p: vec2f) -> vec2f {
 fn rodPush(p: vec2f) -> vec2f {
   let R = sim.hand.more.x;
   if (R <= 0.0) { return vec2f(0.0); }
-  let a = handD(p, sim.hand.rod.xy);
-  let m = handD(sim.hand.rod.xy, sim.hand.rod.zw);
+  return rodPushAt(p, sim.hand.rod, R);
+}
+// (a rod of radius R at rod.xy, at rod.zw when the world last stepped)
+fn rodPushAt(p: vec2f, rod: vec4f, R: f32) -> vec2f {
+  let a = handD(p, rod.xy);
+  let m = handD(rod.xy, rod.zw);
   let w = R + 0.04;
   let ml = dot(m, m);
   if (ml > 1e-10) {

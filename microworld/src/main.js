@@ -418,9 +418,8 @@ async function boot(tries = 4) {
   // (SILT: the canvas setup the desktop window's canvases take, kept as the display's changes reconfigure the page's)
   canvasSetup = { format, config: plan.config };
   // #k={"shade":0.1} opens the page with tunables overridden (DEFAULT_K), to watch a variant live
-  // SILT: on the sandbox, sand piled above the water strands the cells there, and they dry and fade within a few
-  // seconds: none rests as a cyst (dryCyst), and a stranded cell's energy drains fast (dryCost)
-  let K = SILT ? { dryCyst: 0, dryCost: 0.5 } : {};
+  // (SILT keeps Tidemote's own: a cell left on land rests as a cyst and wakes when the water returns)
+  let K = {};
   const kHash = /[#&]k=([^&]*)/.exec(location.hash);
   if (kHash) { try { K = { ...K, ...JSON.parse(decodeURIComponent(kHash[1])) }; } catch { console.warn('[tidemote] ignoring a #k= that is not JSON'); } }
   let eng;
@@ -7645,6 +7644,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // (and how far a held needle goes before it cuts again: NEEDLE.slopPx on the screen)
       hand.slop = NEEDLE.slopPx / cssPPU();
       hand.update(fdt / 1000, eng.simTime);
+      // (SILT: every hand touching the sand is a rod of its own)
+      if (SILT) eng.setSiltRods(hand.rodWords());
       hearHand(R, fdt / 1000);
       showInstrument(R, fdt / 1000);
       if (SILT) drawCarry(); else drawBore(R, fdt);

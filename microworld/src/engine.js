@@ -1,5 +1,5 @@
 import {
-  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
+  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_RODS, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
   MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
@@ -60,7 +60,9 @@ const SURVEY_BYTES = SURVEY_MAX_TILES * SURVEY_WORDS * 4;
 export { MAXK, FIRST_LIFE, DEFAULT_K };
 
 const mix = (a, b, t) => a + (b - a) * t;
-const SIM_STRIDE = 1024;
+const SIM_STRIDE = 1280;
+// the Sim uniform's size (simWGSL): Tidemote's 976 bytes, then SILT's rods (siltRods, siltRodR)
+const SIM_BYTES = 976 + 16 * SILT_RODS + 4 * SILT_RODS;
 // the largest sprite radius, in pixels, splatted rather than drawn as a quad (splatMain)
 const SPLAT_PX = 1.6;
 // the shape atlas's tiles (texels a side) and tiles a row (SHAPE_TILE, SHAPE_COLS in DRAW_WGSL); the species slots a
@@ -324,9 +326,12 @@ class Engine {
     // (bloom, the sea and the microscope's optics and look fade in and out over a second or so as fx turns them, never
     // flipping: _fadeFx; the close-up keeps the look whole, so a card's portrait never has it faded)
     this.fxFade = { bloom: 1, sea: 1, look: 1, t: null };
-    this.simData = new ArrayBuffer(976);
+    this.simData = new ArrayBuffer(SIM_BYTES);
     // SILT's copepods (sim.pods: mouth, reach, sensing range), set by the page (setPods); zero in Tidemote
     this.pods = new Float32Array(4 * POD_MAX);
+    // SILT's hands touching the sand, each a Touch rod (sim.siltRods: center, where it was when the world last
+    // stepped; sim.siltRodR: radius), set by the page (setSiltRods); zero in Tidemote
+    this.siltRods = new Float32Array(5 * SILT_RODS);
     // the viewer's hand (docs/hand.md; the page's src/hand.js sets it): Hand in simWGSL, its words as floats and
     // as ids. Zero, its ids NONE, in every headless run.
     this.hand = new Float32Array(116);
@@ -396,7 +401,7 @@ class Engine {
 
     const d = device;
     const b = this.b;
-    b.sim = d.createBuffer({ size: 976, usage: U.UNIFORM | U.COPY_DST });
+    b.sim = d.createBuffer({ size: SIM_BYTES, usage: U.UNIFORM | U.COPY_DST });
     // each substep's index (bodyTick), one 256-byte slot apiece, for steps of up to SUB_TICKS ticks
     b.subU = d.createBuffer({ size: SUB_TICKS * 256, usage: U.UNIFORM | U.COPY_DST });
     for (let k = 0; k < SUB_TICKS; k++) d.queue.writeBuffer(b.subU, k * 256, new Uint32Array([k]));
@@ -1735,6 +1740,8 @@ class Engine {
     this.simTime = 0;
     this.frameNo = 0;
     this._clearSubMarks();
+    // (SILT's sand front marks steps of the last world: forgotten)
+    if (this.sandRise) { this.sandRise.fill(0); this.device.queue.writeBuffer(this.b.thermal, SAND_RISE * 4, this.sandRise); }
     this.tick = 0;
     this.seedValue = (rng() * 0xffffffff) >>> 0;
     this.sorted = false;
@@ -1913,6 +1920,7 @@ class Engine {
     }
     const s = (this.sand ??= { grain: null, iceAt: -Infinity });
     s.water = Math.min(1, Math.max(0, frame.water)) * top;
+    this._sandFront(r, s.water, top);
     // a sorted sample of the floor inside the wall (the climate's share wet becomes the height below which that
     // share of it lies, pondLevel)
     const inner = [], step = Math.max(1, Math.floor(n / 4096));
@@ -1927,6 +1935,26 @@ class Engine {
       s.grain ??= iceGrain(gw, gh, this.seedValue);
       this.device.queue.writeBuffer(this.b.thermal, 2 * MAX_CELLS * 4, (this.iceOrder = iceOrderOn(s.grain, r)));
       s.iceAt = this.simTime;
+    }
+  }
+  /**
+   * SILT: the moving sand front. Each grid cell where the floor rose since the last sand frame (SILT filters the
+   * Kinect's noise before it sends one) and now stands above the water is marked with this step (SAND_RISE): for a
+   * while after, what lies there is pushed aside into the water (siltFrontPush), as the rod pushes what lies under it.
+   * Where the sand was dug away the floor is lower at once, and the water stands in the hollow from that step on.
+   */
+  _sandFront(r, water, top) {
+    const n = r.length, prev = this.sandWas, eps = 0.002 * top;
+    if (!this.sandRise || this.sandRise.length !== n) this.sandRise = new Uint32Array(n);
+    const rise = this.sandRise, at = Math.max(1, this.frameNo) >>> 0;
+    let any = false;
+    if (prev && prev.length === n) {
+      for (let i = 0; i < n; i++) if (r[i] < 1 && r[i] - prev[i] > eps && r[i] > water) { rise[i] = at; any = true; }
+    }
+    this.sandWas = r.slice();
+    if (any || this._riseDirty) {
+      this.device.queue.writeBuffer(this.b.thermal, SAND_RISE * 4, rise);
+      this._riseDirty = any;
     }
   }
   /**
@@ -1955,6 +1983,8 @@ class Engine {
   dropSand() {
     if (!this.sand) return;
     this.sand = null;
+    this.sandWas = null;
+    if (this.sandRise) { this.sandRise.fill(0); this.device.queue.writeBuffer(this.b.thermal, SAND_RISE * 4, this.sandRise); }
     this.device.queue.writeBuffer(this.b.thermal, SAND_FINE * 4, new Float32Array(SAND_FINE_HEAD));
     this.relief = this._seedRelief().slice();
     this.floorGen++;
@@ -2293,6 +2323,7 @@ class Engine {
     f.set(clk.edgePh, 220);
     u[224] = Math.floor(this.simTime / SIM_CLOCK) >>> 0;
     f.set(this.pods, 228);
+    f.set(this.siltRods, 244);
     // the needle pricks once
     this.handU[20] = 0xffffffff;
   }
@@ -2420,6 +2451,7 @@ class Engine {
     const f = this.simF, u = this.simU, H = 96;
     if (f[H + 3] !== 0 || f[H + 16] > 0 || f[H + 17] > 0 || u[H + 21] !== 0xffffffff || f[H + 26] > 0 || f[H + 30] !== 0 || f[H + 31] !== 0 || f[H + 32] > 0) return false;
     if (f[64] < 1) return false;
+    for (let k = 0; k < SILT_RODS; k++) if (this.siltRods[4 * SILT_RODS + k] > 0) return false;
     for (let k = 0; k < 4; k++) {
       const age = f[7] - f[82 + 4 * k];
       if (f[83 + 4 * k] > 0 && age > -0.05 && age < this.K.dropLife + 0.05) return false;
@@ -2821,6 +2853,15 @@ class Engine {
     }
     this._podN = n;
     this.device.queue.writeBuffer(this.b.podDraw, 0, f);
+  }
+  /**
+   * SILT: the hands touching the sand as Touch rods (src/hand.js, rods): rods is { x, y, fx, fy, r } (its center, where
+   * it was when the world last stepped, its radius; world units), at most SILT_RODS.
+   */
+  setSiltRods(rods) {
+    const a = this.siltRods;
+    a.fill(0);
+    (rods || []).slice(0, SILT_RODS).forEach((q, k) => { a.set([q.x, q.y, q.fx, q.fy], 4 * k); a[4 * SILT_RODS + k] = q.r; });
   }
   setPods(list) {
     this.pods.fill(0);

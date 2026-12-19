@@ -8,20 +8,22 @@
 // is the world's own, as before.
 //
 // A frame is one binary message, little-endian:
-//   0  u32 magic 'SILT' (SAND_MAGIC)     4  u16 version (2)          6  u16 kind (1: a sand frame)
+//   0  u32 magic 'SILT' (SAND_MAGIC)     4  u16 version (3)          6  u16 kind (1: a sand frame)
 //   8  u32 w                             12 u32 h                    (the height map's size, projector space)
 //   16 f32 sandbox width                 20 f32 sandbox height       (its extent, any unit: the world takes its aspect)
 //   24 f32 water height (0..1, the heights' scale)
 //   28 u32 hands
 //   32 w × h f32 heights, row 0 the projector image's top, each normalised to 0..1 (0 the lowest sand SILT maps)
-//   then hands × 9 f32, each hand: its id (the same while SILT tracks it), its fingertip x, y (0..1 across the
+//   then hands × 12 f32, each hand: its id (the same while SILT tracks it), its fingertip x, y (0..1 across the
 //   projector image), the tip's height above the sand (mm), its palm x, y, its size about the palm (a share of the
-//   image's width), its mean height above the sand there (mm), and whether it touches (1) or hovers (0). Positions are
-//   in projector space, so the projector's pixels at a point of the hand fall on the hand itself.
+//   image's width), its mean height above the sand there (mm), whether it touches (1) or hovers (0), and its contact
+//   with the sand: the centre x, y of the hand's texels touching the sand and the radius of a disc as wide (a share
+//   of the image's width; the fingertip and 0 while it hovers). Positions are in projector space, so the projector's
+//   pixels at a point of the hand fall on the hand itself.
 
 export const SAND_URL = 'ws://127.0.0.1:47830';
 export const SAND_MAGIC = 0x544c4953; // 'SILT'
-const VERSION = 2, KIND_FRAME = 1, HEAD = 32, HAND = 9;
+const VERSION = 3, KIND_FRAME = 1, HEAD = 32, HAND = 12;
 
 /** The server's URL a #sand= in the hash asks for (its value, or SAND_URL for none); null: the page does not connect. */
 export function sandUrl(hash) {
@@ -33,7 +35,7 @@ export function sandUrl(hash) {
 
 /**
  * One frame (an ArrayBuffer) read: { w, h, extent: [w, h], water, heights, hands: [{ id, tipX, tipY, tipMm, palmX,
- * palmY, radius, topMm, touching }] }, or null.
+ * palmY, radius, topMm, touching, contactX, contactY, contactR }] }, or null.
  */
 export function readFrame(buf) {
   if (!(buf instanceof ArrayBuffer) || buf.byteLength < HEAD) return null;
@@ -47,8 +49,9 @@ export function readFrame(buf) {
   const hands = [];
   for (let k = 0, at = HEAD + w * h * 4; k < nh; k++, at += HAND * 4) {
     const f = (i) => v.getFloat32(at + i * 4, true);
-    if (![1, 2, 4, 5, 6].every((i) => Number.isFinite(f(i)))) continue;
-    hands.push({ id: f(0), tipX: f(1), tipY: f(2), tipMm: f(3), palmX: f(4), palmY: f(5), radius: f(6), topMm: f(7), touching: f(8) > 0.5 });
+    if (![1, 2, 4, 5, 6, 9, 10, 11].every((i) => Number.isFinite(f(i)))) continue;
+    hands.push({ id: f(0), tipX: f(1), tipY: f(2), tipMm: f(3), palmX: f(4), palmY: f(5), radius: f(6), topMm: f(7), touching: f(8) > 0.5,
+      contactX: f(9), contactY: f(10), contactR: f(11) });
   }
   return { w, h, extent: ex, water: v.getFloat32(24, true), heights, hands };
 }

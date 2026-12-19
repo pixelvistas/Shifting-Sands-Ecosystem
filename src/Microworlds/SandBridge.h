@@ -22,7 +22,10 @@ Keeping only the sand:
   - hand positions: each hand (a connected body of hand texels, grown
     out over the fingers lying lower than handRiseMm) is sent with its
     fingertip (the point farthest from where the arm comes in), the
-    tip's height above the sand, its palm and its size. Positions are
+    tip's height above the sand, its palm and its size, and its contact
+    with the sand (the centre of its texels lower than touchMm above the
+    sand and the radius of a disc as wide: the microworld's rod for that
+    hand). Positions are
     in projector space, so the projector's pixels at a hand's palm land
     on the hand itself.
 
@@ -86,6 +89,10 @@ public:
 		float tipMm = 0.0f;   // the fingertip's height above the sand
 		float topMm = 0.0f;   // the hand's mean height above the sand about its palm
 		float radius = 0.0f;  // the hand's size about its palm, as a share of the map's width
+		// its contact with the sand: the centre of its texels lower than touchMm above the sand, and the radius of a
+		// disc as wide (a share of the map's width; the fingertip and 0 when none touch)
+		glm::vec2 contact{0.0f};
+		float contactRadius = 0.0f;
 		bool touching(float touchMm) const { return tipMm < touchMm; }
 	};
 	const std::vector<Hand>& hands() const { return found; }

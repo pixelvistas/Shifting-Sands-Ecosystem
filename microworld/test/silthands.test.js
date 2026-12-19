@@ -13,6 +13,8 @@ function rig() {
     down(x, y) { this.held = true; log.push(['down', this.tool, Math.round(x), Math.round(y)]); },
     move() {},
     up() { this.held = false; },
+    rods: [],
+    setRods(list) { this.rods = list; },
   };
   const p = { count: 0, drawing: 0, spitting: false, draws: [], spits: [] };
   const api = {
@@ -25,8 +27,9 @@ function rig() {
     spitting: () => p.spitting, stopSpit: () => { p.spitting = false; },
   };
   const s = createSiltHands(api);
-  // one frame of the hand: tip and palm at (x, y) (shares of the map), touching or not
-  const at = (x, y, touching, id = 1) => [{ id, tipX: x, tipY: y, tipMm: touching ? 0 : 80, palmX: x, palmY: y, radius: 0.05, topMm: 80, touching }];
+  // one frame of the hand: tip, palm and contact at (x, y) (shares of the map), touching or not
+  const at = (x, y, touching, id = 1) => [{ id, tipX: x, tipY: y, tipMm: touching ? 0 : 80, palmX: x, palmY: y, radius: 0.05, topMm: 80, touching,
+    contactX: x, contactY: y, contactR: touching ? 0.03 : 0 }];
   let t = 0;
   const step = (hands, dt = 1 / 30) => {
     t += dt;
@@ -39,7 +42,7 @@ function rig() {
   return { s, hand, p, at, step, log, time: () => t };
 }
 
-test('hovering is the shade under the palm, touching is the rod at the tip', () => {
+test('hovering is the shade under the palm, touching is a rod as wide as the contact', () => {
   const { s, hand, at, step } = rig();
   step(at(0.3, 0.5, false));
   assert.equal(s.mode, 'hover');
@@ -47,9 +50,19 @@ test('hovering is the shade under the palm, touching is the rod at the tip', () 
   assert.ok(hand.held, 'the shade is pressed: full strength under the hand');
   step(at(0.7, 0.5, true));
   assert.equal(s.mode, 'touch');
-  assert.equal(hand.tool, 'touch');
+  assert.equal(hand.rods.length, 1);
+  assert.ok(Math.abs(hand.rods[0].x - 70) < 1e-9 && Math.abs(hand.rods[0].y - 25) < 1e-9);
+  assert.ok(Math.abs(hand.rods[0].r - 3) < 1e-9, "the contact's radius: 0.03 of the width");
   const r = s.reticle();
   assert.ok(Math.abs(r.x - 70) < 1e-9 && Math.abs(r.y - 25) < 1e-9);
+});
+
+test('every hand touching is a rod; one hovering is none', () => {
+  const { hand, at, step } = rig();
+  step([...at(0.2, 0.5, true, 1), ...at(0.6, 0.3, true, 2), ...at(0.8, 0.7, false, 3)]);
+  assert.deepEqual(hand.rods.map((r) => r.id).sort(), [1, 2]);
+  step(at(0.6, 0.3, true, 2));
+  assert.deepEqual(hand.rods.map((r) => r.id), [2], 'a hand lifted is out of the water at once');
 });
 
 test('touching water and lifting draws up, more the longer it stayed in; carried until it touches again', () => {
@@ -71,6 +84,7 @@ test('touching water and lifting draws up, more the longer it stayed in; carried
   for (let k = 0; k < 5; k++) step(at(0.8, 0.4, true));
   assert.equal(p.count, 0);
   assert.equal(s.mode, 'after', 'still touching: neither pushes nor draws them up again');
+  assert.equal(hand.rods.length, 0, 'the hand setting them down is no rod');
   step(at(0.8, 0.4, false));
   step(at(0.8, 0.4, false));
   assert.equal(s.mode, 'hover');

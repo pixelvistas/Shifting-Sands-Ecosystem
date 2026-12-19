@@ -13,8 +13,9 @@ under the GNU General Public License, version 2 or later (see COPYING).
 namespace {
 // The frame's layout: microworld/src/sand.js
 const uint32_t Magic = 0x544c4953u;   // 'SILT'
-const uint16_t Version = 2, KindFrame = 1;
-const size_t HandFloats = 9;   // per hand: id, tip x, y, tip height, palm x, y, radius, top height, touching
+const uint16_t Version = 3, KindFrame = 1;
+// per hand: id, tip x, y, tip height, palm x, y, radius, top height, touching, contact x, y, contact radius
+const size_t HandFloats = 12;
 const size_t HeadBytes = 32;
 
 template <typename T> void put(std::vector<uint8_t>& out, size_t at, T v) { std::memcpy(out.data() + at, &v, sizeof(T)); }
@@ -129,6 +130,8 @@ void SandBridge::send(float minMm, float maxMm, glm::vec2 extent)
 		t.tipMm = testTouching ? 0.0f : 80.0f;
 		t.topMm = testTouching ? 20.0f : 100.0f;
 		t.radius = 0.04f;
+		t.contact = testAt;
+		t.contactRadius = testTouching ? 0.03f : 0.0f;
 		all.push_back(t);
 	}
 	const size_t nh = std::min<size_t>(all.size(), 64);
@@ -148,8 +151,9 @@ void SandBridge::send(float minMm, float maxMm, glm::vec2 extent)
 	float* hs = reinterpret_cast<float*>(out.data() + HeadBytes + n * 4);
 	for (size_t k = 0; k < nh; ++k) {
 		const Hand& a = all[k];
+		const bool touching = a.touching(params.touchMm);
 		const float rec[HandFloats] = {(float)a.id, a.tip.x, a.tip.y, a.tipMm, a.palm.x, a.palm.y, a.radius, a.topMm,
-		                               a.touching(params.touchMm) ? 1.0f : 0.0f};
+		                               touching ? 1.0f : 0.0f, a.contact.x, a.contact.y, touching ? a.contactRadius : 0.0f};
 		std::memcpy(hs + k * HandFloats, rec, sizeof rec);
 	}
 	server.publishBinary(std::move(out));
@@ -266,7 +270,23 @@ void SandBridge::findHands(const std::vector<float>& raw, std::vector<uint8_t>& 
 				if (core[i]) { palm += p; top += rise(i); ++nearCore; }
 			}
 		}
+		// its contact with the sand: the texels of it lower than touchMm, as a disc of the same spread about their
+		// centre (a uniform disc's radius is sqrt(2) times its points' root-mean-square distance from the centre)
+		glm::vec2 cc(0.0f);
+		int nc = 0;
+		for (int i : all)
+			if (rise(i) < params.touchMm) { cc += glm::vec2(i % w, i / w); ++nc; }
+		float cr = 0.0f;
+		if (nc) {
+			cc /= (float)nc;
+			float s2 = 0.0f;
+			for (int i : all)
+				if (rise(i) < params.touchMm) { const glm::vec2 d = glm::vec2(i % w, i / w) - cc; s2 += glm::dot(d, d); }
+			cr = std::sqrt(2.0f * s2 / nc) + 0.5f;
+		}
 		Hand a;
+		a.contact = nc ? (cc + 0.5f) / glm::vec2(w, h) : (tp + 0.5f) / glm::vec2(w, h);
+		a.contactRadius = nc ? cr / w : 0.0f;
 		a.tip = (tp + 0.5f) / glm::vec2(w, h);
 		a.palm = nearCore ? (palm / (float)nearCore + 0.5f) / glm::vec2(w, h) : a.tip;
 		a.tipMm = std::max(0.0f, tipMm);

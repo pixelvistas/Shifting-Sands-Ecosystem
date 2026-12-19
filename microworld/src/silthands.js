@@ -1,9 +1,13 @@
 // SILT: the participants' hands over the sandbox, as Tidemote's hand (SILT's docs/PROCESS_NOTES.md, "microworld step
 // 4"). SILT finds the hands in its height map and sends each with its fingertip, the tip's height above the sand, its
-// palm and its size (src/sand.js). One hand at a time is the world's hand (Tidemote's hand words hold one tool):
+// palm and its size, and where it touches the sand and how widely (src/sand.js).
+//
+// - touching the sand or the water: every hand touching is a Touch rod of its own, as wide as its contact with the
+//   sand, pushing cells and grains aside and stirring the water with the rod's wake (hand.setRods);
+//
+// One hand at a time is followed for the rest (Tidemote's hand words hold one tool):
 //
 // - hovering over the sand: the shade, under the palm, the hand's size;
-// - touching the sand or the water: the Touch rod at the fingertip, pushing cells aside and stirring the water;
 // - touching the water and lifting away: the pipette draws up the organisms about the touch, from farther and faster
 //   the longer the hand stayed in, at the place it left;
 // - what it drew up is carried on the hand while it is in the air (drawn at the palm, which is where the projector's
@@ -18,7 +22,6 @@ export const HANDS = {
   dwell: 0.15, // seconds in the water at least before lifting away draws up
   draw: 0.45, // seconds the pipette draws for, from the moment the hand lifts away
   carryMax: 20, // seconds carried at most before they are set down where the hand is
-  finger: 0.012, // the rod's reach: a fingertip's, as a share of the sandbox's width
   maxShare: 0.15, // the shade's and the draw's reach at most, as a share of the sandbox's width
   edge: 0.02, // a hand whose palm is this near the map's edge (a share) is leaving the sandbox
 };
@@ -49,6 +52,8 @@ export function createSiltHands(api) {
     return {
       id: a.id, tip: [cx(a.tipX, gw), cx(a.tipY, gh)], palm: [cx(a.palmX, gw), cx(a.palmY, gh)],
       r: Math.min(HANDS.maxShare * gw, Math.max(api.minReach, a.radius * gw)), tipMm: a.tipMm, touching: !!a.touching,
+      // (its contact with the sand: the rod, as wide as it)
+      contact: [cx(a.contactX, gw), cx(a.contactY, gh)], cr: Math.max(api.minReach, a.contactR * gw),
       leaving: Math.min(a.palmX, a.palmY, 1 - a.palmX, 1 - a.palmY) < HANDS.edge,
     };
   }
@@ -80,6 +85,10 @@ export function createSiltHands(api) {
       if (h) { cur = h; curAt = t; lastPalm = h.palm; }
       const gone = !h && t - curAt > HANDS.gone;
       const st = api.simTime();
+      // every hand touching the sand is a rod, but the one setting down what it carried (it neither pushes them away
+      // nor draws them up again until it has lifted)
+      const keep = mode === 'release' || mode === 'after' ? (cur ? cur.id : carryId) : null;
+      hand.setRods(hs.filter((x) => x.touching && x.id !== keep).map((x) => ({ id: x.id, x: x.contact[0], y: x.contact[1], r: x.cr })));
       switch (mode) {
         case 'draw':
           // (the pipette draws at the place the hand left, then what it took is carried)
@@ -103,7 +112,7 @@ export function createSiltHands(api) {
             if (gone) release(lastPalm || point || [api.grid()[0] / 2, api.grid()[1] / 2]);
             return;
           }
-          if (h.touching) { release(h.tip); return; }
+          if (h.touching) { release(h.contact); return; }
           if (h.leaving || t - carryAt > HANDS.carryMax) { release(h.palm); return; }
           // (in the air: the shade under it, and what it carries drawn on it)
           set('shade');
@@ -114,10 +123,10 @@ export function createSiltHands(api) {
         default:
           if (!h) { if (gone || !cur) idle(); return; }
           if (h.touching) {
-            if (mode !== 'touch') { hand.up(st); set('touch'); hand.down(...h.tip, st); touchAt = t; wet = false; mode = 'touch'; }
-            else hand.move(...h.tip);
-            wet ||= api.wetAt(...h.tip);
-            lastTip = h.tip; point = h.tip; reach = Math.max(api.minReach, HANDS.finger * api.grid()[0]);
+            // (its rod is among the rods above; followed, it is watched for the pipette's draw as it lifts)
+            if (mode !== 'touch') { hand.up(st); set('none'); touchAt = t; wet = false; mode = 'touch'; }
+            wet ||= api.wetAt(...h.contact);
+            lastTip = h.contact; point = h.contact; reach = h.cr;
             return;
           }
           if (mode === 'touch') {

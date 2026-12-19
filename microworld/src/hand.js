@@ -65,6 +65,9 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
     // again, world units, NEEDLE.slopPx on the screen, the page's)
     tool: 'loupe', reach, wet: NEEDLE.wet, held: false, rung: 0, last: null, at: null, from: null, dip: 0, eddies: [], wake: null, stroke: null,
     cutFrom: null, cutting: false, slop: 0,
+    // SILT: the hands touching the sand, each a rod of its own (rods), by SILT's id for the hand: { at, from, r, dip,
+    // wake, stroke }; and the size of the wake's eddies (the largest rod's that left one)
+    rods: new Map(), eddyR: 0,
     lamp: { x: 0, y: 0, r: reach, v: 0 }, stage: { x: 0, y: 0, r: reach, v: 0 },
     // the ridden cell and where it is steered: [x, y, strength]; the pipette's draw: [x, y, reach, speed] (the page's)
     rider: NONE, will: null, suck: null,
@@ -90,7 +93,7 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
     /** A world begun or put in place: its record of acts (kept with it), nothing of the last world's still acting. */
     reset(acts = []) {
       h.up(); h.acts = acts; h.rider = NONE; h.will = null; h.suck = null;
-      h.lamp.v = h.stage.v = h.dip = 0; h.eddies = [];
+      h.lamp.v = h.stage.v = h.dip = 0; h.eddies = []; h.rods.clear();
     },
     /** The tool in hand (an id of TOOLS); taking one lets go of the last. */
     set(id, t) { h.up(t); h.tool = toolOf(id).id; },
@@ -108,6 +111,7 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
     /** The world stepped with the words last written: what the needle and the rod passed is behind them. */
     stepped() {
       h.from = h.held ? h.last : null;
+      for (const o of h.rods.values()) o.from = o.at;
       // (the needle's cut goes on from where it ended; uncut, it is still measured from where it last cut)
       if (h.cutting || !h.held) h.cutFrom = h.held ? h.last : null;
     },
@@ -116,6 +120,24 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
       const a = h.acts[h.acts.length - 1];
       if (h.held && t != null && a && a.tool === h.tool) a.end = Math.max(a.end, t);
       h.held = false; h.from = h.cutFrom = null;
+    },
+    /**
+     * SILT: the hands touching the sand now, each a Touch rod: list is [{ id, x, y, r }] (world units). A hand new to
+     * the list dips its rod in as Touch's rod does when pressed; one no longer in it is out of the water at once.
+     */
+    setRods(list) {
+      const seen = new Set();
+      for (const q of list || []) {
+        seen.add(q.id);
+        const o = h.rods.get(q.id);
+        if (o) { o.at = [q.x, q.y]; o.r = q.r; }
+        else h.rods.set(q.id, { at: [q.x, q.y], from: [q.x, q.y], r: q.r, dip: 0, wake: null, stroke: null });
+      }
+      for (const id of [...h.rods.keys()]) if (!seen.has(id)) h.rods.delete(id);
+    },
+    /** SILT: the rods as the engine takes them (eng.setSiltRods): { x, y, fx, fy, r }. */
+    rodWords() {
+      return [...h.rods.values()].filter((o) => o.dip > 0).map((o) => ({ x: o.at[0], y: o.at[1], fx: o.from[0], fy: o.from[1], r: o.r * Math.sqrt(o.dip) }));
     },
     /** A tap with Touch: a drop's ring from (x, y). */
     tap(x, y, t) { ring(x, y, t, 2.5); act(t, x, y, 1); },
@@ -158,7 +180,14 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
       // (the rod pushes and stirs only while pressed: let go, it is out of the world's water at once, however fast
       // the world runs or wherever the pointer goes; only the rod drawn lifts out, under the pointer, as dip falls)
       const rod = h.held && tl === 'touch' && h.dip > 0 ? p : null;
-      wake(rod, t);
+      if (rod) h.eddyR = h.reach;
+      wake(h, rod, t);
+      // (SILT: each hand touching the sand dips its rod in and leaves its wake, as the rod does)
+      for (const o of h.rods.values()) {
+        o.dip = settle(ease(o.dip, 1, EASE.dip, dt), true);
+        if (o.dip > 0) wake(o, o.at, t);
+      }
+      if (h.rods.size) h.eddyR = Math.max(rod ? h.reach : 0, ...[...h.rods.values()].map((o) => o.r));
       const w = h.will || [0, 0, 0];
       words.set([h.lamp.x, h.lamp.y, h.lamp.r, h.lamp.v, h.stage.x, h.stage.y, h.stage.r, h.stage.v,
         ...(rod ? [...rod, ...f] : [0, 0, 0, 0]), ...(cut ? [...cf, ...p] : [0, 0, 0, 0]), rod ? h.reach * Math.sqrt(h.dip) : 0, cut ? CUT : 0, w[0], w[1]]);
@@ -171,7 +200,7 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
       // the wake's eddies, as strong as they still are, and their size (0: none)
       words.fill(0, 32);
       h.eddies.forEach((e, k) => { const s = Math.exp(-(t - e.t) / WAKE.life); words.set([e.x, e.y, e.vx * s, e.vy * s], 36 + k * 4); });
-      words[32] = h.eddies.length ? h.reach : 0;
+      words[32] = h.eddies.length ? h.eddyR || h.reach : 0;
     },
   };
   // a ring wave from (x, y), of strength s, in the oldest of the raindrop slots
@@ -181,23 +210,24 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
     drops.set([x, y, t, s], k * 4);
   }
   // The rod in the water at `at` (or out of it, null) at simulated time t: an eddy left every WAKE.every seconds,
-  // with the velocity it moved at since the last; a stroke turned back rings out a wave. Faded eddies go.
-  function wake(at, t) {
+  // with the velocity it moved at since the last; a stroke turned back rings out a wave. Faded eddies go. o: the rod's
+  // own state (wake, stroke): the hand's for Touch's rod, a SILT rod's own (rods); the eddies are the hand's.
+  function wake(o, at, t) {
     h.eddies = h.eddies.filter((e) => t >= e.t && t - e.t < 5 * WAKE.life);
-    if (!at) { h.wake = h.stroke = null; return; }
+    if (!at) { o.wake = o.stroke = null; return; }
     // (frame to frame, so a quick shake is seen however fast it is)
-    const st = h.stroke;
-    if (!st) h.stroke = { x: at[0], y: at[1], t, dx: 0, dy: 0 };
+    const st = o.stroke;
+    if (!st) o.stroke = { x: at[0], y: at[1], t, dx: 0, dy: 0 };
     else if (t > st.t) {
       const dx = at[0] - st.x, dy = at[1] - st.y;
       if (dx || dy) {
         if (Math.hypot(dx, dy) / (t - st.t) > WAKE.turn && dx * st.dx + dy * st.dy < 0) { ring(at[0], at[1], t, Math.min(2.5, 0.15 * Math.hypot(dx, dy) / (t - st.t))); h.rung++; }
-        h.stroke = { x: at[0], y: at[1], t, dx, dy };
+        o.stroke = { x: at[0], y: at[1], t, dx, dy };
       }
     }
-    const lw = h.wake;
+    const lw = o.wake;
     if (lw && t - lw.t < WAKE.every) return;
-    h.wake = { x: at[0], y: at[1], t };
+    o.wake = { x: at[0], y: at[1], t };
     if (!lw || t <= lw.t) return;
     let vx = (at[0] - lw.x) / (t - lw.t), vy = (at[1] - lw.y) / (t - lw.t);
     const v = Math.hypot(vx, vy), c = v > WAKE.max / WAKE.couple ? WAKE.max / WAKE.couple / v : 1;
