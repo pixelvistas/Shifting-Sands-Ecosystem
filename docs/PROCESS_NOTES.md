@@ -1075,3 +1075,13 @@ The colonial sphere drew each cell of a body as a whole small colony (a daughter
 ## 2026-12-19: microworld, long bonds break
 
 On Shelby's choice, bonds past two cell diameters now break in the simulation as well as going undrawn (`src/shaders.js`, `siltBondMax`: four radii of the larger cell, 0.34 world units a unit of size). Each step, a cell drops any kept bond stretched past that length, and a free slot takes up a kin cell only within it. Tidemote forms bonds out to `linkR` (0.42 world units), which is longer than this limit for a cell of size 1, so without the second rule a loose species would form bonds and break them again at once. The rule applies to every species, including trees and filaments, whose bonds rest near touching; a strand pulled past the limit now parts the body. Checks: the build and a WGSL compile of both shader modules; nothing was run, by the testing rule.
+
+## 2026-12-19: microworld, the terrain not drawn
+
+On Shelby's instruction the microworld no longer draws the terrain, in the projector or the desktop window (`src/shaders.js`, `siltNoTerrain`, true while SILT's sand is the floor). Dry ground and open water are plain black, so on the sandbox the sand itself is the landscape. Removed from the drawing:
+
+- the shoreline: the meniscus's bright contact line, the glow of the surface rising to it and the film's sheen (`poolOver`);
+- the water's surface: its bending of the view, the light its waves focus, and the wave crests' sheen and shading (`surfaceAt`, `surfaceNear`, which also cover the storm's sea);
+- the dry floor's texture: its mud, cracks and stains (`poolOver`; the stone cache's `fsMudCache` no longer works it out).
+
+The simulation reads the floor exactly as before: where the water is, where cells can live, and where they strand and dry. The murk, the suspended debris, the ice, the hand's shade and the organisms (with their own drying on dry ground) are still drawn. Checks: the build and a WGSL compile of the post shaders; nothing was run, by the testing rule.

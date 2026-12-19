@@ -12518,6 +12518,8 @@ fn overCells(t: vec4f, l: vec4f, st: vec3f, cells: f32) -> vec4f {
 // every half second: it is as slow as they are, and dear to draw (some 7 ms on a 2080 Super).
 @fragment fn fsMudCache(i: VO) -> @location(0) vec4f {
   let wp = microView.cam + (i.pos.xy - microView.res * 0.5) / microView.ppu;
+  // (SILT: no dry floor is drawn, siltNoTerrain)
+  if (siltNoTerrain()) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   let w = wp - post.world * floor(wp / post.world);
   let pd = pondPost(w);
   if (pd.x / max(length(pd.yz), 1e-4) >= 2.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
@@ -13115,6 +13117,10 @@ fn waterAt(p: vec2f) -> vec3f {
   let d = waterCell(i.x + 1, i.y + 1);
   return vec3f(mix(mix(a, b, t.x), mix(c, d, t.x), t.y), mix(b - a, d - c, t.y), mix(c - a, d - b, t.x));
 }
+// SILT: while its sandbox is the floor, the terrain is not drawn: no dry floor, no water's edge, no water's surface
+// (poolOver, surfaceAt, surfaceNear); dry ground and open water are black, and the sand itself is the landscape. The
+// simulation still reads the floor exactly as before.
+fn siltNoTerrain() -> bool { return sandFineOn(); }
 // The pool's floor at world point p (docs/catastrophes.md), as the simulation reads it (pondWith): the water's depth
 // (below 0 dry) and the floor's slope uphill.
 fn gridPost(base: u32, x: i32, y: i32) -> f32 { return heatField[base + cellIndex(x, y)]; }
@@ -14470,6 +14476,8 @@ fn viewSpan() -> f32 { return max(post.res.x, post.res.y) / post.ppu; }
 fn surfaceAt(wp: vec2f, ppu: f32, span: f32, room: f32, iw: f32) -> Surface {
   var o: Surface;
   o.light = 1.0;
+  // (SILT: while its sand is the floor no water surface is drawn: no bending, focusing or sheen; siltNoTerrain)
+  if (siltNoTerrain()) { return o; }
   let wet = smoothstep(0.0, 0.4, room) * iw;
   if (wet <= 0.0) { return o; }
   if (post.seaHead.z > 0.0) { o = seaSurface(wp, ppu, span, false); }
@@ -14478,6 +14486,7 @@ fn surfaceAt(wp: vec2f, ppu: f32, span: f32, room: f32, iw: f32) -> Surface {
 // The sea's surface (sea) with the raindrops' rings and the water's edge at wp, room: waterRoom there, iw: iceWet
 fn surfaceNear(sea: Surface, wp: vec2f, room: f32, iw: f32) -> Surface {
   var o = sea;
+  if (siltNoTerrain()) { o.shift = vec2f(0.0); o.slope = vec2f(0.0); o.light = 1.0; return o; }
   let wet = smoothstep(0.0, 0.4, room) * iw;
   let r = ripples(wp);
   // the bending eases out smoothly toward the dry shore (keepInside) and calms continuously across the ice margin (iw)
@@ -14893,7 +14902,7 @@ fn poolOver(cIn: vec3f, wpIn: vec2f, pool: PoolAt, ppu: f32, k: f32, behind: f32
   let wp = wpIn - post.world * floor(wpIn / post.world);
   // the pool's edge and dry floor (docs/catastrophes.md), behind what lies on them; the water's edge itself, a
   // meniscus, is a bright thin line, and the thinning film just inside it a faint sheen
-  if (!LEAN && post.pond.x < 1.0) {
+  if (!LEAN && post.pond.x < 1.0 && !siltNoTerrain()) {
     let pd = pool.pd;
     let sd = pd.x / max(length(pd.yz), 1e-4);
     let px = 1.0 / ppu;
