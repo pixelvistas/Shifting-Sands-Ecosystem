@@ -789,9 +789,12 @@ fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
 }
 `;
 
-// ---- the copepod (copepod() in draft3.py), in its own pass over the scene's cells: one instance a copepod (its
-// place, heading and length in world units; how far its antennae are swept back, 0 spread at rest, 1 swept back mid
-// hop; its brightness; its gut). Its light conserved as a cell's, summed over it a sprite's of its half-length.
+// ---- the copepod (copepod() in draft3.py: its segmented body, legs, antennae and tail fork), in its own pass over
+// the scene's cells, styled after The Bibites: one instance a copepod (its place, heading and length in world units;
+// how far its antennae and fork are swept back, 0 at rest, 1 mid hop; its brightness; its gut; its growth; where its
+// pupils look). Its body is solid: an opaque fill in its orange, lighter along its back and deeper at its edges, laid
+// over what lies behind it (the pass's over blend, engine.js), with two large eyes. Its rim and lines keep the pool's
+// light (conserved as a cell's, summed over it a sprite's of its half-length) and stroke weight, and bloom with the rest.
 export const siltPodWGSL = (POD_MAX, sums = SILT_SUMS.copepod) => /* wgsl */ `// i18n-ignore (WGSL)
 const TAU = 6.28318530718;
 fn renderHash(v: u32) -> f32 {
@@ -808,9 +811,10 @@ struct PodView {
   focusOn: u32, roleMask: u32, stateMode: u32, mute: f32,
   memberKind: u32, memberN: u32, detail: u32, culled: u32,
 };
-// a: x, y, heading, length; b: sweep, brightness, gut, 0
-struct PodOne { a: vec4f, b: vec4f };
-// how many; its colours (draft6.py's for the copepod): its body's pigment, its gut, its eye, its edge
+// a: x, y, heading, length; b: sweep, brightness, gut, 0; c: growth (0 just laid, 1 adult), where its pupils look
+// (radians from its heading), 0, 0
+struct PodOne { a: vec4f, b: vec4f, c: vec4f };
+// how many; its colours (draft6.py's for the copepod): its body's pigment, its gut, its eyes' whites, its edge
 struct PodDraw { n: vec4u, pig: vec4f, gut: vec4f, eye: vec4f, edge: vec4f, pods: array<PodOne, ${POD_MAX}> };
 @group(0) @binding(0) var<uniform> view: PodView;
 @group(0) @binding(1) var<uniform> pd: PodDraw;
@@ -842,65 +846,85 @@ struct PodOut { @location(0) all: vec4f, @location(1) live: vec4f };
   return o;
 }
 fn podBez(p0: vec2f, p1: vec2f, p2: vec2f, t: f32) -> vec2f { return (1.0 - t) * (1.0 - t) * p0 + 2.0 * (1.0 - t) * t * p1 + t * t * p2; }
-// its prosome: a long egg (the distance from its outline, across)
-fn podBody(v: vec2f) -> f32 {
-  let tt = clamp((v.x + 0.08) / 0.56, 0.0, 1.0);
-  let halfw = 0.16 * sqrt(max(4.0 * tt * (1.0 - tt) * (0.55 + 0.45 * tt) / 0.62, 0.0));
-  return select(1e3, abs(v.y) - halfw, v.x > -0.1 && v.x < 0.48);
+// Its proportions by its growth g (0 just laid, 1 adult; the length itself is set on the page, half the adult's when
+// laid): how much wider its body is, how long its tail and fork are, and its eyes' radius (lengths)
+fn podPlump(g: f32) -> f32 { return mix(1.35, 1.0, g); }
+fn podTailS(g: f32) -> f32 { return mix(0.6, 1.0, g); }
+fn podEyeR(g: f32) -> f32 { return mix(0.085, 0.06, g); }
+// its prosome's half-width at u (a long egg; 0 outside it)
+fn podHalf(u: f32, plump: f32) -> f32 {
+  let tt = clamp((u + 0.08) / 0.56, 0.0, 1.0);
+  let hw = 0.16 * plump * sqrt(max(4.0 * tt * (1.0 - tt) * (0.55 + 0.45 * tt) / 0.62, 0.0));
+  return select(0.0, hw, u > -0.1 && u < 0.48);
 }
-// its light at v (lengths): x in its edge colour, y its pigment, z its gut's, w its eye's; and its body's coverage.
-// fl the floor and px a pixel, in lengths; size its length in px
-struct PodL { l: vec4f, cov: f32 };
-fn podLight(v: vec2f, sweep: f32, gut: f32, fl: f32, px: f32, size: f32) -> PodL {
-  var o = PodL(vec4f(0.0), 0.0);
+// its prosome: the distance from its outline, across
+fn podBody(v: vec2f, plump: f32) -> f32 {
+  return select(1e3, abs(v.y) - podHalf(v.x, plump), v.x > -0.1 && v.x < 0.48);
+}
+// What it is made of at v (lengths): l.x its edge's light (the rim, segment lines, legs, antennae, bristles: light with
+// no coverage, as the pool's lines are), l.z its gut's share of the fill; cov its solid body's coverage (prosome and
+// tail), fill the fill's shading (lighter along its back, deeper at its edges); and its eyes: white, pupil, highlight
+// (coverage each). fl the floor and px a pixel, in lengths; size its length in px; g its growth; look its pupils' way.
+struct PodL { l: vec4f, cov: f32, fill: f32, eyeW: f32, eyeP: f32, eyeH: f32 };
+fn podLight(v: vec2f, sweep: f32, gut: f32, g: f32, look: f32, fl: f32, px: f32, size: f32) -> PodL {
+  var o = PodL(vec4f(0.0), 0.0, 0.0, 0.0, 0.0, 0.0);
   let U = v.x;
   let V = v.y;
+  let plump = podPlump(g);
+  let ts = podTailS(g);
   let back = -0.08;
-  let sdf = podBody(v);
+  let sdf = podBody(v, plump);
   let w = max(0.0055, fl);
+  let aa = max(px, 0.5 * fl);
   // (the scripts' LIGHT in its own frame, as draft3.py takes it)
   let nrm = clamp((V * SILT_LIGHT.y + U * SILT_LIGHT.x) / (abs(V) + abs(U) + 1e-6), 0.0, 1.0);
   let rim = exp(-sdf * sdf / (2.0 * w * w)) * (0.0055 / w) * (0.55 + 0.9 * nrm);
-  let inside = 0.5 * (1.0 - siltTanh(sdf / w));
+  let inside = 0.5 * (1.0 - siltTanh(sdf / aa));
   // faint segment lines across the front
   var seg = exp(-sqr2(U - 0.05) / (2.0 * w * w)) + exp(-sqr2(U - 0.15) / (2.0 * w * w));
   seg += exp(-sqr2(U - 0.24) / (2.0 * w * w)) + exp(-sqr2(U - 0.33) / (2.0 * w * w));
-  o.l.x += rim * 0.9 + seg * inside * 0.10;
-  o.l.y += inside * 0.10;
-  // the gut: a streak along the axis
-  o.l.z += exp(-V * V / (2.0 * 0.045 * 0.045)) * inside * clamp((U - back) / 0.4, 0.0, 1.0) * 0.45 * gut;
+  o.l.x += rim * 0.9 + seg * inside * 0.06;
+  // the fill: lighter along its back (the midline), deeper toward its edges; the segment lines a little darker
+  let hw = max(podHalf(U, plump), 1e-4);
+  let across = clamp(abs(V) / hw, 0.0, 1.0);
   o.cov = inside;
-  // its eye: one small red spot at the front
-  o.l.w += siltSplat(sqr2(U - 0.42) + V * V, 0.012, 1.6, fl);
-  // the tail: four narrowing segments, then two short forks with long fine bristles
+  o.fill = inside * (1.2 - 0.6 * across * across) * (1.0 - 0.2 * min(seg, 1.0));
+  // the gut: a deeper streak along the axis
+  o.l.z = exp(-V * V / (2.0 * 0.045 * 0.045)) * inside * clamp((U - back) / 0.4, 0.0, 1.0) * 0.45 * gut;
+  // the tail: four narrowing segments (solid, with a rim), then two short forks with long fine bristles
   var u = back;
   for (var s = 0u; s < 4u; s++) {
-    let ln = select(select(select(0.05, 0.055, s == 2u), 0.06, s == 1u), 0.07, s == 0u);
-    let wd = select(select(select(0.032, 0.038, s == 2u), 0.045, s == 1u), 0.055, s == 0u);
+    let ln = ts * select(select(select(0.05, 0.055, s == 2u), 0.06, s == 1u), 0.07, s == 0u);
+    let wd = mix(1.2, 1.0, g) * select(select(select(0.032, 0.038, s == 2u), 0.045, s == 1u), 0.055, s == 0u);
     let uc = u - 0.5 * ln;
-    if (abs(U - uc) < 0.08 && abs(V) < 0.08) {
+    if (abs(U - uc) < 0.09 && abs(V) < 0.09) {
       let e = sqrt(sqr2((U - uc) / (0.5 * ln)) + sqr2(V / wd));
       let ew = max(w, fl) / wd;
-      o.l.x += exp(-sqr2(e - 1.0) / (2.0 * ew * ew)) * 0.4 + (1.0 - smoothstep(1.0 - ew, 1.0 + ew, e)) * 0.08;
+      o.l.x += exp(-sqr2(e - 1.0) / (2.0 * ew * ew)) * 0.4;
+      let c = 1.0 - smoothstep(1.0 - aa / wd, 1.0 + aa / wd, e);
+      o.fill = max(o.fill, c * (1.0 - 0.45 * clamp(abs(V) / wd, 0.0, 1.0)));
+      o.cov = max(o.cov, c);
     }
     u -= ln;
   }
   for (var si = 0u; si < 2u; si++) {
     let side = select(-1.0, 1.0, si == 1u);
-    let tip = vec2f(u - 0.06, side * 0.04);
+    // the fork: shorter on a young one, its bristles folding in a little as it hops
+    let tip = vec2f(u - 0.06 * ts, side * 0.04);
     o.l.x += siltLine(siltSeg(v, vec2f(u, side * 0.02), tip).x, 0.004, 0.4, fl, siltStep(0.004, px));
     for (var b = 0u; b < 3u; b++) {
-      let sg = siltSeg(v, tip, vec2f(u - (0.25 + 0.08 * f32(b)), side * (0.06 + 0.07 * f32(b))));
+      let spread = (0.06 + 0.07 * f32(b)) * (1.0 - 0.45 * sweep);
+      let sg = siltSeg(v, tip, tip + vec2f(-(0.19 + 0.08 * f32(b)) * ts, side * (spread - 0.04)));
       o.l.x += siltLine(sg.x, 0.0025, 0.25 * (1.0 - 0.6 * sg.y), fl, siltStep(0.0025, px));
     }
     // legs: four pairs of short strokes along the sides of the front
     for (var k = 0u; k < 4u; k++) {
       let u0 = 0.08 + 0.07 * f32(k);
-      let sg = siltSeg(v, vec2f(u0, side * 0.145), vec2f(u0 - 0.07, side * 0.23));
+      let sg = siltSeg(v, vec2f(u0, side * 0.145 * plump), vec2f(u0 - 0.07, side * (0.145 * plump + 0.085)));
       o.l.x += siltLine(sg.x, 0.0022, 0.20, fl, siltStep(0.0022, px));
     }
     // the antennae: long, thin, jointed, spread sideways at rest or swept back along the body mid hop
-    let p0 = vec2f(0.40, side * 0.07);
+    let p0 = vec2f(0.40, side * 0.07 * plump);
     let p2 = mix(vec2f(0.45, side * 0.95), vec2f(-0.45, side * 0.32), sweep);
     let p1 = p0 + (1.0 - sweep) * vec2f(0.15, side * 0.45) + sweep * vec2f(0.05, side * 0.28);
     // (the script's row of max(30, 3 L / max(floor, 0.6)) spots along it, L in its supersampled px)
@@ -931,9 +955,29 @@ fn podLight(v: vec2f, sweep: f32, gut: f32, fl: f32, px: f32, size: f32) -> PodL
       let sg = siltSeg(v, p2, p2 + 0.09 * vec2f(cos(a), sin(a)));
       o.l.x += siltLine(sg.x, bs, 0.25 * (1.0 - sg.y), fl, siltStep(bs, px));
     }
+    // its eyes: two large round eyes near the front, pale whites with a rim, dark pupils looking where it steers, and a
+    // small highlight
+    let er = podEyeR(g);
+    let ec = vec2f(0.33, side * 0.068 * plump);
+    let de = length(v - ec);
+    let white = 1.0 - smoothstep(er - aa, er + aa, de);
+    o.eyeW = max(o.eyeW, white);
+    o.l.x += 0.5 * exp(-sqr2(de - er) / (2.0 * w * w));
+    let pc = ec + 0.38 * er * vec2f(cos(look), sin(look));
+    let pr = 0.55 * er;
+    o.eyeP = max(o.eyeP, white * (1.0 - smoothstep(pr - aa, pr + aa, length(v - pc))));
+    let hc = pc + vec2f(0.2, -0.22) * er;
+    let hr = 0.2 * er;
+    o.eyeH = max(o.eyeH, white * (1.0 - smoothstep(hr - aa, hr + aa, length(v - hc))));
   }
   return o;
 }
+// the fill's brightness and the eyes', relative to its pigment and brightness (a solid surface, not light conserved:
+// the rim and lines keep the pool's conserved light, LINE below)
+const POD_FILL = 0.45;
+const POD_WHITE = 0.55;
+const POD_PUPIL = vec3f(0.006, 0.005, 0.007);
+const POD_SHINE = 1.4;
 @fragment fn fsPod(i: PodVO) -> PodOut {
   let q = pd.pods[i.k];
   let L = q.a.w * view.ppu;
@@ -941,32 +985,46 @@ fn podLight(v: vec2f, sweep: f32, gut: f32, fl: f32, px: f32, size: f32) -> PodL
   let bright = q.b.y * view.pointGain;
   let pig = pd.pig.rgb * bright;
   let lum = max(dot(pig, SILT_LUMA), 1e-6);
+  let g = q.c.x;
+  let plump = podPlump(g);
   // rule 1: below 2.8 px a radius a soft point in its body's colour (Tidemote's sprite, radius half its length)
   let uv = i.v / 0.5;
   let t = max(0.0, 1.0 - dot(uv, uv) / 0.7225);
   let far = t * t / 0.7225;
   let lod = smoothstep(2.8, 6.0, r);
   if (lod <= 0.0) { let c = vec4f(pig * far, far * 0.6); return PodOut(c, c); }
-  // its light as the sprite's (pi/3 of its colour in radii squared: in lengths, a quarter of that)
+  // its lines' light as the sprite's (pi/3 of its colour in radii squared: in lengths, a quarter of that), shared as
+  // before over its edge's terms, so the rim keeps the pool's stroke weight and brightness
   let lightTo = 1.0471976 * lum * 0.25;
   let px = 1.0 / L;
   let fl = SILT_STROKE * px;
   let edge = pd.edge.rgb * bright;
   let gutc = pd.gut.rgb * bright;
-  let eye = pd.eye.rgb * bright;
-  let f = podLight(i.v, q.b.x, q.b.z, fl, px, L);
   let sums = ${F(sums.edge)} * dot(edge, SILT_LUMA) + ${F(sums.pig)} * lum + ${F(sums.gut)} * q.b.z * dot(gutc, SILT_LUMA)
-    + ${F(sums.eye)} * dot(eye, SILT_LUMA);
-  let rgbFull = (edge * f.l.x + pig * f.l.y + gutc * f.l.z + eye * f.l.w) * (lightTo / max(sums, 1e-6));
-  // the middle tier: its body's outline as a ring, in its edge's colour
+    + ${F(sums.eye)} * dot(pd.eye.rgb * bright, SILT_LUMA);
+  let LINE = lightTo / max(sums, 1e-6);
+  let f = podLight(i.v, q.b.x, q.b.z, g, q.c.y, fl, px, L);
+  // the solid body, premultiplied: its fill, the gut deepening it along the axis
+  let body = mix(pig, gutc, clamp(f.l.z, 0.0, 1.0) * 0.6) * POD_FILL;
+  var rgbFull = body * f.fill;
+  var aFull = f.cov;
+  // its eyes laid over it: whites, pupils, highlights
+  let eyeC = mix(mix(pd.eye.rgb * bright * POD_WHITE, POD_PUPIL, f.eyeP), vec3f(POD_SHINE * bright), f.eyeH);
+  rgbFull = rgbFull * (1.0 - f.eyeW) + eyeC * f.eyeW;
+  aFull = max(aFull, f.eyeW);
+  // and its rim and lines, light added over all
+  rgbFull += edge * f.l.x * LINE;
+  // the middle tier: its body solid in its fill, with its outline as a ring in its edge's colour
   let full = smoothstep(6.0, 9.0, r);
-  let sdf = podBody(i.v);
-  let rgbRing = edge * exp(-sdf * sdf / (2.0 * fl * fl)) * (lightTo / (max(dot(edge, SILT_LUMA), 1e-6) * ${F(sums.o)} * fl * SILT_RT2PI));
+  let sdf = podBody(i.v, plump);
+  let ringCov = 0.5 * (1.0 - siltTanh(sdf / fl));
+  let rgbRing = pig * POD_FILL * ringCov
+    + edge * exp(-sdf * sdf / (2.0 * fl * fl)) * (lightTo / (max(dot(edge, SILT_LUMA), 1e-6) * ${F(sums.o)} * fl * SILT_RT2PI));
   let rgb = mix(rgbRing, rgbFull, full);
-  let cov = mix(0.5 * (1.0 - siltTanh(sdf / fl)), f.cov, full);
+  let cov = mix(ringCov, aFull, full);
   let c = vec4f(mix(pig * far, rgb, lod), mix(far * 0.6, cov, lod));
   return PodOut(c, c);
 }
 // (tools/silt/organisms.mjs: its light summed by term, over a grid of lengths, at size px a length)
-fn podSum(v: vec2f, sweep: f32, size: f32) -> vec4f { let px = 1.0 / size; return podLight(v, sweep, 1.0, SILT_STROKE * px, px, size).l; }
+fn podSum(v: vec2f, sweep: f32, size: f32) -> vec4f { let px = 1.0 / size; return podLight(v, sweep, 1.0, 1.0, 0.0, SILT_STROKE * px, px, size).l; }
 `;

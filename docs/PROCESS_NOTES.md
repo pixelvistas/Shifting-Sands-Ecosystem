@@ -1197,3 +1197,16 @@ The copepod's motion (`microworld/src/silt/copepod.js`) is now a steering agent 
 - The specimen panel's state reads "cruising" (between hops), "hopping" or "escaping" (turning to escape, or in the escape hop).
 - `test/copepod.test.js` was rewritten for this motion: smooth turns, never still, the shore never crossed, a startle turning before its hop, steering toward prey, and the drawing along the heading. Its old drawing test referred to a function that no longer exists. Not run, under the testing rule.
 - Build: page built. Not run.
+
+## 2026-12-19: the copepod restyled after The Bibites
+
+The copepod keeps its body plan from `draft3.py` (segmented body, legs, antennae, tail fork) and the pool's light style, and is drawn as a solid creature (`siltPodWGSL` in `microworld/src/silt/organisms.js`).
+
+- Solid fill. The body and tail segments are opaque, filled with the copepod's orange: 1.2 times along its back (the midline) falling to 0.6 at its edges, the segment lines slightly darker, the gut a deeper streak along the axis. The copepod pass now blends "over" (premultiplied: what it covers is hidden), with the trail's constant on the scene as the cells have, so it covers what lies behind it. The fill is a surface brightness (`POD_FILL` 0.45 of its pigment at its brightness), not a conserved light; its rim, segment lines, legs, antennae and bristles keep the pool's conserved light and stroke weight, are drawn as light with no coverage (added over the fill and the water), and bloom with the rest. At the outline tier the body is also filled, under its ring; the point tier is as before.
+- Eyes. Two large round eyes near the front replace the single eyespot: pale warm whites (`POD_COLOURS.eye`, now the whites' colour) with a rim, near-black pupils of 0.55 the eye's radius, offset toward where it looks, and a small highlight. Where it looks is its steering: the escape's way during a startle, else the prey it senses, else where it is turning, relative to its heading, limited to 1.3 rad and turning at up to 6 rad/s.
+- Growth. A young one is laid with growth 0: half the adult's length (its reach and sensing scale with it), its body 1.35 times as wide, its tail and fork 0.6 as long, its eyes 0.085 of its length across their radius (0.06 as an adult). It grows linearly to the adult over 120 s while eating (a meal in the last 30 s, and energy above 0.25); a starving one stops growing. Copepods founded with a world, added, or come in from the edge are adults.
+- The antennae sweep back with a hop's burst as before; the fork's bristles now also fold in a little (by up to 45 % of their spread).
+- The per-copepod draw data grew from 8 to 12 floats (growth, gaze); `tools/silt/scenes.mjs` was updated to match.
+- The copepod's light sums (`SILT_SUMS.copepod`) were measured for the earlier drawing. They still scale its lines; the fill is not part of them. Re-measuring them, and the render sheet, needs a headless run.
+- `test/copepod.test.js`: a young one at half length; growth while fed, none while starving; pupils turning smoothly toward prey. Not run, under the testing rule.
+- Build: the copepod shader and the main shaders checked without errors, page built. Not run.

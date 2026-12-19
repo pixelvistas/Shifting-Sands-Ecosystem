@@ -74,6 +74,15 @@ export const POD = {
   lay: 0.9,           // energy at which it lays a young one, which takes...
   layCost: 0.45,      // ...this much
   strand: 3,          // s it survives on dry sand
+  // growth: a young one is laid at half the adult's length (and plumper, its tail fork shorter, its eyes larger in
+  // proportion: podLooks, the copepod pass) and grows to the adult over about two minutes, while it is eating
+  young: 0.5,         // a young one's length, a share of the adult's
+  growTime: 120,      // s from laid to adult, while eating
+  growFed: 30,        // s since its last meal within which it counts as eating
+  growEnergy: 0.25,   // ... and the energy above which (below it, starving, it stops growing)
+  // the eyes: where its pupils look, relative to its heading (radians), and how fast they turn
+  lookMax: 1.3,
+  lookRate: 6,        // rad/s
   arrive: 45,         // s before one comes in, while the pool has room and none is left
 };
 
@@ -105,9 +114,10 @@ export function createCopepods(env) {
     return null;
   };
 
-  function make(x, y, heading, energy = 0.6) {
-    const len = range(POD.length, rng()) * MM, s = POD.cruise * len;
-    return { id: nextId++, x, y, heading, len, energy,
+  // grow: 0 a young one just laid, 1 an adult; its length (len) follows from its adult length and its growth
+  function make(x, y, heading, energy = 0.6, grow = 1) {
+    const adult = range(POD.length, rng()) * MM, len = adult * lerp(POD.young, 1, grow), s = POD.cruise * len;
+    return { id: nextId++, x, y, heading, len, adult, grow, fedAgo: 0, look: 0, energy,
       // the cruising velocity (steered), the burst's speed along the heading (a hop), the total velocity (drawn)
       cx: Math.cos(heading) * s, cy: Math.sin(heading) * s, burst: 0, vx: Math.cos(heading) * s, vy: Math.sin(heading) * s,
       wander: (rng() - 0.5) * Math.PI, rest: range(POD.rest, rng()), t: 0, hopT: 1e9,
@@ -214,7 +224,7 @@ export function createCopepods(env) {
       list.forEach((r, k) => {
         const q = pods[k];
         if (!q) return;
-        if (r.meals) { q.energy = Math.min(1, q.energy + r.meals * POD.meal); q.meals += r.meals; }
+        if (r.meals) { q.energy = Math.min(1, q.energy + r.meals * POD.meal); q.meals += r.meals; q.fedAgo = 0; }
         q.sense = r.sensed ? [r.dx / r.sensed, r.dy / r.sensed] : null;
       });
     },
@@ -227,8 +237,13 @@ export function createCopepods(env) {
       const [W, H] = env.world();
       for (const q of pods) {
         const L = q.len;
-        q.t += dt; q.calm -= dt; q.phase += dt * 6; q.age += dt;
+        q.t += dt; q.calm -= dt; q.phase += dt * 6; q.age += dt; q.fedAgo += dt;
         q.energy -= POD.drain * dt;
+        // growing, while it is eating and not starving
+        if (q.grow < 1 && q.fedAgo < POD.growFed && q.energy > POD.growEnergy) {
+          q.grow = Math.min(1, q.grow + dt / POD.growTime);
+          q.len = q.adult * lerp(POD.young, 1, q.grow);
+        }
         const wet = env.wetAt(q.x, q.y);
         q.dry = wet ? 0 : q.dry + dt;
 
@@ -256,6 +271,10 @@ export function createCopepods(env) {
         const [fx, fy] = steer(q, hands, dt);
         let cx = q.cx + fx * dt, cy = q.cy + fy * dt;
         const want = q.flee ? q.flee.a : Math.atan2(cy, cx);
+        // its eyes look where it is steering: the escape's way, else the prey it senses, else where it is turning
+        const lookTo = q.flee ? q.flee.a : q.sense ? Math.atan2(q.sense[1], q.sense[0]) : want;
+        const lk = Math.max(-POD.lookMax, Math.min(POD.lookMax, angleTo(q.heading, lookTo)));
+        q.look += Math.max(-POD.lookRate * dt, Math.min(POD.lookRate * dt, lk - q.look));
         const rate = q.flee ? POD.escapeTurn : POD.turnRate;
         const da = angleTo(q.heading, want), maxD = rate * dt;
         q.heading += Math.max(-maxD, Math.min(maxD, da));
@@ -281,7 +300,7 @@ export function createCopepods(env) {
             if (q.energy > POD.lay && pods.length + born.length < limit) {
               q.energy -= POD.layCost;
               q.laid++;
-              born.push(make(q.x - hx * 0.6 * L, q.y - hy * 0.6 * L, q.heading + Math.PI + (rng() - 0.5), POD.layCost * 0.8));
+              born.push(make(q.x - hx * 0.6 * L, q.y - hy * 0.6 * L, q.heading + Math.PI + (rng() - 0.5), POD.layCost * 0.8, 0));
             }
           }
         }
@@ -356,11 +375,11 @@ export const POD_COLOURS = (() => {
   const f = FOUNDER_COLOURS[SILT_ORG.copepod];
   const col = lin(f.L, f.C, f.oklabHue);
   const lum = dot3(col, LUMA);
-  const rose = FOUNDER_COLOURS[SILT_ORG.ciliate].oklabHue;
   return {
     pig: col.map((v, k) => 0.6 * v + 0.4 * GREY[k] * lum / 0.6),
     gut: lin(f.L - 0.1, Math.min(f.C + 0.02, 0.18), f.oklabHue),
-    eye: lin(0.62, 0.16, rose),
+    // its eyes' whites: pale, a little warm (the pupils are near black, in the copepod pass)
+    eye: lin(0.93, 0.025, f.oklabHue),
     edge: wallOf(col, 0.45),
   };
 })();
@@ -376,6 +395,8 @@ export function podLooks(list) {
       sweep: Math.min(1, (v0 / ((2 * q.len) / POD.tau)) * 3),
       bright: 0.55 + 0.45 * Math.min(1, q.energy / 0.7),
       gut: 0.5 + 0.5 * Math.min(1, Math.max(0, q.energy)),
+      // its growth (0 just laid, 1 adult: its proportions) and where its pupils look, relative to its heading
+      grow: q.grow ?? 1, look: q.look || 0,
     };
   });
 }

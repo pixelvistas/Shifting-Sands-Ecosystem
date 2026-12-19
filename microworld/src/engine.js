@@ -626,8 +626,9 @@ class Engine {
     // SILT's copepods drawn (SILT_POD_WGSL in src/silt/organisms.js: their own pass in each view's scene, after the
     // cells), from setPodLooks: how many, four colours, then each one's two words of four
     this.podModule = await shader({ code: siltPodWGSL(POD_MAX), label: 'pods' });
-    b.podDraw = d.createBuffer({ size: 80 + 32 * POD_MAX, usage: U.UNIFORM | U.COPY_DST });
-    this.podData = new Float32Array(20 + 8 * POD_MAX);
+    // (a head of 80 bytes, then 48 a copepod: PodOne in SILT_POD_WGSL)
+    b.podDraw = d.createBuffer({ size: 80 + 48 * POD_MAX, usage: U.UNIFORM | U.COPY_DST });
+    this.podData = new Float32Array(20 + 12 * POD_MAX);
     this._podN = 0;
     b.evPool = d.createBuffer({ size: EVFX_MAX * EVFX_BYTES, usage: U.STORAGE | U.COPY_SRC });
     b.evState = d.createBuffer({ size: 16, usage: U.STORAGE });
@@ -749,6 +750,9 @@ class Engine {
     // the main view's draws into the trails: additive, weighted per frame by the blend constant (_render)
     const trail = { color: { srcFactor: 'constant', dstFactor: 'one', operation: 'add' }, alpha: { srcFactor: 'constant', dstFactor: 'one', operation: 'add' } };
     const over = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+    // SILT's copepod (premultiplied over): what it covers is hidden, scaled by the trail's constant as the cells are
+    const podOver = { color: { srcFactor: 'constant', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'constant', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
+    const podOverLive = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
     const rpDesc = (mod, vs, fs, topology, blend, fmt = HDR, constants = {}) => ({
       layout: 'auto',
       vertex: { module: mod, entryPoint: vs },
@@ -913,7 +917,10 @@ class Engine {
       flagellum: rpLive(this.flagModule, 'vsFlagellum', 'fsFlagellum', 'triangle-strip', trail, true),
       // procedural biological interaction & death darkfield FX (EVENT_WGSL)
       eventFx: rpLive(this.eventModule, 'vsEvent', 'fsEvent', 'triangle-strip', trail, true),
-      pod: rpLive(this.podModule, 'vsPod', 'fsPod', 'triangle-strip', trail, true),
+      // (SILT: the copepod is opaque, so it is laid over what lies behind it, premultiplied, in both targets: its rim and
+      // lines, light with no coverage, still add)
+      pod: rPipe({ ...rpLiveDesc(this.podModule, 'vsPod', 'fsPod', 'triangle-strip', podOver, true),
+        fragment: { module: this.podModule, entryPoint: 'fsPod', constants: {}, targets: [{ format: HDR, blend: podOver }, { format: HDR, blend: podOverLive }] } }),
       // calcifying cells morphing cleanly into their reef stone grains (vsCalcify / fsCalcify in DRAW_WGSL)
       calcify: rpLive(this.drawModule, 'vsCalcify', 'fsCalcify', 'triangle-strip', trail, true),
     };
@@ -2852,7 +2859,7 @@ class Engine {
     if (colours) ['pig', 'gut', 'eye', 'edge'].forEach((k, j) => f.set(colours[k], 4 + 4 * j));
     for (let k = 0; k < n; k++) {
       const q = list[k];
-      f.set([q.x, q.y, q.heading, q.len, q.sweep, q.bright, q.gut, 0], 20 + 8 * k);
+      f.set([q.x, q.y, q.heading, q.len, q.sweep, q.bright, q.gut, 0, q.grow ?? 1, q.look ?? 0, 0, 0], 20 + 12 * k);
     }
     this._podN = n;
     this.device.queue.writeBuffer(this.b.podDraw, 0, f);

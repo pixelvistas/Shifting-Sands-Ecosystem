@@ -103,7 +103,7 @@ struct U { org: u32, n: u32, half: f32, px: f32, dg: f32, seed: u32, _a: u32, _b
     let v = vec2f(-u.half + (f32(x) + 0.5) * h, -u.half + (f32(y) + 0.5) * h);
     let l = podSum(v, u.dg, u.px);
     acc[0] += l.x; acc[1] += l.y; acc[2] += l.z; acc[3] += l.w;
-    let sd = podBody(v);
+    let sd = podBody(v, 1.0);
     acc[9] += exp(-sd * sd / (2.0 * fl * fl));
   }
   for (var k = 0u; k < 10u; k++) { rows[y * 10u + k] = acc[k] * h * h; }

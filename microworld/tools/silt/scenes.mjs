@@ -271,11 +271,13 @@ export async function renderSheet(chromium, out) {
       const view = d.createBuffer({ size: 96, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(view, 0, vb);
       const L = 6;
-      const db = new ArrayBuffer(208), df = new Float32Array(db), du = new Uint32Array(db);
+      // (PodDraw: a head of 80 bytes, then 48 a copepod for the 4 slots this module was made with: its place, heading
+      // and length; sweep, brightness, gut; growth and where its pupils look)
+      const db = new ArrayBuffer(80 + 48 * 4), df = new Float32Array(db), du = new Uint32Array(db);
       du[0] = 2;
       df.set([...pod.pig, 0, ...pod.gut, 0, ...pod.eye, 0, ...pod.edge, 0], 4);
-      df.set([-0.55 * L, 0, -0.5, L, 0, 1, 1, 0, 0.55 * L, 0, -0.5, L, 1, 1, 1, 0], 20);
-      const pdb = d.createBuffer({ size: 208, usage: U.UNIFORM | U.COPY_DST });
+      df.set([-0.55 * L, 0, -0.5, L, 0, 1, 1, 0, 1, 0.4, 0, 0, 0.55 * L, 0, -0.5, L, 1, 1, 1, 0, 1, -0.4, 0, 0], 20);
+      const pdb = d.createBuffer({ size: 80 + 48 * 4, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(pdb, 0, db);
       const tb = d.createBuffer({ size: 16, usage: U.UNIFORM | U.COPY_DST });
       d.queue.writeBuffer(tb, 0, new Uint32Array([TILE, 0, 0, 0]));

@@ -90,6 +90,9 @@ test('starved, it dies; well fed, it lays a young one; none left, one comes in f
   c.list.length = 1;
   c.tick(1 / 60);
   assert.equal(c.list.length, 2, 'laid one');
+  const young = c.list[1];
+  assert.equal(young.grow, 0, 'a young one');
+  assert.ok(Math.abs(young.len - POD.young * young.adult) < 1e-12, 'half the adult length');
   for (const q of c.list) q.energy = 0.001;
   c.tick(1);
   assert.equal(c.list.length, 0, 'starved');
@@ -130,4 +133,42 @@ test('drawn along its heading, the antennae swept back only by a hop', () => {
   q.t = 100; q.heading = Math.PI;
   c.tick(1 / 60);
   assert.ok(podLooks(c.list)[0].sweep > 0.5, 'hopping: swept back');
+});
+
+test('a young one grows to the adult while eating, and stops while starving', () => {
+  const c = pool();
+  c.setLimit(2);
+  c.reset(() => [15, 10]);
+  c.list[0].energy = 1; c.list[0].t = 100; c.list[0].heading = Math.PI;
+  c.list.length = 1;
+  c.tick(1 / 60);
+  const young = c.list[1];
+  // fed: it grows
+  for (let k = 0; k < 60; k++) { young.energy = 0.8; young.fedAgo = 0; c.tick(1); }
+  assert.ok(young.grow > 0.45 && young.len > POD.young * young.adult, `grew (${young.grow})`);
+  // starving: it stops
+  const g = young.grow;
+  for (let k = 0; k < 10; k++) { young.energy = 0.1; c.tick(1); }
+  assert.equal(young.grow, g, 'stopped growing');
+  // fed again, to the adult in about two minutes all told
+  for (let k = 0; k < 90; k++) { young.energy = 0.8; young.fedAgo = 0; c.tick(1); }
+  assert.equal(young.grow, 1);
+  assert.ok(Math.abs(young.len - young.adult) < 1e-12);
+  assert.equal(podLooks([young])[0].grow, 1);
+});
+
+test('its pupils look toward the prey it senses, turning smoothly', () => {
+  const c = pool();
+  c.setLimit(1);
+  c.reset(() => [15, 10]);
+  const q = c.list[0];
+  q.t = -100; q.heading = 0; q.cx = POD.cruise * q.len; q.cy = 0;
+  c.sensed([{ meals: 0, sensed: 1, dx: 0, dy: 1 }]); // prey to its left (+y)
+  let prev = q.look;
+  for (let k = 0; k < 10; k++) {
+    c.tick(1 / 60);
+    assert.ok(Math.abs(q.look - prev) <= POD.lookRate / 60 + 1e-9, 'smoothly');
+    prev = q.look;
+  }
+  assert.ok(q.look > 0.5, `looking toward the prey (${q.look})`);
 });
