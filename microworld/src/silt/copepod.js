@@ -19,6 +19,7 @@
 
 import { POD_MAX } from '../shaders.js';
 import { FOUNDER_COLOURS, oklabToLinear } from './palette.js';
+import { SILT_ORG } from './organisms.js';
 
 export const MM = 0.085 / 1.3;
 
@@ -187,10 +188,10 @@ function wallOf(col, share, level = 0.8) {
 
 /** The copepod's colours, linear: its body's pigment, its gut, its eye, its edge (each [r, g, b]). */
 export const POD_COLOURS = (() => {
-  const f = FOUNDER_COLOURS[7];
+  const f = FOUNDER_COLOURS[SILT_ORG.copepod];
   const col = lin(f.L, f.C, f.oklabHue);
   const lum = dot3(col, LUMA);
-  const rose = FOUNDER_COLOURS[5].oklabHue;
+  const rose = FOUNDER_COLOURS[SILT_ORG.ciliate].oklabHue;
   return {
     pig: col.map((v, k) => 0.6 * v + 0.4 * GREY[k] * lum / 0.6),
     gut: lin(f.L - 0.1, Math.min(f.C + 0.02, 0.18), f.oklabHue),

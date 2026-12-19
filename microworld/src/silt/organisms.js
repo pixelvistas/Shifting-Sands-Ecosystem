@@ -1,6 +1,6 @@
 // SILT's organisms, drawn as Shelby's catalogue draws them (docs/ORGANISMS.md, section 4; the geometry of
 // docs/lookdev/organisms/draft.py, draft2.py and draft3.py, which silt_organisms_draft6.png shows): colony(), twin(),
-// lens(), spokestar(), burr(), ciliate(), filament() and copepod(), with their proportions, counts, curves and light as
+// lens(), spokestar(), burr(), ciliate() and copepod(), with their proportions, counts, curves and light as
 // the scripts set them. The species are Tidemote's own, with their own colours; each is shown, at every level of detail,
 // as the catalogue organism its genome maps to (siltOrgOfG), by siltColor in place of Tidemote's cellColor, through
 // Tidemote's own point pipeline, so its light goes into the scene, the trails, the bloom and the colour handling as
@@ -27,20 +27,17 @@
 //   to 9 px the full drawing comes in (its walls 45 % the species' colour).
 // - Bodies: a colonial sphere is drawn whole by one cell of its body (its drawer); a twin cell draws a whole twin about
 //   itself, turned along its partner when the partner lies beside it (a cell's mother or daughter is seldom beside it
-//   in a packed sheet, so a twin is never split across two cells); a filament's cell draws its stretch of the tube, to
-//   halfway along each link to a neighbour no more than SILT_FIL_LINK away, tapered by its place along the chain
-//   (SILT_BODY_WGSL packs these in the record). Every drawing fits its cell's quad (siltReach, and pointCell's margin
+//   in a packed sheet, so a twin is never split across two cells; SILT_BODY_WGSL packs the partner in the record). Every drawing fits its cell's quad (siltReach, and pointCell's margin
 //   for the outline tier's stroke): nothing is clipped at any level of detail.
 //
 // The copepod is not a cell: its own pass (SILT_POD_WGSL) draws it over the scene's cells, into the same scene and bloom.
 
 // The organisms (catalogue order, docs/ORGANISMS.md, section 4)
-export const SILT_ORG = { colony: 0, twin: 1, lens: 2, star: 3, burr: 4, ciliate: 5, filament: 6, copepod: 7 };
+export const SILT_ORG = { colony: 0, twin: 1, lens: 2, star: 3, burr: 4, ciliate: 5, copepod: 6 };
 
 // The light each drawing sums to (tools/silt/organisms.mjs, at 120 px a unit), by term: p the species' colour, w its
 // wall colour, s its second colour, g warm and cool granules, x the absolute tints (luminance), xw the wall-tinted
-// fringes (r, g, b); in the drawing's units squared (the twin's per lobe radius squared, the filament's per radius of
-// tube); o the outline's length in those units; a colony's daughter's dp (its pigment) and ds (a violet one's); the
+// fringes (r, g, b); in the drawing's units squared (the twin's per lobe radius squared); o the outline's length in those units; a colony's daughter's dp (its pigment) and ds (a violet one's); the
 // copepod's per length squared
 export const SILT_SUMS = {
   colony: { p: 0, w: 0.0843, s: 0, g: [0, 0], x: 0, xw: [0, 0, 0], o: 6.28, dp: 0.735, ds: 0.174 },
@@ -49,7 +46,6 @@ export const SILT_SUMS = {
   star: { p: 0.0596, w: 0.0697, s: 0, g: [0, 0], x: 0.0676, xw: [0, 0, 0], o: 9.44 },
   burr: { p: 0.564, w: 0.0533, s: 0, g: [0, 0], x: 0.135, xw: [0, 0, 0], o: 4.53 },
   ciliate: { p: 0.0133, w: 0.209, s: 0, g: [0, 0], x: 0.0553, xw: [0, 0, 0], o: 6.28 },
-  filament: { p: 0.14, w: 0.189, s: 0, g: [0, 0], x: 0, xw: [0, 0, 0], o: 2 },
   copepod: { edge: 0.0701, pig: 0.0157, gut: 0.0179, eye: 0.00145, o: 1.14 },
 };
 
@@ -133,14 +129,12 @@ fn siltSecond(col: vec3f) -> vec3f {
 
 // Which catalogue drawing a Tidemote species is shown as up close (docs/ORGANISMS.md, section 4), read from its
 // genome alone, so the simulation (the copepod's prey, podPrey) and the drawing agree; thread: whether its own bonds
-// are glass threads (bondKindOf, the drawing's alone; the simulation passes false). In order: a tree is a filament; a
-// calcifier a spoked star if it is a producer bonded by threads, else a glass burr; any other eater a ciliated
+// are glass threads (bondKindOf, the drawing's alone; the simulation passes false). In order: a calcifier a spoked star if it is a producer bonded by threads, else a glass burr; any other eater a ciliated
 // sphere; a producer that forms no bonds a lens, one in a jelly sheath a colonial sphere, any other a twin jelly cell.
 // (0.15: Tidemote's DEFAULT_K.adhMin, the adhesion a species forms bonds above.)
 export const SILT_ORG_WGSL = /* wgsl */ `
 fn siltOrgOfG(kind: u32, thread: bool) -> u32 {
   let g = &genomes[kind];
-  if ((*g).dev.x >= 0x80000000u) { return ${SILT_ORG.filament}u; }
   let producer = (*g).photo > 0.55;
   let bonds = (*g).adhesion > 0.15;
   if ((*g).calcify > 0.0) { return select(${SILT_ORG.burr}u, ${SILT_ORG.star}u, producer && bonds && thread); }
@@ -188,7 +182,6 @@ fn siltReach(org: u32) -> f32 {
     case 2u: { return 1.45; }  // lens: 1.08 of its half-length 1.3
     case 4u: { return 1.4; }   // glass burr: 1.15 of its R 1.2
     case 5u: { return 1.3; }   // ciliated sphere: its hairs, to 1.25
-    case 6u: { return 1.8; }   // filament: halfway along a link (at most SILT_FIL_LINK / 2) and the tube's halfwidth
     default: { return 1.15; }  // spoked star: its spokes' tips, to 1.1
   }
 }
@@ -528,53 +521,6 @@ fn siltDaughter(w: vec2f, at: vec2f, seed: u32, k: u32, fl: f32) -> SiltDaughter
   return SiltDaughter(val, rd, sum);
 }
 
-// ---- filament() (draft2.py), a cell's stretch, in radii: its links to its mother and its daughter (offsets, zero
-// for none) as one tube of halfwidth SILT_FIL_W, tapered by where along the chain each point lies (t: 0 at its first
-// cell's end, 1 at its last's; the cell's own place depth of n cells)
-const SILT_FIL_W = 0.42;
-// the longest link drawn (radii)
-const SILT_FIL_LINK = 2.5;
-fn siltFilHalf(t: f32) -> f32 {
-  let base = select(1.0, sqrt(clamp(t / 0.08, 0.0, 1.0)), t < 0.08);
-  let tip = select(1.0, 1.0 - 0.85 * pow(max(t - 0.6, 0.0) / 0.4, 1.3), t > 0.6);
-  return SILT_FIL_W * base * tip;
-}
-// the nearest point of the cell's stretch: its distance from the middle line, and where along the chain (t)
-fn siltFilNear(v: vec2f, mom: vec2f, kid: vec2f, depth: f32, n: f32) -> vec2f {
-  let hasM = dot(mom, mom) > 1e-6;
-  let hasK = dot(kid, kid) > 1e-6;
-  // an end runs on past its cell, half a link (its neighbour's, turned around)
-  let up = select(select(vec2f(-0.85, 0.0), -kid, hasK), mom, hasM);
-  let down = select(select(vec2f(0.85, 0.0), -mom, hasM), kid, hasK);
-  let a = siltSeg(v, vec2f(0.0), 0.5 * up);
-  let b = siltSeg(v, vec2f(0.0), 0.5 * down);
-  let ta = (depth + 0.5 - 0.5 * a.y) / n;
-  let tb = (depth + 0.5 + 0.5 * b.y) / n;
-  return select(vec2f(b.x, tb), vec2f(a.x, ta), a.x < b.x);
-}
-// whether v is on the cell's side of the halfway point along each link (the next cell draws the rest)
-fn siltFilMine(v: vec2f, mom: vec2f, kid: vec2f) -> bool {
-  return (dot(mom, mom) < 1e-6 || dot(v, mom) <= 0.5 * dot(mom, mom)) && (dot(kid, kid) < 1e-6 || dot(v, kid) <= 0.5 * dot(kid, kid));
-}
-fn siltFilament(v: vec2f, c: SiltCtx, mom: vec2f, kid: vec2f, depth: f32, n: f32) -> SiltL {
-  var o = siltZero();
-  if (!siltFilMine(v, mom, kid)) { return o; }
-  let fl = c.fl;
-  let near = siltFilNear(v, mom, kid, depth, n);
-  let t = near.y;
-  if (t < 0.0 || t > 1.0) { return o; }
-  let R = SILT_FIL_W;
-  let sdf = near.x - siltFilHalf(t);
-  let w = max(0.10 * R, fl);
-  let wall = exp(-sdf * sdf / (2.0 * w * w)) * (0.10 * R / w);
-  let inside = 0.5 * (1.0 - siltTanh(sdf / w));
-  o.w += wall * 0.9;
-  o.p += inside * 0.12;
-  // a faint gut line
-  o.p += exp(-near.x * near.x / (2.0 * sqr2(max(0.15 * R, fl)))) * inside * select(0.0, 0.25, t > 0.1 && t < 0.7);
-  o.cov = inside;
-  return o;
-}
 `;
 export const SILT_ORGANISMS_WGSL = siltOrganismsWGSL();
 
@@ -666,8 +612,7 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   var ctx = SiltCtx(SILT_STROKE * pxu, pxu, seed, SILT_LIGHT, px * unit);
   var L = siltZero();
   var sums = siltSums(org);
-  // how much of its drawing the cell holds, in the drawing's units squared against radii (the twin's lobes squared;
-  // the filament's length)
+  // how much of its drawing the cell holds, in the drawing's units squared against radii
   var area = unit * unit;
   // the middle tier: the outline's distance (radii)
   var sd = 1e9;
@@ -716,18 +661,7 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
       L = siltCiliate(w, ctx);
       sd = length(w) - 1.0;
     }
-    default: {
-      // the filament (morph.x its depth along the chain, morph.y the chain's last; bonds 0 and 1 its mother and
-      // daughter)
-      let mom = unpack2x16float(i.bondOffset[0]);
-      let kid = unpack2x16float(i.bondOffset[1]);
-      let n = max(i.morph.y + 1.0, 1.0);
-      L = siltFilament(uv, ctx, mom, kid, i.morph.x, n);
-      let near = siltFilNear(uv, mom, kid, i.morph.x, n);
-      if (siltFilMine(uv, mom, kid) && near.y >= 0.0 && near.y <= 1.0) { sd = near.x - siltFilHalf(near.y); }
-      // (its share of the tube: half of each link)
-      area = 0.5 * (select(0.85, length(mom), dot(mom, mom) > 1e-6) + select(0.85, length(kid), dot(kid, kid) > 1e-6));
-    }
+    default: {}
   }
   // light conserved: the drawing's sum is the sprite's, pi/3 of its colour
   let lightTo = 1.0471976 * lum;
@@ -739,7 +673,7 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   var covRing = 0.0;
   if (full < 1.0) {
     {
-      let len = siltRingLen(org) * select(unit, sqrt(area), org == 1u) * select(1.0, area, org == 6u);
+      let len = siltRingLen(org) * select(unit, sqrt(area), org == 1u);
       rgbRing = wall * exp(-sd * sd / (2.0 * fl * fl)) * (lightTo / (max(dot(wall, SILT_LUMA), 1e-6) * max(len, 0.1) * fl * SILT_RT2PI));
       covRing = 0.5 * (1.0 - siltTanh(sd / fl));
     }
@@ -751,8 +685,7 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
 `;
 
 // What a catalogue cell's record carries for its body, from pointCell (DRAW_WGSL) to siltColor: a twin's partner (its
-// offset in bonds0[0], morph.x 1 and morph.y its seed), a filament's mother and daughter (bonds0[0] and [1], morph.x
-// its depth along the chain, morph.y the chain's last depth). Needs: intent, bondsIn, parts, swayAt, swayFresh,
+// offset in bonds0[0], morph.x 1 and morph.y its seed). Needs: intent, bondsIn, parts, swayAt, swayFresh,
 // drawnPosWith, wrapd, view, renderHash.
 export const SILT_BODY_WGSL = /* wgsl */ `// i18n-ignore (WGSL)
 // ---- SILT's bodies, for a catalogue cell's drawing (src/silt/organisms.js)
@@ -851,23 +784,6 @@ fn siltBody(ii: u32, k: u32, org: u32, at: vec2f, px: f32) -> SiltBody {
         b.morph = vec4f(1.0, renderHash(parts[partner].id), 0.0, 0.0);
       }
     }
-  } else if (org == 6u) {
-    // a filament: its place along the chain, from its first cell to its last
-    b.has = true;
-    var depth = 0u;
-    var x = ii;
-    for (var s = 0u; s < 64u; s++) { let m = siltMother(x, k); if (m == NO) { break; } depth++; x = m; }
-    var rest = 0u;
-    x = ii;
-    for (var s = 0u; s < 64u; s++) { let c = siltChild(x, k); if (c == NO) { break; } rest++; x = c; }
-    let m = siltMother(ii, k);
-    let c = siltChild(ii, k);
-    // (a link only to a neighbour beside it, SILT_FIL_LINK at most: a longer one is drawn as two ends, as its halves
-    // would not fit their cells' quads)
-    let lk = SILT_FIL_LINK * SILT_FIL_LINK;
-    if (m != NO) { let o = siltOffset(m, at, px); if (dot(o, o) < lk) { b.bonds.x = pack2x16float(o); } }
-    if (c != NO) { let o = siltOffset(c, at, px); if (dot(o, o) < lk) { b.bonds.y = pack2x16float(o); } }
-    b.morph = vec4f(f32(depth), f32(depth + rest), 0.0, 0.0);
   }
   return b;
 }

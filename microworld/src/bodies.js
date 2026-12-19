@@ -1,7 +1,7 @@
 // The mix of body types among the living: every living cell's body rebuilt from its kept bonds
 // (intent.z/w, same kind), each body classed and counted by guild. Pure: the raw buffers of a saved world
 // or of eng.readState(). tools/bodies.mjs reads a saved world; headless runs sample it (morphMix).
-import { readGenome, dietGuild } from './genome.js';
+import { readGenome, dietGuild, isTree } from './genome.js';
 import { FIRST_LIFE, MAXK, DEFAULT_K } from './shaders.js';
 
 const NONE = 0xffffffff;
@@ -42,7 +42,7 @@ export function bodyCensus(cpu, gpu, K = DEFAULT_K) {
   const out = { living, guilds: {}, bodies: {}, tailCells: 0 };
   for (const b of bodies.values()) {
     const g = genomeOf(b.kind), guild = dietGuild(g);
-    const tree = (g.grow?.[0] ?? 0) >= 0.5 && (g.adhesion || 0) > K.adhMin;
+    const tree = isTree(g) && (g.adhesion || 0) > K.adhMin;
     const type = b.n === 1 ? 'single' : !tree ? (b.tail >= 2 && b.n > b.tail ? 'tailed' : b.n < 6 ? 'clump' : 'mat')
       : `${b.branch ? 'branched' : 'chain'} ${b.n < 6 ? '2-5' : b.n < 20 ? '6-19' : '20+'}`;
     // swimmers: bodies of a species that beats, a tree's or a tailed body's, by how many cells they have

@@ -26,6 +26,12 @@ export function cellShape(g, role = 0) {
 
 /** The kinds a bond is drawn as (docs/look.md, Bonds), by their number in DRAW_WGSL (BOND_*). */
 export const BOND_KINDS = ['wall', 'bridge', 'thread', 'pad', 'hypha', 'stalk', 'net', 'jelly'];
+// SILT: no species grows as a tree (the filament is not in the catalogue, docs/ORGANISMS.md): the tree gene, grow[0]
+// (the tree bit of dev.x on the GPU, TREES_ON in shaders.js), is read as off everywhere, so a saved world's tree grows
+// as an ordinary bonded body; founders and mutants carry it off.
+export const TREES_ON = false;
+/** Whether a species grows as a tree (never, in SILT: TREES_ON). */
+export const isTree = (g) => TREES_ON && (g.grow?.[0] ?? 0) >= 0.5;
 /**
  * The kind a bond kept by a cell of genome g (info word infoP) to one of h (infoQ) is drawn as: bondKind in DRAW_WGSL
  * by species (K.bondLook below 0), for tools (tools/bondlab.mjs). Change the two together.
@@ -33,9 +39,8 @@ export const BOND_KINDS = ['wall', 'bridge', 'thread', 'pad', 'hypha', 'stalk', 
 export function bondKindLike(g, h, infoP = 0, infoQ = 0, K = DEFAULT_K) {
   const tight = (Math.min(g.adhesion || 0, h.adhesion || 0) - K.tightFrom) / K.tightSpan;
   if (tight > 0.9) return 0;
-  const tree = (x) => x.grow?.[0] >= 0.5;
-  // (SILT: no tails, stalks or nets: a tree is the filament's chain, growOf in shaders.js)
-  if (tree(g)) return 4;
+  // (SILT: no trees, tails, stalks or nets, growOf in shaders.js)
+  if (isTree(g)) return 4;
   let m = tight > 0.25 ? 1 << 1 : 0;
   const plan = cellShape(g, 0);
   if (plan === 3 || plan === 5 || plan === 6) m |= 1 << 3;
@@ -195,7 +200,8 @@ export function archetypeGenome(type, r = Math.random, K = DEFAULT_K, t0 = 19) {
     tol: type === 'reef' ? mix(3, 6, r()) : mix(5, 10, r()),
     thermo: THERMO_FOUNDERS.has(type) && r() < 0.25 ? unorm8(mix(0.3, 0.7, r())) : 0,
     beat: ((on, amp, tip) => [BEATERS.has(type) && on < 0.3 ? mix(0.15, 0.5, amp) : 0, mix(0.5, 2.5, r()), mix(0.3, 1.2, r()), BEATERS.has(type) && tip < 0.3 ? 1 : 0])(r(), r(), r()),
-    grow: [r() < (TREES[type] ?? 0) ? mix(0.55, 1, r()) : mix(0, 0.45, r()), ...[1, 2, 3, 4, 5].map((i) => (PLANS[type] ? mix(...PLANS[type][i], r()) : r()))].map(unorm8),
+    // (the tree draw is kept, so each archetype's random stream is unchanged; TREES_ON then rules it out)
+    grow: [r() < (TREES[type] ?? 0) && TREES_ON ? mix(0.55, 1, r()) : mix(0, 0.45, r()), ...[1, 2, 3, 4, 5].map((i) => (PLANS[type] ? mix(...PLANS[type][i], r()) : r()))].map(unorm8),
   };
   // a third of the animals that might beat start with tails on their packed bodies (inert on a tree), and a
   // tail beats: a tailed founder without a beat gets one (drawn last, so every other gene's draw is as before)
@@ -244,7 +250,7 @@ export function randomGenome(r = Math.random, K = DEFAULT_K, t = 19) {
 /** A species' growth plan as growOf in shaders.js reads it (null: it does not grow as a tree), by the run's tunables K. */
 export function growPlan(g, K = DEFAULT_K) {
   const v = g.grow;
-  if (!v || !(v[0] >= 0.5) || !((g.adhesion || 0) > K.adhMin)) return null;
+  if (!v || !isTree(g) || !((g.adhesion || 0) > K.adhMin)) return null;
   const e = Math.min(7, Math.round(v[2] * 255) >> 5);
   return { angle: 0.25 + 1.85 * v[1], every: e === 1 ? 2 : e, curl: (v[3] * 2 - 1) ** 3 * 0.7,
     pattern: ['alternate', 'one-sided', 'opposite', 'forking', 'zigzag'][Math.min(4, Math.floor(v[4] * 5))], depth: Math.min(3, Math.floor(v[5] * 4)) };
@@ -324,6 +330,7 @@ export function mutateLike(g, r = Math.random, K = DEFAULT_K) {
   h.thermo = unorm8(thermo);
   h.grow = (h.grow || [0, 0, 0, 0, 0, 0]).map((v) => unorm8(clamp(v + gauss() * m * 0.35, 0, 1)));
   if (r() < m * 0.2) h.grow[Math.min(5, Math.floor(r() * 6))] = unorm8(r());
+  if (!TREES_ON) h.grow[0] = Math.min(h.grow[0], unorm8(0.45));
   const bt = h.beat || [0, 1, 0.6];
   let amp = clamp(bt[0] + gauss() * m * 0.1, 0, 0.6);
   if (r() < m * 0.1) amp = amp < 0.05 ? 0.15 + 0.35 * r() : 0;

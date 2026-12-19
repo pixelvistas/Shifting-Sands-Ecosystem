@@ -253,7 +253,7 @@ export async function runForks(device, config, { print } = {}) {
     const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     Math.random = rng;
     const E = await import('./engine.js');
-    const { readGenome, dietGuild } = await import('./genome.js');
+    const { readGenome, dietGuild, isTree } = await import('./genome.js');
     const { communitySample, DIETS } = await import('./ecostats.js');
     const { ENERGY_SLOTS, P_BYTES, DIAG_SLOTS, DIAG_STRIDE, THERMAL_LEDGER, HEAT_BINS, HEAT_BIN } = await import('./shaders.js');
     const eng = await E.createEngine(device, 'rgba8unorm', { K: config.k, hasTimestamps: false });
@@ -282,7 +282,7 @@ export async function runForks(device, config, { print } = {}) {
     };
     // a species' form: its diet and body (lone cells, packed bodies, tailed or not, trees)
     const formOf = (gen) => {
-      const tree = (gen.grow?.[0] ?? 0) >= 0.5 && (gen.adhesion || 0) > eng.K.adhMin;
+      const tree = isTree(gen) && (gen.adhesion || 0) > eng.K.adhMin;
       return `${dietGuild(gen)}.${(gen.adhesion || 0) <= eng.K.adhMin ? 'lone' : tree ? 'tree' : (gen.tail?.[0] ?? 0) > 0 ? 'tailed' : 'packed'}`;
     };
     // the living by form (tools/fastforward/forms.py compares each form's growth over the fork)

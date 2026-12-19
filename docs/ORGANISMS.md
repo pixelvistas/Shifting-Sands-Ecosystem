@@ -1,6 +1,6 @@
 # SILT organism catalogue
 
-This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is Tidemote's own: its founders, body plans, species and colours are Tidemote's, and this catalogue no longer defines which species exist or what colour they are. Instead, every Tidemote species is one of the catalogue's eight organisms, mapped from its genome (section 4, "From genome to organism"), and is drawn as that organism at every level of detail (section 2, rule 1): a point in its colour when smallest, the organism's own outline at the outline level, and its full drawing up close. Tidemote's finish stays (bloom, colour handling, stroke weight); Tidemote's cell shapes, shape atlas and appendages are never drawn for any species. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
+This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is Tidemote's own: its founders, body plans, species and colours are Tidemote's, and this catalogue no longer defines which species exist or what colour they are. Instead, every Tidemote species is one of the catalogue's seven organisms (colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere and copepod; the filament was removed on 2026-12-19), mapped from its genome (section 4, "From genome to organism"), and is drawn as that organism at every level of detail (section 2, rule 1): a point in its colour when smallest, the organism's own outline at the outline level, and its full drawing up close. Tidemote's finish stays (bloom, colour handling, stroke weight); Tidemote's cell shapes, shape atlas and appendages are never drawn for any species. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
 
 ## 1. The look
 
@@ -48,7 +48,7 @@ These rules apply to every organism, including ones added later.
 
 ## 4. The organisms
 
-**The simulated unit and the organism.** In the microworld, Tidemote's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere, the twin jelly cell and the filament are bodies of several cells, bonded together and drawn as one organism. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal, added to Tidemote's engine. Tidemote's own limits on bodies apply; SILT adds none (no pair limit for the twin, no size cap for the colony).
+**The simulated unit and the organism.** In the microworld, Tidemote's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere and the twin jelly cell are bodies of several cells, bonded together and drawn as one organism. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal, added to Tidemote's engine. Tidemote's own limits on bodies apply; SILT adds none (no pair limit for the twin, no size cap for the colony).
 
 ### From genome to organism
 
@@ -56,7 +56,6 @@ Each Tidemote species is drawn up close as one catalogue organism, chosen from i
 
 | Tidemote species | Drawn as |
 |---|---|
-| a tree (its cells grow as a branching tree), or a filament | filament |
 | a calcifying producer whose bonds are glass threads | spoked star |
 | any other calcifier | glass burr |
 | an eater (grazers and the other eaters) | ciliated sphere |
@@ -66,7 +65,7 @@ Each Tidemote species is drawn up close as one catalogue organism, chosen from i
 
 The copepod is not a Tidemote species; it stays its own animal. Each organism keeps its Tidemote species' colour and is drawn as its organism at every level of detail. The copepod eats the species drawn as colonial spheres and ciliated spheres.
 
-In the simulation no species grows tails, flagella, beating stalks, nets or branching trees: the genes and growth that make them are read as off, so they cannot arise by mutation either. A tree grows only as the filament's single unbranched chain. Tidemote's ecology, colour genetics and mats are otherwise unchanged.
+In the simulation no species grows tails, flagella, beating stalks, nets or trees of any kind: the genes and growth that make them are read as off, in founding, mutation and the simulation, so they cannot arise by mutation either, and no long chain forms. A species that carries the tree gene in a saved world grows as an ordinary bonded producer, drawn as a twin jelly cell or a colonial sphere by the rules above. Tidemote's ecology, colour genetics and mats are otherwise unchanged.
 
 ### Founder colours
 
@@ -80,7 +79,6 @@ In the simulation no species grows tails, flagella, beating stalks, nets or bran
 | Spoked star | teal `#4fb3a9` | 0.78 | 0.13 | producer |
 | Glass burr | teal, hue +25° (blue-teal) | 0.72 | 0.13 | producer |
 | Ciliated sphere | rose `#d16f8e`, as a trace | 0.70 | 0.15 | eater (grazer) |
-| Filament | cream `#eadfc4` | 0.86 | 0.07 | eater (scavenger) |
 | Copepod | orange `#e08a4f` | 0.70 | 0.15 | eater (predator) |
 
 The food-web roles are a proposal, to be settled when the food web is designed.
@@ -127,12 +125,6 @@ The food-web roles are a proposal, to be settled when the food web is designed.
 - **Surface:** a fringe of short curved hairs, mostly pointing outward.
 - **Interior:** clear, with an off-centre granular mass (specks whose brightness is drawn steeply: most faint, a few near white), two or three ring-shaped vacuoles, and sparse dust.
 - **On the sand:** radius 1.1–1.5 mm; grazes along mat edges.
-
-### Filament
-
-- **Outline:** a long, gently bending body that tapers to a point at one end, with a bright double wall.
-- **Interior:** dim, with a faint central line.
-- **On the sand:** 10–18 mm long, about 1.1 mm wide; crosses open water.
 
 ### Copepod
 

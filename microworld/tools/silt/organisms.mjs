@@ -1,11 +1,11 @@
 // SILT's organisms (src/silt/organisms.js) measured and drawn alone, in headless Chromium's WebGPU (SwiftShader where
 // there is no GPU):
 //   node tools/silt/organisms.mjs [--out runs/silt/organisms.png] [--size 300] [--px 120]
-// or, with --render runs/silt/render.raw, the eight in small mats at three zooms as the microworld draws them
+// or, with --render runs/silt/render.raw, the seven in small mats at three zooms as the microworld draws them
 // (tools/silt/scenes.mjs; tools/silt/sheet.py lays the tiles out beside silt_organisms_draft6.png)
 // prints SILT_SUMS: each drawing's light summed over it by term (the species' colour, its wall's, its second colour,
 // warm and cool granules, absolute tints, wall-tinted fringes), averaged over several seeds, and its outline's length,
-// at --px a unit, for siltColor and fsPod to conserve light by; and writes a sheet of the eight organisms at full
+// at --px a unit, for siltColor and fsPod to conserve light by; and writes a sheet of the six cells' organisms at full
 // detail (each in its founder's colour, on black, no bloom) to set beside docs/lookdev/organisms/silt_organisms_draft6.png.
 // Needs Playwright (NODE_PATH to a global install is enough).
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -61,13 +61,7 @@ fn measure(org: u32, v: vec2f, seed: u32, px: f32, dg: f32) -> M {
       m.sd = min(abs(length(v) - 0.14), siltSeg(v, 0.14 * u, 0.92 * u).x);
     }
     case 4u: { m.l = siltBurr(v, c); m.sd = length(v) - siltBurrEdge(atan2(v.y, v.x)); }
-    case 5u: { m.l = siltCiliate(v, c); m.sd = length(v) - 1.0; }
-    default: {
-      // a stretch of filament in the middle of a chain of 11, 1.7 radii a link: per radius of length, 1.7 of it
-      let mom = vec2f(-1.7, 0.0);
-      let kid = vec2f(1.7, 0.0);
-      m.l = siltFilament(v, c, mom, kid, 5.0, 11.0);
-    }
+    default: { m.l = siltCiliate(v, c); m.sd = length(v) - 1.0; }
   }
   return m;
 }
@@ -136,10 +130,12 @@ struct D { org: u32, n: u32, half: f32, px: f32, col: vec4f, wall: vec4f, second
 }
 `;
 
-const names = ['Colonial sphere', 'Twin jelly cell', 'Lens', 'Spoked star', 'Glass burr', 'Ciliated sphere', 'Filament', 'Copepod'];
-const keys = ['colony', 'twin', 'lens', 'star', 'burr', 'ciliate', 'filament', 'copepod'];
+const names = ['Colonial sphere', 'Twin jelly cell', 'Lens', 'Spoked star', 'Glass burr', 'Ciliated sphere', 'Copepod'];
+const keys = ['colony', 'twin', 'lens', 'star', 'burr', 'ciliate', 'copepod'];
+// the cells' organisms (the copepod, the last, is drawn by its own pass)
+const NCELL = keys.length - 1;
 // each drawing's reach (its units), and how many of them its sheet tile spans
-const halfOf = [1.05, 2.0, 1.1, 1.12, 1.15, 1.2, 1.0, 1.1];
+const halfOf = [1.05, 2.0, 1.1, 1.12, 1.15, 1.2, 1.1];
 const lin = (f) => oklabToLinear([f.L, f.C * Math.cos(f.oklabHue), f.C * Math.sin(f.oklabHue)]).map((v) => Math.max(0, v));
 
 if (renderOut) {
@@ -154,7 +150,7 @@ mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out + '.html', '<html><body></body></html>');
 await page.goto('file://' + out + '.html');
 page.on('console', (m) => console.log('page:', m.text()));
-const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile, cols }) => {
+const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile, cols, NCELL }) => {
   const a = await navigator.gpu.requestAdapter();
   const d = await a.requestDevice();
   const U = GPUBufferUsage;
@@ -204,13 +200,13 @@ const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile
     return t;
   };
   const out = {};
-  for (let org = 0; org < 7; org++) out[org] = await mean(SUM, org, halfOf[org], 0, PX);
+  for (let org = 0; org < NCELL; org++) out[org] = await mean(SUM, org, halfOf[org], 0, PX);
   out.daughter = await mean(SUM, 0, halfOf[0], 1, PX);
-  out.pod = await sums(POD, 0, halfOf[7], 0, 0, PX * 2);
-  out.podSwept = await sums(POD, 0, halfOf[7], 1, 0, PX * 2);
+  out.pod = await sums(POD, 0, halfOf[NCELL], 0, 0, PX * 2);
+  out.podSwept = await sums(POD, 0, halfOf[NCELL], 1, 0, PX * 2);
   // the sheet
   const sheet = [];
-  for (let org = 0; org < 7; org++) {
+  for (let org = 0; org < NCELL; org++) {
     const n = tile;
     const u = d.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST });
     const ab = new ArrayBuffer(64), dv = new DataView(ab), f = new Float32Array(ab);
@@ -222,7 +218,7 @@ const res = await page.evaluate(async ({ SUM, POD, DRAW, halfOf, PX, SEEDS, tile
     sheet.push(Array.from(await read(img, n * n * 16)));
   }
   return { out, sheet };
-}, { SUM, POD, DRAW, halfOf, PX, SEEDS, tile, cols: FOUNDER_COLOURS.slice(0, 7).map((f) => {
+}, { SUM, POD, DRAW, halfOf, PX, SEEDS, tile, NCELL, cols: FOUNDER_COLOURS.slice(0, NCELL).map((f) => {
   const col = lin(f);
   const lum = col[0] * 0.2126 + col[1] * 0.7152 + col[2] * 0.0722;
   const w = col.map((v, k) => 0.4 * v + 0.6 * lum * [0.89, 1, 1.26][k]);
@@ -235,12 +231,11 @@ await browser.close();
 
 const r4 = (x) => +x.toPrecision(3);
 const SUMS = {};
-for (let org = 0; org < 7; org++) {
+for (let org = 0; org < NCELL; org++) {
   const t = res.out[org];
   const k = keys[org];
   const fl = 0.53 / PX;
   const o = { p: r4(t[0]), w: r4(t[1]), s: r4(t[2]), g: [r4(t[3]), r4(t[4])], x: r4(t[5]), xw: [r4(t[6]), r4(t[7]), r4(t[8])], o: r4(t[9] / (fl * 2.5066283)) };
-  if (k === 'filament') { for (const f of ['p', 'w', 's', 'x']) o[f] = r4(o[f] / 1.7); o.g = o.g.map((v) => r4(v / 1.7)); o.xw = o.xw.map((v) => r4(v / 1.7)); o.o = 2; }
   if (k === 'colony') { o.o = 6.28; o.dp = r4((res.out.daughter[0] - t[0]) * 9 / 8); o.ds = r4((res.out.daughter[2] - t[2]) * 9); }
   SUMS[k] = o;
 }
@@ -250,12 +245,12 @@ console.log('SILT_SUMS =', JSON.stringify(SUMS, null, 1));
 
 // the sheet, as a PPM-free PNG through a tiny encoder (no dependencies)
 const zlib = await import('node:zlib');
-const W = tile * 7, H = tile;
+const W = tile * NCELL, H = tile;
 const px = Buffer.alloc((W * 3 + 1) * H);
 const tone = (v) => { const t = 1 - Math.exp(-1.25 * v); const s = t <= 0.0031308 ? 12.92 * t : 1.055 * Math.pow(Math.min(1, t), 1 / 2.4) - 0.055; return Math.round(Math.max(0, Math.min(1, s)) * 255); };
 for (let y = 0; y < H; y++) {
   px[y * (W * 3 + 1)] = 0;
-  for (let o = 0; o < 7; o++) for (let x = 0; x < tile; x++) {
+  for (let o = 0; o < NCELL; o++) for (let x = 0; x < tile; x++) {
     const i = (y * tile + x) * 4, j = y * (W * 3 + 1) + 1 + (o * tile + x) * 3, s = res.sheet[o];
     px[j] = tone(s[i]); px[j + 1] = tone(s[i + 1]); px[j + 2] = tone(s[i + 2]);
   }
@@ -265,4 +260,4 @@ const chunk = (t, data) => { const b = Buffer.alloc(12 + data.length); b.writeUI
 const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 2;
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(px)), chunk('IEND', Buffer.alloc(0))]));
-console.log('sheet:', out, names.slice(0, 7).join(', '));
+console.log('sheet:', out, names.slice(0, NCELL).join(', '));

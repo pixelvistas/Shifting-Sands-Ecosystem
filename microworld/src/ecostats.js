@@ -1,5 +1,5 @@
 // Ecology statistics for headless runs and ensembles: pure functions, no GPU.
-import { dietGuild, mobilityGuild, hasTails } from './genome.js';
+import { dietGuild, mobilityGuild, hasTails, isTree } from './genome.js';
 
 export const DIETS = ['producer', 'grazer', 'predator', 'scavenger'];
 export const MOVES = ['sessile', 'crawler', 'swimmer', 'drifter'];
@@ -37,7 +37,7 @@ export function communitySample(species, adhMin) {
     byGuild[d].push({ serial: g.serial, pop });
     gt[d].n += pop;
     for (const t of GUILD_TRAITS) gt[d][t] += pop * (g[t] ?? 0);
-    if ((g.grow?.[0] ?? 0) >= 0.5 && (g.adhesion || 0) > adhMin) {
+    if (isTree(g) && (g.adhesion || 0) > adhMin) {
       const tips = g.photo > 0.4 || (g.beat?.[3] ?? 0) > 0.5, beats = (g.beat?.[0] ?? 0) > 0.05;
       gt[d].tree += pop; if (tips) gt[d].tips += pop; if (beats) gt[d].beater += pop; if (tips && beats) gt[d].tadpole += pop;
     } else if (hasTails(g, { adhMin }) && (g.beat?.[0] ?? 0) > 0.05) gt[d].tailed += pop;

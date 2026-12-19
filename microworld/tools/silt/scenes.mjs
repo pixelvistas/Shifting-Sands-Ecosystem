@@ -1,6 +1,6 @@
-// The catalogue's eight organisms as the microworld draws them (src/silt/organisms.js), in small mats of cells, at three
+// The catalogue's seven organisms as the microworld draws them (src/silt/organisms.js), in small mats of cells, at three
 // zooms: the record pipeline's own siltColor for each cell (the colonial sphere by its body's drawer, the twin about
-// itself, the filament a stretch of its chain) and the copepod pass's own fsPod, run over each pixel of a tile in
+// itself) and the copepod pass's own fsPod, run over each pixel of a tile in
 // headless Chromium's WebGPU. Each cell is drawn over the quad pointCell (src/shaders.js) gives it: siltReach and the
 // outline tier's margin, so anything a drawing loses to its quad is lost here too.
 //   node tools/silt/organisms.mjs --render runs/silt/render.raw
@@ -14,7 +14,9 @@ import { POD_COLOURS } from '../../src/silt/copepod.js';
 // px a cell's radius at each zoom: a point (below 2.8), the outline (2.8 to 6), the full drawing (from 9)
 export const ZOOMS = [2.2, 4.5, 30];
 export const TILE = 300;
-const REACH = [1.15, 1.35, 1.45, 1.15, 1.4, 1.3, 1.8];
+const REACH = [1.15, 1.35, 1.45, 1.15, 1.4, 1.3];
+// the cells' organisms (the copepod, the last row, is drawn by its own pass)
+const NCELL = REACH.length;
 const STROKE = 0.53;
 
 // a half float, as pack2x16float packs it
@@ -104,22 +106,6 @@ function scene(org) {
       }
     }
     cells.push(...cs);
-  } else if (org === 6) {
-    // filaments: chains of 10, 1.7 radii a link, gently bent; and one whose links are stretched past SILT_FIL_LINK
-    const chains = [[-12, -6, 0.3, 1.7], [-10, 4, -0.2, 1.7], [-6, 12, 0.1, 2.9]];
-    for (const [x0, y0, a0, link] of chains) {
-      const pts = [];
-      let x = x0, y = y0, a = a0;
-      for (let m = 0; m < 10; m++) { pts.push([x, y]); a += 0.12 * Math.sin(m * 0.9); x += link * Math.cos(a); y += link * Math.sin(a); }
-      pts.forEach(([px, py], m) => {
-        const c = cell(px, py, a0, id++);
-        c.morph = [m, 9, 0, 0];
-        const lim = 2.5;
-        if (m > 0) { const o = [pts[m - 1][0] - px, pts[m - 1][1] - py]; if (Math.hypot(...o) < lim) c.b[0] = pack(...o); }
-        if (m < 9) { const o = [pts[m + 1][0] - px, pts[m + 1][1] - py]; if (Math.hypot(...o) < lim) c.b[1] = pack(...o); }
-        cells.push(c);
-      });
-    }
   } else {
     // lenses in a stream along the flow; stars and burrs in clumps; ciliates scattered
     const spacing = { 2: 3.0, 3: 2.3, 4: 2.3, 5: 2.7 }[org];
@@ -211,7 +197,7 @@ struct T { size: u32, _a: u32, _b: u32, _c: u32 };
 
 export async function renderSheet(chromium, out) {
   const scenes = [];
-  for (let org = 0; org < 7; org++) {
+  for (let org = 0; org < NCELL; org++) {
     const col = lin(FOUNDER_COLOURS[org]);
     scenes.push(scene(org).map((c) => ({ ...c, col })));
   }
@@ -221,7 +207,7 @@ export async function renderSheet(chromium, out) {
   writeFileSync(out + '.html', '<html><body></body></html>');
   await page.goto('file://' + out + '.html');
   page.on('console', (m) => console.log('page:', m.text()));
-  const tiles = await page.evaluate(async ({ CELLS, POD, scenes, ZOOMS, TILE, pod }) => {
+  const tiles = await page.evaluate(async ({ CELLS, POD, scenes, ZOOMS, TILE, pod, NCELL }) => {
     const a = await navigator.gpu.requestAdapter();
     const d = await a.requestDevice();
     const U = GPUBufferUsage;
@@ -254,7 +240,7 @@ export async function renderSheet(chromium, out) {
     const cp = await pipe(CELLS);
     const pp = await pipe(POD);
     const out = [];
-    for (let org = 0; org < 7; org++) {
+    for (let org = 0; org < NCELL; org++) {
       const cs = scenes[org];
       const ab = new ArrayBuffer(cs.length * 96), f = new Float32Array(ab), w = new Uint32Array(ab);
       cs.forEach((c, m) => {
@@ -299,12 +285,12 @@ export async function renderSheet(chromium, out) {
     }
     out.push(row);
     return out;
-  }, { CELLS, POD, scenes, ZOOMS, TILE, pod: POD_COLOURS });
+  }, { CELLS, POD, scenes, ZOOMS, TILE, pod: POD_COLOURS, NCELL });
   await browser.close();
-  // tiles: 8 rows (organisms) by 3 zooms, TILE square, RGB float32
-  const buf = Buffer.alloc(8 * 3 * TILE * TILE * 12);
+  // tiles: NCELL + 1 rows (organisms, the copepod last) by 3 zooms, TILE square, RGB float32
+  const buf = Buffer.alloc((NCELL + 1) * ZOOMS.length * TILE * TILE * 12);
   let o = 0;
   for (const row of tiles) for (const t of row) for (let i = 0; i < TILE * TILE; i++) { buf.writeFloatLE(t[4 * i], o); buf.writeFloatLE(t[4 * i + 1], o + 4); buf.writeFloatLE(t[4 * i + 2], o + 8); o += 12; }
   writeFileSync(out, buf);
-  console.log('tiles:', out, `8 x ${ZOOMS.length} of ${TILE} px, at ${ZOOMS.join(', ')} px a radius`);
+  console.log('tiles:', out, `${NCELL + 1} x ${ZOOMS.length} of ${TILE} px, at ${ZOOMS.join(', ')} px a radius`);
 }

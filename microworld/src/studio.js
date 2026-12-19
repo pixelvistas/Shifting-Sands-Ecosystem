@@ -3,7 +3,7 @@
 // draws as it draws a body in the water (setStudio: struct Particle, vsStudio). Pure.
 import { FIRST_LIFE, STUDIO_N, DEFAULT_K } from './shaders.js';
 import { cellRadius } from './fmt.js';
-import { packUnorm, roleColor, bondKindLike } from './genome.js';
+import { packUnorm, roleColor, bondKindLike, isTree } from './genome.js';
 
 // what a mini-card shows of its portrait (a plate's middle band, as page.css crops it): its share across and down
 export const SHOWN = [0.6, 0.38];
@@ -95,7 +95,7 @@ export function studioBonds(g, cells) {
   const kept = cells.map(() => []);
   for (const [i, j] of bondsOf(cells)) if (j < STUDIO_N) kept[j].push(i);
   kept.forEach((k, j) => { if (j < STUDIO_N) { intent[j * 4 + 2] = k[0] ?? NONE; intent[j * 4 + 3] = k[1] ?? NONE; } });
-  const tree = g.grow?.[0] >= 0.5;
+  const tree = isTree(g);
   const tail = !tree && (g.adhesion || 0) > DEFAULT_K.adhMin && (g.tail?.[0] ?? 0) > 0;
   const sp = (bondKindLike(g, g) | (tail ? 1 << 8 : 0) | ((g.beat?.[0] > 0 ? 5 : 4) << 9)) >>> 0;
   return { intent, sp };

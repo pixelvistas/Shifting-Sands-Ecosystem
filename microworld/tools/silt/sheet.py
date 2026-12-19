@@ -1,4 +1,4 @@
-"""Lays out the tiles tools/silt/scenes.mjs renders (8 organisms by 3 zooms) beside silt_organisms_draft6.png.
+"""Lays out the tiles tools/silt/scenes.mjs renders (7 organisms by 3 zooms) beside silt_organisms_draft6.png.
     python3 tools/silt/sheet.py runs/silt/render.raw ../docs/lookdev/organisms/microworld_render.png
 """
 import sys
@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-TILE, ROWS, COLS = 300, 8, 3
+TILE, ROWS, COLS = 300, 7, 3
 ZOOMS = [2.2, 4.5, 30]
-NAMES = ["Colonial sphere", "Twin jelly cell", "Lens", "Spoked star", "Glass burr", "Ciliated sphere", "Filament", "Copepod"]
+NAMES = ["Colonial sphere", "Twin jelly cell", "Lens", "Spoked star", "Glass burr", "Ciliated sphere", "Copepod"]
 TIERS = ["point", "outline", "full drawing"]
 EXPOSURE = 2.0
 

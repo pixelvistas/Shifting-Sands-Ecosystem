@@ -598,6 +598,10 @@ const commonWGSL = (K) => /* wgsl */ `
 // none of Tidemote's appendages between cells (bridges, pads, strands, jelly hulls) is drawn, only a spoked star's
 // glass threads
 const SILT_ORGS = true;
+// SILT: no species grows as a tree (the filament is not in the catalogue, docs/ORGANISMS.md): the tree bit of a
+// genome's dev.x (its growth plan's first gene) is read as off everywhere, so a saved world's tree grows as an
+// ordinary bonded body, and no long chain forms
+const TREES_ON = false;
 // x squared: pow(x, 2.0) is undefined for negative x (NaN, drawn black, on Metal and Vulkan), so never use it to square
 fn sqr(x: f32) -> f32 { return x * x; }
 // an angle: atan2(0, 0) is NaN on Metal (0 on Windows), and a NaN mixed in at weight 0 is still NaN, so the drawing's
@@ -723,11 +727,10 @@ fn orderOf(info: u32) -> u32 { return info >> 30u; }
 // one-sided, opposite, forking, or alternate with the curl changing side cell by cell: a zigzag); and how
 // many orders of branches branch again
 struct Grow { tree: bool, angle: f32, every: u32, curl: f32, pattern: u32, depth: u32, beat: vec3f };
-// SILT: every species is one of the catalogue's organisms (docs/ORGANISMS.md): a tree grows only as the filament's
-// single chain (straight, never branching, never beating: no stalk), and no species grows tails (tailCell) or nets
-// (bondKindOf). The genes are read as off here, so they cannot arise by mutation either.
+// SILT: every species is one of the catalogue's organisms (docs/ORGANISMS.md): none grows as a tree (TREES_ON), none
+// grows tails (tailCell) or nets (bondKindOf). The genes are read as off here, so they cannot arise by mutation either.
 fn growOf(g: Genome) -> Grow {
-  return Grow(g.dev.x >= 0x80000000u, mix(0.25, 2.1, f32(g.dev.y >> 24u) / 255.0), 0u, 0.0, 0u, 0u, vec3f(0.0));
+  return Grow((TREES_ON && g.dev.x >= 0x80000000u), mix(0.25, 2.1, f32(g.dev.y >> 24u) / 255.0), 0u, 0.0, 0u, 0u, vec3f(0.0));
 }
 // A packed body's tail: a cell of a species that is no tree, bonded, of branch order 2 (tailCell) grows as
 // a straight filament from its base (a cell of the body), from its tip, and beats with the species' beat.
@@ -1046,7 +1049,7 @@ function cellWGSL(K, w, part = 'all') {
   // photosynthesis and eating don't mix well: a cell that does both does neither efficiently
   let eatEff = (1.0 - g.photo) * (1.0 - g.photo);
   // (a jelly's cell in its burst's surge keeps no bond and takes none: its body comes apart and spills, TEAR_SURGE)
-  let bonding = g.adhesion > ${f(K.adhMin)} && !((p.info & JELLY_TORN) != 0u && genOf(p.info) < ${tearCount(TEAR_CLOCK.surge)}u && g.dev.x < 0x80000000u);
+  let bonding = g.adhesion > ${f(K.adhMin)} && !((p.info & JELLY_TORN) != 0u && genOf(p.info) < ${tearCount(TEAR_CLOCK.surge)}u && (!TREES_ON || g.dev.x < 0x80000000u));
   var dn1 = vec2f(0.0);
   var dn2 = vec2f(0.0);
 
@@ -1741,7 +1744,7 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
   let upkeep = g.metab * kinCost * thrift * (0.55 + 0.45 * clamp(p.energy / g.reproE, 0.0, 1.0))
     * (1.0 + ${f(K.stressCost)} * th.stress) * select(1.0, ${f(K.torporCost)}, th.torpid) + heatMaking + willCost${K.beatWill ? `
     // (beatWill: a beat costs as hard as it beats now, rather than in the species' upkeep)
-    + ${f(K.beatCost * K.metab)} * g.beat.x * g.beat.y * willOf(p.info) * select(0.0, 1.0, (g.dev.x >= 0x80000000u || g.tail.x > 0.0) && bonding)` : ''};`;
+    + ${f(K.beatCost * K.metab)} * g.beat.x * g.beat.y * willOf(p.info) * select(0.0, 1.0, ((TREES_ON && g.dev.x >= 0x80000000u) || g.tail.x > 0.0) && bonding)` : ''};`;
 }
 // The words senseMain leaves lifeMain for each cell (sense[]): the pair forces, stone's push, its kin's motion and
 // number, the crowd of producers, silt, packing, stone, plants and animals near, its kin's color, the two bonds it
@@ -2465,7 +2468,7 @@ fn deriveMetab(g: Genome) -> f32 {
         + ${f(K.anchorCost)} * (1.0 - g.advect) + 0.004 * g.size + ${f(K.swimCost)} * g.swim * (1.0 - g.photo) + 0.006 * g.align + 0.004 * g.adhesion + ${f(K.calcCost)} * g.calcify
         + ${f(K.phototaxisCost)} * abs(g.tail.z)
         + select(0.0, ${f(K.sheathCost)}, sheathOf(g)) + select(0.0, ${f(K.pierceCost)}, pierceOf(g))
-        + ${f(K.beatWill ? 0 : K.beatCost)} * g.beat.x * g.beat.y * select(0.0, 1.0, (g.dev.x >= 0x80000000u || g.tail.x > 0.0) && g.adhesion > ${f(K.adhMin)})) * ${f(K.metab)};
+        + ${f(K.beatWill ? 0 : K.beatCost)} * g.beat.x * g.beat.y * select(0.0, 1.0, ((TREES_ON && g.dev.x >= 0x80000000u) || g.tail.x > 0.0) && g.adhesion > ${f(K.adhMin)})) * ${f(K.metab)};
 }
 
 // (by slot, not a pointer: a storage pointer can't be a function's argument in Firefox and Safari, which lack WGSL's
@@ -2776,7 +2779,7 @@ fn jellyBody(p: Particle, i: u32) -> bool {
   if (${f(K.sheath)} <= 0.0) { return false; }
   let g = &genomes[p.kind];
   let adh = (*g).adhesion;
-  if ((*g).tail.w < 0.5 || (*g).photo <= 0.55 || (*g).dev.x >= 0x80000000u || adh <= ${f(K.adhMin)} || (adh - ${f(K.tightFrom)}) / ${f(K.tightSpan)} > 0.9) { return false; }
+  if ((*g).tail.w < 0.5 || (*g).photo <= 0.55 || (TREES_ON && (*g).dev.x >= 0x80000000u) || adh <= ${f(K.adhMin)} || (adh - ${f(K.tightFrom)}) / ${f(K.tightSpan)} > 0.9) { return false; }
   return (p.info & JELLY_TORN) != 0u || intent[i].z != NONE || intent[i].w != NONE;
 }
 // SILT's copepods (sim.pods): the catalogue's prey, the species drawn up close as a colonial sphere or a ciliated
@@ -3086,7 +3089,7 @@ fn scatterMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocat
       let adh = g.adhesion;
       let bonded = partners.x != NONE || partners.y != NONE;
       // (bonded, a wall; torn, bonded or not: its body comes apart in the burst, its cells spilling on alone)
-      if (photo > 0.55 && (bonded || (p.info & JELLY_TORN) != 0u) && adh > ${f(K.adhMin)} && g.dev.x < 0x80000000u && tailBit == 0u
+      if (photo > 0.55 && (bonded || (p.info & JELLY_TORN) != 0u) && adh > ${f(K.adhMin)} && (!TREES_ON || g.dev.x < 0x80000000u) && tailBit == 0u
           && (adh - ${f(K.tightFrom)}) / ${f(K.tightSpan)} <= 0.9) {
         // (a torn cell no wall: a fresh tear marked, to spread)
         jelly = select(select(0u, JELLY_RENT | select(0u, JELLY_HOLE, (p.info & JELLY_PIERCED) != 0u), genOf(p.info) < TEAR_SPILL), JELLY_WALL, (p.info & JELLY_TORN) == 0u);
@@ -3398,7 +3401,7 @@ fn keepBond(i: u32, j: u32, p: Particle) -> u32 {
   // a cell that goes dormant leaves its body: its partners let go
   if ((q.info & 15u) == CYST) { return NONE; }
   // and one in its jelly's burst's surge, its body come apart (TEAR_SURGE: no tree's, whose bits these are its order's)
-  if ((q.info & JELLY_TORN) != 0u && genOf(q.info) < ${tearCount(TEAR_CLOCK.surge)}u && genomes[q.kind].dev.x < 0x80000000u) { return NONE; }
+  if ((q.info & JELLY_TORN) != 0u && genOf(q.info) < ${tearCount(TEAR_CLOCK.surge)}u && (!TREES_ON || genomes[q.kind].dev.x < 0x80000000u)) { return NONE; }
 
   var d = q.pos - p.pos;
   d -= sim.world * round(d / sim.world);
@@ -3505,7 +3508,7 @@ fn feedOf(m: u32, gr: Grow, keep: f32, rate: f32) -> vec2f {
 fn treeCellAt(x: u32) -> bool {
   let q = sortedFull[x];
   let g = genomes[q.kind];
-  return g.adhesion > ${f(K.adhMin)} && (g.dev.x >= 0x80000000u || tailCell(g, q.info));
+  return g.adhesion > ${f(K.adhMin)} && ((TREES_ON && g.dev.x >= 0x80000000u) || tailCell(g, q.info));
 }
 // how many cells a tail grows to
 fn tailLen(g: Genome) -> u32 { return 3u + u32(g.tail.y * ${f(K.tailMax - 3)}); }
@@ -4386,7 +4389,7 @@ ${K.beatWill ? willWGSL(K) : ''}  // y: the child's energy on a birth; otherwise
   // its jelly torn, its clock from 0; a torn jelly's clock runs (tearRate: a count each time the simulation's clock passes
   // one of its ticks), held at TEAR_HEAL till the cell is bonded to its kind, and at TEAR_HEALED it is a wall again
   if (rend) { info = (info & 0x7f00ffffu) | JELLY_TORN | select(0u, JELLY_PIERCED, pierced); }
-  else if ((info & JELLY_TORN) != 0u && (*g).dev.x < 0x80000000u && (*g).tail.w >= 0.5) {
+  else if ((info & JELLY_TORN) != 0u && (!TREES_ON || (*g).dev.x < 0x80000000u) && (*g).tail.w >= 0.5) {
     let tc = genOf(info);
     let kin = keep1 || keep2;
     let tk = tearRate(tc);
@@ -5021,7 +5024,7 @@ fn listenMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocati
     var isJellyPop = false;
     if (life) {
       let g = genomes[p.kind];
-      let isJelly = sheathOf(g) && g.dev.x < 0x80000000u;
+      let isJelly = sheathOf(g) && (!TREES_ON || g.dev.x < 0x80000000u);
       if (inView) {
         if (code == CYST) {
           atomicAdd(&wc[36], 1u);
@@ -6032,7 +6035,7 @@ fn contactGather(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_ind
     // For intact jelly cells, store their Lagrangian material anchor encoded <= -2.0 so jelly texture & debris move
     // with the organism (and newly-seen kin inherit the colony's exact reference frame) without colliding with torn >= 0.
     var anchor = vec2f(-1.0);
-    let isJellySp = g.dev.x < 0x80000000u && g.tail.w >= 0.5 && g.photo > 0.55;
+    let isJellySp = (!TREES_ON || g.dev.x < 0x80000000u) && g.tail.w >= 0.5 && g.photo > 0.55;
     if (isJellySp && (p.info & JELLY_TORN) != 0u && genOf(p.info) < TEAR_HEAL) {
       // (held where it was through the burst's surge, while cells are thrown out; then carried as its cell goes, with
       // the water, so the remnant is not left behind)
@@ -6756,7 +6759,7 @@ fn cellDirection(p: Particle) -> vec2f {
 fn bodyDirectionWith(ii: u32, p: Particle, st: Sway, hasSt: bool) -> vec2f {
   let g = &genomes[p.kind];
   let m = intent[ii].z;
-  if ((g.dev.x >= 0x80000000u || tailCell(*g, p.info)) && g.adhesion > ${f(DEFAULT_K.adhMin)} && m < arrayLength(&parts) && m != ii && parts[m].kind == p.kind) {
+  if (((TREES_ON && g.dev.x >= 0x80000000u) || tailCell(*g, p.info)) && g.adhesion > ${f(DEFAULT_K.adhMin)} && m < arrayLength(&parts) && m != ii && parts[m].kind == p.kind) {
     let d = wrapd(p.pos - parts[m].pos);
     if (dot(d, d) > 1e-10) { return normalize(d); }
   }
@@ -7672,7 +7675,7 @@ fn pointCell(ii: u32) -> PointCellOut {
     // beside it, docs/look.md, Hypha and stalk; its cilia stay. Said by a negative pace, which every other use takes as
     // 0: an anchored cell does not stretch as a swimmer does)
     var hung = false;
-    if (alive && (g.dev.x >= 0x80000000u || tailCell(*g, p.info))) {
+    if (alive && ((TREES_ON && g.dev.x >= 0x80000000u) || tailCell(*g, p.info))) {
       let mom = intent[ii].z;
       hung = mom < arrayLength(&parts) && mom != ii && parts[mom].kind == k;
     }
@@ -7875,7 +7878,7 @@ fn pointCell(ii: u32) -> PointCellOut {
   let biteFx = hasBite && px >= 7.5;
   let specialFx = ghost || actMode != 0u || (hasBite && px < 7.5) || an.novel > 0.0 || hasMeal || isNewborn || hasNecks;
   // SILT: every species is drawn as its catalogue organism at every level of detail (siltOrgAt): the room for its
-  // drawing, and the partner its twin or the stretch of its filament is drawn with (src/silt/organisms.js); drawn by
+  // drawing, and the partner its twin is drawn with (src/silt/organisms.js); drawn by
   // the record pipeline that reads them all (list 0).
   var siltFx = false;
   var siltCull = false;
@@ -9384,8 +9387,8 @@ fn bondTail(k: u32, info: u32) -> bool { return false; }   // (SILT: no tails, g
 fn bondKindOf(kp: u32, kq: u32, infoP: u32, infoQ: u32) -> u32 {
   let tight = (min(genomes[kp].adhesion, genomes[kq].adhesion) - view.tightFrom) / view.tightSpan;
   if (tight > BOND_WALL_FROM) { return BOND_WALL; }
-  if (genomes[kp].dev.x >= 0x80000000u || bondTail(kp, infoP) || bondTail(kq, infoQ)) {
-    return BOND_HYPHA;   // (SILT: the filament's chain; no beating stalk, growOf)
+  if ((TREES_ON && genomes[kp].dev.x >= 0x80000000u) || bondTail(kp, infoP) || bondTail(kq, infoQ)) {
+    return BOND_HYPHA;   // (SILT: never, TREES_ON and tailCell; no beating stalk, growOf)
   }
   var m = select(0u, 1u << BOND_BRIDGE, tight > BOND_BRIDGE_FROM);
   let plan = choosePlan(genomes[kp], 0u);
@@ -9419,7 +9422,7 @@ fn bondKinds(k: u32) {
   if (k >= MAXK || ${BOND_SP_AT}u + k >= arrayLength(&bondSpW)) { return; }
   if (k < FIRST_LIFE || k >= arrayLength(&genomes)) { bondSpW[${BOND_SP_AT}u + k] = 0xffu; return; }
   let g = genomes[k];
-  let tail = g.dev.x < 0x80000000u && g.adhesion > ${f(DEFAULT_K.adhMin)} && g.tail.x > 0.0;
+  let tail = (!TREES_ON || g.dev.x < 0x80000000u) && g.adhesion > ${f(DEFAULT_K.adhMin)} && g.tail.x > 0.0;
   bondSpW[${BOND_SP_AT}u + k] = bondKindOf(k, k, 0u, 0u) | select(0u, 1u << 8u, tail) | (select(BOND_HYPHA, BOND_STALK, g.beat.x > 0.0) << 9u)
     | select(0u, JELLY_SP_PIERCE, pierceOf(g));
 }
@@ -9766,7 +9769,7 @@ fn treeWays(e: BondEnds) -> vec4f {
   // the mother's heading, if she is a tree's cell (a tail's base grows from a body's cell, which holds no heading)
   let gm = genomes[m.kind];
   var hM = hD;
-  if (related && (gm.dev.x >= 0x80000000u || tailCell(gm, m.info))) { hM = bodyDirection(mi, m); }
+  if (related && ((TREES_ON && gm.dev.x >= 0x80000000u) || tailCell(gm, m.info))) { hM = bodyDirection(mi, m); }
   // where the chord leaves her; for a daughter grown at a turn, drawn partway back toward her front pole (twigs leave
   // near it, by at most TREE_TWIG radians, so a bending beat never pulls a strand across her)
   let side = atan2z(hM.x * hD.y - hM.y * hD.x, dot(hM, hD));
@@ -10515,7 +10518,7 @@ fn jellyPartners(i: u32) -> vec2u {
   if (view.bond < 0.0 && (pi & JELLY_TORN) != 0u && genOf(pi) < TEAR_HEAL && parts[i].kind >= FIRST_LIFE && parts[i].kind < MAXK) {
     let p = parts[i];
     let g = &genomes[p.kind];
-    if ((*g).dev.x < 0x80000000u && (*g).tail.w >= 0.5 && (*g).photo > 0.55) {
+    if ((!TREES_ON || (*g).dev.x < 0x80000000u) && (*g).tail.w >= 0.5 && (*g).photo > 0.55) {
       let at = jellyAnchor(p);
       let secs = tearDrawn(pi);
       if ((pi & JELLY_PIERCED) != 0u) {
@@ -10603,7 +10606,7 @@ fn jellyFluid(vi: u32, ii: u32) -> JF {
   // and with a stalled clock its fluid hung about it for good, a white haze about each cell of a jelly body's tails)
   if ((p.info & (JELLY_TORN | JELLY_PIERCED)) != (JELLY_TORN | JELLY_PIERCED) || p.kind < FIRST_LIFE || p.kind >= MAXK || genOf(p.info) >= TEAR_FAST) { return o; }
   let g = &genomes[p.kind];
-  if ((*g).dev.x >= 0x80000000u || (*g).tail.w < 0.5 || (*g).photo <= 0.55) { return o; }
+  if ((TREES_ON && (*g).dev.x >= 0x80000000u) || (*g).tail.w < 0.5 || (*g).photo <= 0.55) { return o; }
   let secs = tearDrawn(p.info);
   let k = 1.0 - smoothstep(0.15, FLUID_T, secs);
   if (k <= 0.0) { return o; }
@@ -15938,7 +15941,7 @@ fn flagellaStep(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_inde
     // Bonded colony/tissue cells (and tree/tail stalks) do not trail flagella; only free-swimming individuals do
     let it = intent[i];
     if (g.adhesion > ${f(DEFAULT_K.adhMin)} && (it.z != NONE || it.w != NONE)) { continue; }
-    if (g.dev.x >= 0x80000000u || tailCell(*g, p.info)) {
+    if ((TREES_ON && g.dev.x >= 0x80000000u) || tailCell(*g, p.info)) {
       let mom = it.z;
       if (mom < arrayLength(&parts) && mom != i && parts[mom].kind == p.kind) { continue; }
     }

@@ -55,7 +55,6 @@ export const FOUNDER_COLOURS = [
   { hex: '#4fb3a9', L: 0.78, C: 0.13 }, // spoked star: teal
   { hex: '#4fb3a9', L: 0.72, C: 0.13, turn: 25 }, // glass burr: blue-teal
   { hex: '#d16f8e', L: 0.70, C: 0.15 }, // ciliated sphere: rose, as a trace
-  { hex: '#eadfc4', L: 0.86, C: 0.07 }, // filament: cream
   { hex: '#e08a4f', L: 0.70, C: 0.15 }, // copepod: orange
 ].map((f) => {
   const h = oklabHue(f.hex) + ((f.turn || 0) * Math.PI) / 180;

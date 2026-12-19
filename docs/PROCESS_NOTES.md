@@ -1160,3 +1160,14 @@ Shelby: pushing sand must work like Tidemote's Touch rod, and nothing dies from 
 **Nothing dies of the sand.** SILT's `dryCyst: 0, dryCost: 0.5` (`microworld/src/main.js`, from the entry "the catalogue's organisms at every zoom") are removed: Tidemote's defaults apply (`dryCyst` 0.25 a second, `dryCost` 0.08), so a cell still left on land rests as a cyst and wakes when the water returns.
 
 `test/silthands.test.js` is updated to the rods (not run, by the testing rule). The page builds, its WGSL compiles without errors, and the SILT app compiles and links.
+
+## 2026-12-19: the filament removed from the catalogue
+
+The catalogue is now seven organisms: colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere and copepod (`docs/ORGANISMS.md`).
+
+- No species grows as a tree. `TREES_ON = false` (in `shaders.js` and `genome.js`) gates every reading of the tree bit of `dev.x` (the growth plan's first gene): in founding, mutation (`grow[0]` is held below 0.5), the growth plan, the body code, the statistics and the studio. A species that carries the tree gene in a saved world therefore grows as an ordinary bonded producer, drawn as a twin jelly cell or a colonial sphere by the existing mapping, and no long chain forms.
+- Founding still draws the tree's random number, so each archetype's random stream, and the founders it produces, stay as they were apart from the tree bit.
+- Removed: `SILT_ORG.filament` (the copepod is now index 6), its branch in `siltOrgOfG`, its drawing (`siltFilament` and its helpers), the chain-walking in the body code, its light sums and its reach, and its founder colour in `palette.js`. The request named `SILT_LOOK`; no symbol of that name exists, so it was read as the filament's look entries, `SILT_SUMS` and `FOUNDER_COLOURS`.
+- The look-development tools (`tools/silt/organisms.mjs`, `scenes.mjs`, `sheet.py`) draw seven organisms. `docs/lookdev/organisms/microworld_render.png` still shows the filament row; it needs a headless re-render, which the testing rule leaves to Shelby or to a granted exception.
+- Tidemote's archetype named "filament" remains as a founder type; it no longer grows as a tree. SILT's old renderer (`OrganismForm.h`, `TidePool.cpp`) still lists a filament and is left in place, as instructed earlier.
+- Build: WGSL check without errors, page built. Not run, under the testing rule.
