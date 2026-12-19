@@ -246,16 +246,16 @@ void SandBridge::findHands(const std::vector<float>& raw, std::vector<uint8_t>& 
 		}
 		// the fingertip: the hand's texel farthest from it; its height: the lowest about it
 		int tip = all[0];
-		float far = -1.0f;
+		float farthest = -1.0f;
 		for (int i : all) {
 			const float d = glm::distance(glm::vec2(i % w, i / w), entry);
-			if (d > far) { far = d; tip = i; }
+			if (d > farthest) { farthest = d; tip = i; }
 		}
 		const glm::vec2 tp(tip % w, tip / w);
 		float tipMm = 1e9f;
 		glm::vec2 palm(0.0f);
 		float top = 0.0f;
-		int near = 0, nearAll = 0;
+		int nearCore = 0, nearAll = 0;
 		const float palmTexels = 16.0f;   // about a hand's length on a 1 m sandbox mapped 160 texels across
 		for (int i : all) {
 			const glm::vec2 p(i % w, i / w);
@@ -263,14 +263,14 @@ void SandBridge::findHands(const std::vector<float>& raw, std::vector<uint8_t>& 
 			if (d <= 3.0f) tipMm = std::min(tipMm, rise(i));
 			if (d <= palmTexels) {
 				++nearAll;
-				if (core[i]) { palm += p; top += rise(i); ++near; }
+				if (core[i]) { palm += p; top += rise(i); ++nearCore; }
 			}
 		}
 		Hand a;
 		a.tip = (tp + 0.5f) / glm::vec2(w, h);
-		a.palm = near ? (palm / (float)near + 0.5f) / glm::vec2(w, h) : a.tip;
+		a.palm = nearCore ? (palm / (float)nearCore + 0.5f) / glm::vec2(w, h) : a.tip;
 		a.tipMm = std::max(0.0f, tipMm);
-		a.topMm = near ? top / near : a.tipMm;
+		a.topMm = nearCore ? top / nearCore : a.tipMm;
 		a.radius = std::sqrt(nearAll / 3.14159265f) / w;
 		now.push_back(a);
 	}
