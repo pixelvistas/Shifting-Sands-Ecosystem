@@ -12,7 +12,6 @@ import { seaTuneDefaults, seaSpecOf } from './seatune.js';
 import { makeRelief, reliefSteps, rankSteps, makeIceOrder, iceGrain, iceOrderOn } from './geography.js';
 import { LOOK_WORDS } from './look.js';
 import { SILT } from './silt.js';
-import { catalogueGenome, FOUNDABLE } from './silt/catalogue.js';
 import { siltPodWGSL } from './silt/organisms.js';
 // where the post uniforms' hand words begin (struct Post: the lamp, the lens), after the sea's
 const POST_LAMP = 104 + 4 * SEA_CASCADES;
@@ -1771,28 +1770,17 @@ class Engine {
       return ARCHETYPE_TYPES[i];
     };
     const plan = Array.from({ length: Math.min(MAXK - FIRST_LIFE, Math.round(this.K.foundKinds)) }, () => draw(weights, total));
-    // SILT: the founders are the catalogue's organisms (src/silt/catalogue.js), those chosen in SILT's Microworld
-    // window, each with a fair share: the species slots cycle through them (as many slots as a whole number of rounds
-    // allows, never fewer than one each), and seedMain hands a colony's members to the slots in turn
-    // (SILT_PLANS), so every organism founds the same number of species and, on average, of cells. No random sparks
-    // among them (abiogenesis still makes sparks).
-    const cat = SILT ? (this.siltFounders?.length ? this.siltFounders : FOUNDABLE) : null;
-    if (cat) {
-      const rounds = Math.max(1, Math.floor(plan.length / cat.length));
-      plan.length = rounds * cat.length;
-      for (let s = 0; s < plan.length; s++) plan[s] = cat[s % cat.length];
-    }
     // a world starts as a food pyramid: at most K.foundHunt of its founders eat flesh (the rest redrawn)
     const eatsFlesh = (t) => t === 'hunter' || t === 'crawler';
     const plants = weights.map((w, i) => (eatsFlesh(ARCHETYPE_TYPES[i]) ? 0 : w));
     const plantSum = plants.reduce((a, b) => a + b, 0);
     let hunters = plan.filter(eatsFlesh).length;
-    for (let s = 0; s < plan.length && !cat && hunters > Math.floor(this.K.foundHunt * plan.length) && plantSum > 0; s++) {
+    for (let s = 0; s < plan.length && hunters > Math.floor(this.K.foundHunt * plan.length) && plantSum > 0; s++) {
       if (eatsFlesh(plan[s])) { plan[s] = draw(plants, plantSum); hunters--; }
     }
     // K.foundEach: every core niche founded at least this many times (producers, grazers, hunters,
     // scavengers), taking the places of the commonest founding plans; the rest stay as drawn
-    if (this.K.foundEach > 0 && !cat) {
+    if (this.K.foundEach > 0) {
       const niches = [['reef', 'plankton', 'filament'], ['grazer'], ['hunter'], ['scavenger']];
       const nicheOf = (t) => niches.findIndex((n) => n.includes(t));
       for (const n of niches) {
@@ -1814,9 +1802,9 @@ class Engine {
     const warm = this.temp + 3;
     // each world draws the share of its founders that are random sparks (as abiogenesis makes) rather
     // than designed body plans, so worlds begin differently
-    const randomShare = cat ? 0 : rng();
+    const randomShare = rng();
     plan.forEach((type, s) => {
-      const g = cat ? catalogueGenome(type, rng, this.K, warm) : rng() < randomShare ? randomGenome(rng, this.K, warm) : archetypeGenome(type, rng, this.K, warm);
+      const g = rng() < randomShare ? randomGenome(rng, this.K, warm) : archetypeGenome(type, rng, this.K, warm);
       g.serial = s + 1;
       writeGenome(gu, gf, FIRST_LIFE + s, g);
       head[META_SLOT + FIRST_LIFE + s] = 1;

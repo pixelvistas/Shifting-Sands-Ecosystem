@@ -1,9 +1,11 @@
 // SILT's organisms, drawn as Shelby's catalogue draws them (docs/ORGANISMS.md, section 4; the geometry of
 // docs/lookdev/organisms/draft.py, draft2.py and draft3.py, which silt_organisms_draft6.png shows): colony(), twin(),
 // lens(), spokestar(), burr(), ciliate(), filament() and copepod(), with their proportions, counts, curves and light as
-// the scripts set them. They are not Tidemote's cell shapes: a catalogue species (its shape gene 16 + its organism
-// index, catalogue.js) is drawn by siltColor in place of Tidemote's cellColor, through Tidemote's own point pipeline,
-// so its light goes into the scene, the trails, the bloom and the colour handling as every cell's does.
+// the scripts set them. The species are Tidemote's own, with their own colours; each is shown, once a cell is drawn in
+// full detail (SILT_FULL_PX a radius, the start of Tidemote's full close-range tier), as the catalogue organism its
+// genome maps to (siltOrgOfG), by siltColor in place of Tidemote's cellColor, through Tidemote's own point pipeline,
+// so its light goes into the scene, the trails, the bloom and the colour handling as every cell's does. Below that,
+// Tidemote's drawing is unchanged.
 //
 // How the scripts' drawing becomes a shader's:
 // - Units: each drawing in the units its script draws it in (R, a lens's half-length a, a copepod's length L), and
@@ -21,9 +23,9 @@
 // - Light is conserved (docs/ORGANISMS.md, rule 2, as Tidemote's cells conserve it): a drawing's light, summed over
 //   it, is its distant sprite's (pi/3 of its colour, in radii squared), from the sums SILT_SUMS gives (measured by
 //   tools/silt/organisms.mjs over the very functions here), so an organism holds its light as it resolves.
-// - Detail by zoom (docs/ORGANISMS.md, rule 1): below 2.8 px a radius Tidemote's sprite; from 2.8 to 6 px the
-//   organism's outline as a ring of Tidemote's stroke (its colour 85 % the species' own, rule 3); from 6 to 9 px the
-//   full drawing comes in (its walls 45 % the species' colour).
+// - Detail by zoom: below SILT_FULL_PX a radius Tidemote's own drawing at every tier; from there the organism's full
+//   drawing (its walls 45 % the species' colour). (siltColor's own tiers, the sprite below 2.8 px and the ring to
+//   9 px, are kept but no longer reached.)
 // - Bodies (the colony, the twin, the filament) are drawn a cell at a time, each cell its share of the body: a
 //   colony's cell the lattice points in its own part of the sphere (its side of each kin it touches) and, well fed, a
 //   daughter colony; a twin's cell its half of the twin it makes with its partner; a filament's cell its stretch of the
@@ -33,8 +35,6 @@
 
 // The organisms (catalogue order, docs/ORGANISMS.md, section 4)
 export const SILT_ORG = { colony: 0, twin: 1, lens: 2, star: 3, burr: 4, ciliate: 5, filament: 6, copepod: 7 };
-// A catalogue species' shape gene: 16 + its organism index (Tidemote's plans are 0 to 11, matter's 12 to 15)
-export const SILT_SHAPE0 = 16;
 
 // The light each drawing sums to (tools/silt/organisms.mjs, at 120 px a unit), by term: p the species' colour, w its
 // wall colour, s its second colour, g warm and cool granules, x the absolute tints (luminance), xw the wall-tinted
@@ -130,12 +130,32 @@ fn siltSecond(col: vec3f) -> vec3f {
 }
 `;
 
+// Which catalogue drawing a Tidemote species is shown as up close (docs/ORGANISMS.md, section 4), read from its
+// genome alone, so the simulation (the copepod's prey, podPrey) and the drawing agree; thread: whether its own bonds
+// are glass threads (bondSp, the drawing's alone; the simulation passes false). In order: a tree is a filament; a
+// calcifier a spoked star if it is a producer bonded by threads, else a glass burr; any other eater a ciliated
+// sphere; a producer that forms no bonds a lens, one in a jelly sheath a colonial sphere, any other a twin jelly cell.
+// (0.15: Tidemote's DEFAULT_K.adhMin, the adhesion a species forms bonds above.)
+export const SILT_ORG_WGSL = /* wgsl */ `
+fn siltOrgOfG(kind: u32, thread: bool) -> u32 {
+  let g = &genomes[kind];
+  if ((*g).dev.x >= 0x80000000u) { return ${SILT_ORG.filament}u; }
+  let producer = (*g).photo > 0.55;
+  let bonds = (*g).adhesion > 0.15;
+  if ((*g).calcify > 0.0) { return select(${SILT_ORG.burr}u, ${SILT_ORG.star}u, producer && bonds && thread); }
+  if (!producer) { return ${SILT_ORG.ciliate}u; }
+  if (!bonds) { return ${SILT_ORG.lens}u; }
+  return select(${SILT_ORG.twin}u, ${SILT_ORG.colony}u, (*g).tail.w >= 0.5);
+}
+`;
+
 // The cells' drawings: pure functions of a point in the drawing's own units (needs from its module: renderHash, TAU,
 // genomes). sums: the measured light (SILT_SUMS, or the measuring tool's zeros).
 export const siltOrganismsWGSL = (sums = SILT_SUMS) => /* wgsl */ `// i18n-ignore (WGSL)
 // ---- SILT's organisms (src/silt/organisms.js)
 ${SILT_COMMON_WGSL}
 const SILT_NONE = 255u;
+${SILT_ORG_WGSL}
 // a drawing's light by term: p the species' colour, w its wall colour, s its second colour, g warm and cool granules,
 // x absolute tints, xw tints by the wall's hue; cov how much of the pixel it covers (the composite's coverage)
 struct SiltL { p: f32, w: f32, s: f32, g: vec2f, x: vec3f, xw: vec3f, cov: f32 };
@@ -143,10 +163,14 @@ fn siltZero() -> SiltL { return SiltL(0.0, 0.0, 0.0, vec2f(0.0), vec3f(0.0), vec
 // what a drawing needs: the floor (the stroke) and a pixel, in its own units, its seed, LIGHT in its frame, and its
 // size (px a unit)
 struct SiltCtx { fl: f32, px: f32, seed: u32, lt: vec2f, size: f32 };
-// a catalogue species' organism (0..6), or SILT_NONE
+// the catalogue drawing a species is shown as once in full detail (SILT_ORG_WGSL), or SILT_NONE below it: Tidemote's
+// own drawing up to its full close-range tier (fineLOD's start), the catalogue's from there
+const SILT_FULL_PX = 30.0;
 fn siltOrgOf(kind: u32) -> u32 {
-  let s = genomes[kind].shape;
-  return select(SILT_NONE, u32(s) - ${SILT_SHAPE0}u, s >= ${F(SILT_SHAPE0)} && s < ${F(SILT_SHAPE0 + 7)});
+  return siltOrgOfG(kind, (bondSp(kind) & 0xffu) == BOND_THREAD);
+}
+fn siltOrgAt(kind: u32, px: f32) -> u32 {
+  return select(SILT_NONE, siltOrgOf(kind), px >= SILT_FULL_PX && kind >= FIRST_LIFE);
 }
 // a drawing's unit in its cell's radii, and how far past its radius its quad must reach
 fn siltScale(org: u32) -> f32 {

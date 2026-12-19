@@ -55,7 +55,6 @@ void MicroworldControl::update()
 	if (n > 0 && lastClients == 0) {
 		// a microworld (re)connected: it starts with pool events off; SILT's choice goes to it
 		send({{"cmd", "autoEvents"}, {"on", autoEvents}});
-		sendFounders();
 		send({{"cmd", "copepods"}, {"value", copepods}});
 		send({{"cmd", "listSaves"}});
 	}
@@ -79,14 +78,6 @@ void MicroworldControl::update()
 		}
 		if (m.contains("error")) lastError = get<std::string>(m, "cmd", "") + ": " + get<std::string>(m, "error", "");
 	}
-}
-
-void MicroworldControl::sendFounders()
-{
-	ofJson list = ofJson::array();
-	for (int i = 0; i < FounderCount; ++i)
-		if (founders[i]) list.push_back(i);
-	send({{"cmd", "founders"}, {"list", list}});
 }
 
 void MicroworldControl::launch()
@@ -154,27 +145,9 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 		}
 	}
 
-	// ---- Founders: the catalogue's organisms a new world is founded with (docs/ORGANISMS.md, section 4)
-	if (ImGui::CollapsingHeader("Founders")) {
-		static const char* Names[FounderCount] = {"Colonial sphere", "Twin jelly cell", "Lens", "Spoked star", "Glass burr",
-		                                          "Ciliated sphere (grazer)", "Filament (scavenger)"};
-		bool changed = false;
-		for (int i = 0; i < FounderCount; ++i) {
-			if (i % 2) ImGui::SameLine(ImGui::GetFontSize() * 12);
-			changed |= ImGui::Checkbox(Names[i], &founders[i]);
-		}
-		bool any = false;
-		for (bool f : founders) any = any || f;
-		if (!any) ImGui::TextDisabled("None chosen: every organism is founded.");
-		if (changed) sendFounders();
-		ImGui::TextDisabled("Applies to the next new world.");
-		ImGui::SameLine();
-		ImGui::BeginDisabled(!on);
-		if (ImGui::SmallButton("New world now")) send({{"cmd", "newWorld"}});
-		ImGui::EndDisabled();
-
-		// the copepod: the catalogue's one animal, not founded from cells (microworld/src/silt/copepod.js)
-		ImGui::Separator();
+	// ---- Copepods: the catalogue's one animal, not founded from cells (microworld/src/silt/copepod.js); the
+	// microworld's species are Tidemote's own, drawn up close as the catalogue's organisms (docs/ORGANISMS.md)
+	if (ImGui::CollapsingHeader("Copepods")) {
 		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
 		if (ImGui::SliderInt("Copepods (at most)", &copepods, 0, 4)) send({{"cmd", "copepods"}, {"value", copepods}});
 		const ofJson pods = on && status.contains("copepods") ? status["copepods"] : ofJson();

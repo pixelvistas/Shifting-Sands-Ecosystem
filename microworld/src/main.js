@@ -10,7 +10,6 @@ import { sandUrl, connectSand } from './sand.js';
 import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
 import { createDeskView } from './deskview.js';
 import { createSiltHands } from './silthands.js';
-import { ORGANISMS, FOUNDABLE } from './silt/catalogue.js';
 import { createLab } from './lab.js';
 import { createSpecimen } from './specimen.js';
 import { section, block, wireTabRow } from './ui.js';
@@ -1127,12 +1126,6 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         case 'autoEvents': silt.autoEvents = !!m.on; break;
         // (how many copepods the pool holds at most)
         case 'copepods': copepods?.setLimit(+m.value || 0); break;
-        // (the catalogue's organisms the next new world is founded with: their indices, src/silt/catalogue.js)
-        case 'founders': {
-          const list = Array.isArray(m.list) ? [...new Set(m.list.map(Number).filter((i) => FOUNDABLE.includes(i)))] : [];
-          eng.siltFounders = list.length ? list : null;
-          break;
-        }
         case 'look': {
           const s = eng.settings;
           if (m.glow != null) s.bloom = Math.min(0.05, Math.max(0, +m.glow));
@@ -1166,7 +1159,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       phase: state.phase, paused: !!state.paused, speed: Number.isFinite(state.speed) ? state.speed : 'fast', count: eng.count,
       simTime: eng.simTime, living: life?.counts?.[3] ?? 0, species, era: climate?.name ?? '',
       event: climate?.event ? { type: climate.event.type, phase: climate.phase || 'coming', silt: !!climate.event.silt } : null,
-      autoEvents: silt.autoEvents, events: EVENT_TYPES, founders: eng.siltFounders || FOUNDABLE, organisms: ORGANISMS.map((o) => o.id),
+      autoEvents: silt.autoEvents, events: EVENT_TYPES,
       look: { glow: s.bloom, microscope: state.look, grain: state.grain, specks: !!s.specks, trails: s.trails, exposure: s.exposure },
       copepods: copepods ? { n: copepods.list.length, limit: copepods.limit } : null,
       water: eng.pondLevel, sand: !!eng.sand, desk: !!deskView?.open, fps: perf?.fps ?? null,

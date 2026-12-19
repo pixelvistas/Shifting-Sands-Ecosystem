@@ -1,6 +1,6 @@
 # SILT organism catalogue
 
-This document specifies SILT's organisms and how they are drawn. It is the design to build from: implementations derive from it, not from other projects' organisms. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
+This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is Tidemote's own: its founders, body plans, species and colours are Tidemote's, and this catalogue no longer defines which species exist or what colour they are. Instead, each Tidemote species is drawn, once a cell is shown in full detail, as the catalogue organism its genome maps to (section 4, "From genome to organism"); at every coarser level of detail Tidemote's drawing is unchanged. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
 
 ## 1. The look
 
@@ -39,6 +39,8 @@ These rules apply to every organism, including ones added later.
 
 ## 3. Colour genes
 
+*Superseded (2026-12-19): colour is Tidemote's own (random hues that drift freely at mutation). Each organism is drawn in its Tidemote species' colour; the rules below are the earlier design.*
+
 - Colour is stored in each species' genome as Oklab lightness, chroma and hue.
 - Founders take their hues from SILT's palette (`SiltStyle`), raised in lightness and chroma so they glow on black.
 - **Colour drifts a little at every division**, not only when a new species is founded. Because daughters settle beside their mothers, relatives stay together and hue changes smoothly across a mat. This is the source of the gradients visible from afar. Over many generations a lineage may drift up to about 60° of hue either way; drift stays close to the palette rather than wandering the whole wheel.
@@ -46,11 +48,27 @@ These rules apply to every organism, including ones added later.
 
 ## 4. The organisms
 
-**The simulated unit and the organism.** In the microworld, Tidemote's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere, the twin jelly cell and the filament are bodies of several cells, bonded together and drawn as one organism. A twin jelly cell's body holds exactly two cells: each bonds to at most one other, and a daughter born to a pair does not join it but starts a new pair with its own next division. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal. Larger structures, such as mats and lacy clusters, come from organisms bonded together (section 5).
+**The simulated unit and the organism.** In the microworld, Tidemote's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere, the twin jelly cell and the filament are bodies of several cells, bonded together and drawn as one organism. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal, added to Tidemote's engine. Tidemote's own limits on bodies apply; SILT adds none (no pair limit for the twin, no size cap for the colony).
 
-In SILT's species table, the organism is an index from 0 to 7, in this section's order: colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere, filament, copepod. The copepod is marked as the animal. Each species also stores the joint of its catalogue entry: none drawn for the colonial sphere, the envelope for the twin jelly cell, threads for the spoked star, and none for the others.
+### From genome to organism
+
+Each Tidemote species is drawn up close as one catalogue organism, chosen from its genome in this order (the first rule that applies):
+
+| Tidemote species | Drawn as |
+|---|---|
+| a tree (its cells grow as a branching tree), or a filament | filament |
+| a calcifying producer whose bonds are glass threads | spoked star |
+| any other calcifier | glass burr |
+| an eater (grazers and the other eaters) | ciliated sphere |
+| a producer that forms no bonds (free single cells) | lens |
+| a producer body in a jelly sheath | colonial sphere |
+| any other bonded producer body (tissue) | twin jelly cell, each cell drawn granular |
+
+The copepod is not a Tidemote species; it stays its own animal. Each organism keeps its Tidemote species' colour. The switch is made at the start of Tidemote's full close-range level of detail (a cell radius of 30 px); below that, Tidemote's drawing is shown at every tier, unchanged. The copepod eats the species drawn as colonial spheres and ciliated spheres.
 
 ### Founder colours
+
+*Superseded (2026-12-19): the founders and their colours are Tidemote's. Only the copepod's colour (orange) is still used.*
 
 | Organism | Palette colour | Oklab L | Oklab C | Role |
 |---|---|---|---|---|
@@ -126,6 +144,8 @@ The one animal. It cannot be grown from cells: it is a single creature drawn fro
 - **On the sand:** 7–10 mm long; along mat edges.
 
 ## 5. What the simulation must produce
+
+*Superseded (2026-12-19): the simulation is Tidemote's, unchanged; what follows is the earlier design's target.*
 
 The reference renders imitate with noise fields what the simulation is meant to produce. None of these fields should be implemented in SILT; each must come from the model:
 

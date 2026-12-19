@@ -4,14 +4,7 @@
 
 import { SEA, SEA_N, SEA_CASCADES, SEA_LAYERS } from './sea.js';
 import { SRGB_WGSL } from './hdr.js';
-import { PALETTE_WGSL } from './silt/palette.js';
-import { SILT_ORGANISMS_WGSL, SILT_DRAW_WGSL, SILT_BODY_WGSL, SILT_SHAPE0, SILT_ORG } from './silt/organisms.js';
-// SILT: a twin jelly cell's shape gene (its body is a pair: one bond, made at a division; docs/ORGANISMS.md, section 4)
-const SILT_TWIN = `${SILT_SHAPE0 + SILT_ORG.twin}.0`;
-// SILT: a colonial sphere's shape gene, and the most cells its body holds (past that its daughters leave as new
-// colonies; siltBodyFull)
-const SILT_COLONY = `${SILT_SHAPE0 + SILT_ORG.colony}.0`;
-const SILT_COLONY_MAX = 40;
+import { SILT_ORGANISMS_WGSL, SILT_DRAW_WGSL, SILT_BODY_WGSL, SILT_ORG_WGSL, SILT_ORG } from './silt/organisms.js';
 
 export const MAXK = 1024;
 export const FIRST_LIFE = 5;
@@ -596,10 +589,6 @@ export const EDGE_SWAY_W = [0.7, 0.45, 1.3];
 // What every module shares, with the tunables K (tailCell's adhMin): the simulation's with its run's (simWGSL), the
 // passes that only show or hear the world (COMMON) with the defaults, as they read the heat (shownThermal).
 const commonWGSL = (K) => /* wgsl */ `
-// SILT: each species keeps the shape its gene names (choosePlan), and colour stays near the catalogue's palette
-// (nearPalette, sparkHue: src/silt/palette.js)
-const SILT_PLANS = true;
-${PALETTE_WGSL}
 // x squared: pow(x, 2.0) is undefined for negative x (NaN, drawn black, on Metal and Vulkan), so never use it to square
 fn sqr(x: f32) -> f32 { return x * x; }
 // an angle: atan2(0, 0) is NaN on Metal (0 on Windows), and a NaN mixed in at weight 0 is still NaN, so the drawing's
@@ -1052,9 +1041,6 @@ function cellWGSL(K, w, part = 'all') {
   let eatEff = (1.0 - g.photo) * (1.0 - g.photo);
   // (a jelly's cell in its burst's surge keeps no bond and takes none: its body comes apart and spills, TEAR_SURGE)
   let bonding = g.adhesion > ${f(K.adhMin)} && !((p.info & JELLY_TORN) != 0u && genOf(p.info) < ${tearCount(TEAR_CLOCK.surge)}u && g.dev.x < 0x80000000u);
-  // SILT: a twin jelly cell keeps one bond at most, the one made when it or its partner was born, and takes none by contact
-  let siltTwin = g.shape == ${SILT_TWIN};
-  let siltColony = g.shape == ${SILT_COLONY};
   var dn1 = vec2f(0.0);
   var dn2 = vec2f(0.0);
 
@@ -1094,7 +1080,7 @@ ${w ? '' : '    if (sim.hand.more.y > 0.0) { handCut(i, kept, p.pos); }'}
       if (n1 == NONE && kept.x < sim.count && kept.x != i && sortedFull[kept.x].kind == p.kind) { torn += 1u; }
       if (n2 == NONE && kept.y < sim.count && kept.y != i && kept.y != kept.x && sortedFull[kept.y].kind == p.kind) { torn += 1u; }
     }
-    if (n2 == n1 || siltTwin) { n2 = NONE; }
+    if (n2 == n1) { n2 = NONE; }
     // a body's cell lets go of a partner that cannot hold it back (kept by BACK others already): such a
     // bond would pull this cell alone, so it bonds elsewhere (a tree's and a tail's bonds are held by plan)
     if (!treeCellAt(i)) {
@@ -1111,10 +1097,6 @@ ${w ? '' : '    if (sim.hand.more.y > 0.0) { handCut(i, kept, p.pos); }'}
       dn2 -= world * round(dn2 * invWorld);
       d2 = length(dn2);
     }
-    // SILT: a bond stretched past two cell diameters (four radii of the larger cell) breaks, so no thread spans open
-    // water (siltBondLong draws none past it either)
-    if (n1 != NONE && d1 > siltBondMax(g.size, genomes[sortedFull[n1].kind].size)) { n1 = NONE; d1 = 1e9; }
-    if (n2 != NONE && d2 > siltBondMax(g.size, genomes[sortedFull[n2].kind].size)) { n2 = NONE; d2 = 1e9; }
   }
   let keep1 = n1 != NONE; let keep2 = n2 != NONE;
 ` : /* wgsl */ `  let so = i * SENSE_W;
@@ -1318,7 +1300,7 @@ ${scan ? `  let walled = select(JELLY_WALL, 0u, (sortedLite[i].kr & JELLY_PIERCE
           wsum += w;
         }
         // (a free bond slot may take it up: asked at the pair's end, below, where less is held)
-        join = bonding && !tree && !siltTwin && qk == p.kind && r < siltBondMax(g.size, g.size) && j != n1 && j != n2 && (q.kr & ((1u << 13u) | (1u << 15u))) == 0u && ((!keep1 && r < d1) || (!keep2 && r < d2));
+        join = bonding && !tree && qk == p.kind && j != n1 && j != n2 && (q.kr & ((1u << 13u) | (1u << 15u))) == 0u && ((!keep1 && r < d1) || (!keep2 && r < d2));
       }
       if (seekHunt && r < EAT_R && qk != p.kind && (q.kr & ((1u << 13u) | walled)) == 0u) {
         // how far its signature is from this cell's: |s - my|^2
@@ -2517,15 +2499,12 @@ fn mutateInto(slot: u32, parentKind: u32, s: ptr<function, u32>) {
   g.dHusk = max(pg.dHusk + gauss(s) * m * 0.3, 0.0);
   g.dFlesh = max(pg.dFlesh + gauss(s) * m * 0.3, 0.0);
   g.mutRate = clamp(pg.mutRate * exp(gauss(s) * m * 0.5), 0.002, 0.08);
-  // (SILT: a mutant's hue moves at most SILT_HUE_STEP and stays within SILT_DRIFT of the nearest palette hue)
-  g.hue = mutateHue(pg.hue, gauss(s) * m * 0.35);
+  g.hue = fract(pg.hue + gauss(s) * m * 0.35 + 1.0);
   g.sat = clamp(pg.sat + gauss(s) * m * 0.1, 0.4, 1.0);
   g.lum = clamp(pg.lum + gauss(s) * m * 0.08, 0.45, 0.8);
   g.size = clamp(pg.size * exp(gauss(s) * m * 0.35), 0.45, 2.6);
   g.shape = pg.shape;
-  // (SILT: the shape is the catalogue organism's and never mutates; the draws are kept, so the rest of the genome's
-  // randomness is as before)
-  if (rnd(s) < m * 0.6) { _ = rnd(s); }
+  if (rnd(s) < m * 0.6) { g.shape = floor(rnd(s) * 12.0); }
   g.pulse = clamp(pg.pulse + gauss(s) * m * 0.2, 0.0, 1.0);
   g.roleHue = clamp(pg.roleHue + gauss(s) * m * 0.1, -0.35, 0.35);
   g.advect = clamp(pg.advect + gauss(s) * m * 0.15, 0.03, 1.0);
@@ -2597,8 +2576,7 @@ fn randomInto(slot: u32, s: ptr<function, u32>, t: f32) {
   let fl = rnd(s);
   g.dFlesh = fl * fl;
   g.mutRate = mix(0.005, 0.025, rnd(s));
-  // (SILT: a spark takes a palette hue, spread a little)
-  g.hue = sparkHue(rnd(s));
+  g.hue = rnd(s);
   g.sat = mix(0.6, 1.0, rnd(s));
   g.lum = mix(0.5, 0.72, rnd(s));
   g.size = mix(0.6, 1.6, rnd(s));
@@ -2708,10 +2686,7 @@ fn seedMain(@builtin(global_invocation_id) gid: vec3u) {
     // one of the founding colonies, and one of its community of founders
     let c = min(u32(rnd(&s) * ${f(K.foundColonies)}), ${Math.max(1, Math.round(K.foundColonies)) - 1}u);
     let m = min(u32(rnd(&s) * ${f(K.foundMixed)}), ${Math.max(1, Math.round(K.foundMixed)) - 1}u);
-    // (SILT: a colony's members are the species slots in turn, from a place each world draws, so each of the
-    // catalogue's founders, which the slots cycle through, has a fair share of the cells: Engine's founding)
-    kind = FIRST_LIFE + select(pcg(sim.seed ^ pcg(c * 7919u + m * 104729u + 3u)),
-      c * ${Math.max(1, Math.round(K.foundMixed))}u + m + pcg(sim.seed ^ 0x51u), SILT_PLANS) % sim.seedKinds;
+    kind = FIRST_LIFE + pcg(sim.seed ^ pcg(c * 7919u + m * 104729u + 3u)) % sim.seedKinds;
     let h = pcg(sim.seed ^ pcg(c * 977u + 5u));
     pos = wrapPos(vec2f(f32(h & 0xffffu), f32(h >> 16u)) / 65536.0 * sim.world + vec2f(gauss(&s), gauss(&s)) * ${f(K.foundPatch)});
     let g = genomes[kind];
@@ -2762,13 +2737,14 @@ fn jellyBody(p: Particle, i: u32) -> bool {
   if ((*g).tail.w < 0.5 || (*g).photo <= 0.55 || (*g).dev.x >= 0x80000000u || adh <= ${f(K.adhMin)} || (adh - ${f(K.tightFrom)}) / ${f(K.tightSpan)} > 0.9) { return false; }
   return (p.info & JELLY_TORN) != 0u || intent[i].z != NONE || intent[i].w != NONE;
 }
-// SILT's copepods (sim.pods): the catalogue's prey, told by its organism (shape gene 16 + its index: a colonial
-// sphere, 0, or a ciliated sphere, 5); and the copepod whose mouth takes cell p (its index + 1; 0: none). Every copepod
+// SILT's copepods (sim.pods): the catalogue's prey, the species drawn up close as a colonial sphere or a ciliated
+// sphere (siltOrgOfG, src/silt/organisms.js); and the copepod whose mouth takes cell p (its index + 1; 0: none). Every copepod
 // that senses p adds p's offset from its mouth to its sum (ledger, H_PODS), which the page steers its next hop by.
+${SILT_ORG_WGSL}
 fn podPrey(p: Particle) -> bool {
   if (p.kind < FIRST_LIFE) { return false; }
-  let s = genomes[p.kind].shape;
-  return s == 16.0 || s == 21.0;
+  let o = siltOrgOfG(p.kind, false);
+  return o == ${SILT_ORG.colony}u || o == ${SILT_ORG.ciliate}u;
 }
 fn podTakes(p: Particle) -> u32 {
   var by = 0u;
@@ -2927,7 +2903,7 @@ fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoca
         // (her will to beat her mother's: beatWill)
         p.info = ((gen & 255u) << 16u) | (parts[c - 1u].info & WILL_BITS) | (bud << 28u) | (cr << 4u) | 9u;
         noteBy(EV_BIRTH, p, c - 1u);
-        intent[i].z = select(NONE, c - 1u, genomes[ck].adhesion > ${f(K.adhMin)} && (genomes[ck].shape != ${SILT_TWIN} || (action & (1u << 30u)) != 0u) && (action & (1u << 31u)) == 0u);
+        intent[i].z = select(NONE, c - 1u, genomes[ck].adhesion > ${f(K.adhMin)});
         intent[i].w = NONE;
         atomicAdd(&ledger[2], 1u);
         atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(genomes[ck])], 1u);
@@ -3393,34 +3369,6 @@ fn keepBond(i: u32, j: u32, p: Particle) -> u32 {
 // Whether a cell of this one's species may take up a free bond slot to j: j is bonded to one of its
 // partners (mine: those it keeps, then those that keep it), closing a triangle in the tissue, or
 // neither has a partner yet (two free cells start a body). Strangers' bodies do not fuse.
-// SILT: the longest a bond between cells of these sizes holds (and forms at): two diameters of the larger cell
-fn siltBondMax(a: f32, b: f32) -> f32 { return 0.34 * max(a, b); }
-// SILT: whether cell i's body (its kind's cells joined to it by bonds, kept or keeping) holds SILT_COLONY_MAX cells
-// already: a walk of the body, stopped once it has found that many
-fn siltBodyFull(i: u32, k: u32) -> bool {
-  var seen: array<u32, ${SILT_COLONY_MAX}>;
-  seen[0] = i;
-  var n = 1u;
-  var h = 0u;
-  while (h < n) {
-    let x = seen[h];
-    h++;
-    let o = bondsOf(x);
-    let c = backN(x);
-    for (var e = 0u; e < 2u + c; e++) {
-      var y = backOf(x, max(e, 2u) - 1u);
-      if (e < 2u) { y = o[e]; }
-      if (y >= sim.count || y == x || sortedFull[y].kind != k) { continue; }
-      var dup = false;
-      for (var m = 0u; m < n; m++) { dup = dup || seen[m] == y; }
-      if (dup) { continue; }
-      if (n >= ${SILT_COLONY_MAX}u) { return true; }
-      seen[n] = y;
-      n++;
-    }
-  }
-  return false;
-}
 fn joinable(i: u32, j: u32, k1: u32, k2: u32) -> bool {
   // (a cell kept by BACK already could not hold another bond back)
   let o = bondsOf(j);
@@ -4390,12 +4338,6 @@ ${cellWGSL(K, false, 'act')}
   // (a torn jelly's daughter torn with her, her clock going on: JELLY_TORN, branch order 1 in a cell of no tree)
   else if ((p.info & JELLY_TORN) != 0u && ck == p.kind) { childGen |= (1u << 2u) << 26u; }
 ${K.beatWill ? willWGSL(K) : ''}  // y: the child's energy on a birth; otherwise how closely packed this cell is, read only by rendering
-  // SILT: a twin's daughter bonds to her mother only if the mother is alone (keeps no bond and is kept by none), so a
-  // pair is a mother and her first daughter, and a later daughter starts a pair of her own (bit 30)
-  if (siltTwin && !keep1 && !keep2 && backN(i) == 0u) { childGen |= 1u << 30u; }
-  // SILT: a colonial sphere's body holds SILT_COLONY_MAX cells at most: a cell of a full body that divides releases
-  // her daughter unbonded, to start a colony of her own (bit 31; counted only when it divides)
-  if (siltColony && act == 2u && ck >= FIRST_LIFE && siltBodyFull(i, p.kind)) { childGen |= 1u << 31u; }
   intent[i] = vec4u(act | (ck << 2u) | (cr << 12u) | childGen, bitcast<u32>(select(${SENSE.pack}, ce, act == 2u)), n1, n2);
   // (a cell that died this step is not bodyTick's to move)
   if (sub && kind != p.kind) { bondsNow[subMark(i)] = 0u; }
@@ -6424,13 +6366,9 @@ fn localPoint(v: vec2f, dir: vec2f) -> vec2f {
   return vec2f(dot(v, dir), dot(v, vec2f(-dir.y, dir.x)));
 }
 fn choosePlan(g: Genome, role: u32) -> u32 {
-  // (SILT: a catalogue species, shape 16 + its organism, is drawn as itself, siltColor: no plan of Tidemote's)
-  if (g.shape >= 16.0) { return 0u; }
-  // (SILT: every cell type of a species in its organism's plan, never another plan by its role)
-  let gene = (u32(g.shape) + select(role * 5u, 0u, SILT_PLANS)) % 12u;
-  // Only a minority are trait-biased; every plan remains available to every guild. (SILT: none is, so a species keeps
-  // its catalogue organism's shape: cellShape in genome.js)
-  if (SILT_PLANS || renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
+  let gene = (u32(g.shape) + role * 5u) % 12u;
+  // Only a minority are trait-biased; every plan remains available to every guild.
+  if (renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
   if (g.calcify > 0.55) { return select(7u, 4u, gene % 2u == 0u); }
   if (g.adhesion > 0.7) { return select(10u, 3u, gene % 2u == 0u); }
   if (g.advect < 0.18 && g.swim < 0.25) { return 9u; }
@@ -6441,11 +6379,8 @@ fn choosePlan(g: Genome, role: u32) -> u32 {
 }
 fn choosePlanAt(k: u32, role: u32) -> u32 {
   let g = &genomes[k];
-  // (SILT: a catalogue species, shape 16 + its organism, is drawn as itself, siltColor: no plan of Tidemote's)
-  if (g.shape >= 16.0) { return 0u; }
-  // (SILT: every cell type of a species in its organism's plan, never another plan by its role)
-  let gene = (u32(g.shape) + select(role * 5u, 0u, SILT_PLANS)) % 12u;
-  if (SILT_PLANS || renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
+  let gene = (u32(g.shape) + role * 5u) % 12u;
+  if (renderHash(g.serial ^ g.sig[0].x) > 0.28) { return gene; }
   if (g.calcify > 0.55) { return select(7u, 4u, gene % 2u == 0u); }
   if (g.adhesion > 0.7) { return select(10u, 3u, gene % 2u == 0u); }
   if (g.advect < 0.18 && g.swim < 0.25) { return 9u; }
@@ -7895,12 +7830,13 @@ fn pointCell(ii: u32) -> PointCellOut {
   let hasBite = !ghost && an.mark > 0.0;
   let biteFx = hasBite && px >= 7.5;
   let specialFx = ghost || actMode != 0u || (hasBite && px < 7.5) || an.novel > 0.0 || hasMeal || isNewborn || hasNecks;
-  // SILT: a catalogue organism's room for its drawing, and the partner its twin or the stretch of its filament is
-  // drawn with (src/silt/organisms.js); drawn by the record pipeline that reads them all (list 0)
+  // SILT: in full detail (siltOrgAt) a species is drawn as its catalogue organism: the room for its drawing, and the
+  // partner its twin or the stretch of its filament is drawn with (src/silt/organisms.js); drawn by the record
+  // pipeline that reads them all (list 0). Below it, Tidemote's drawing, untouched.
   var siltFx = false;
   var siltCull = false;
   if (k >= FIRST_LIFE) {
-    let org = siltOrgOf(k);
+    let org = siltOrgAt(k, px);
     if (org != SILT_NONE) {
       siltFx = true;
       qExtent = max(qExtent, siltReach(org));
@@ -7919,7 +7855,7 @@ fn pointCell(ii: u32) -> PointCellOut {
           qExtent = max(qExtent, length(cb.c) + 1.06 * cb.R + 0.2);
         } else {
           rec.morph = vec4f(0.0);
-          if (detailLOD(min(px, view.pointSize)) >= 1.0) { siltCull = true; }
+          siltCull = true;
         }
       } else if (alive) {
         let sb = siltBody(ii, k, org, at, px);
@@ -8189,8 +8125,8 @@ fn pointColor(i: PO) -> vec4f {
   let p = parts[i.index];
   let kind = i.shape >> 8u;
   if (allowMatter() && kind < FIRST_LIFE) { return matterColor(i, p, far); }
-  // (SILT: a catalogue species drawn as its organism, src/silt/organisms.js)
-  let org = siltOrgOf(kind);
+  // (SILT: in full detail a species is drawn as its catalogue organism, src/silt/organisms.js)
+  let org = siltOrgAt(kind, i.geom.x);
   var c = select(cellColor(i, p, kind, far), siltColor(i, p, kind, org, far), org != SILT_NONE);
   if (SPECIAL_FX && i.fx.y > 0.0) { return ghostFinish(c, i, p); }
   // a new species: a few fine sparks twinkle about its rim, one after another, drifting out as they fade
@@ -8764,7 +8700,6 @@ fn cellColor(i: PO, p: Particle, kind: u32, far: f32) -> vec4f {
       motion.y -= bendShift2(motion.x, bend.x, bend.y);
       tailRange = motion.x > -1.9 && motion.x < -0.6 && abs(motion.y) < 0.148 + aa;
     }
-    // (SILT: a catalogue organism draws its own surface, the ciliated sphere's hairs among it, and grows no tail)
     let appendages = swimmer && (body > 0.0 || hairRange || tailRange);
     if (body <= 0.0 && !appendages) { return vec4f(i.col * far * (1.0 - lod), far * SPRITE_COVER * (1.0 - lod)); }
     // The cell's light in parts, each a share of its even fill (1): lc in the species' color, lw in a pale, cool
@@ -8962,8 +8897,7 @@ fn cellColor(i: PO, p: Particle, kind: u32, far: f32) -> vec4f {
         let stateBody = mix(1.0, (0.84 + 0.22 * full) * (1.0 - 0.30 * isNewborn) * interiorType, shown) * (1.0 - 0.45 * dying);
         let glassDepth = select(1.0, 1.0 - 0.38 * smoothstep(16.0, 90.0, rpx) * (1.0 - 0.30 * rho2), DETAIL_TIER >= 2u);
         let hz = (haze - share) * glassDepth * clamp(stateBody, 0.35, 1.20);
-        // (SILT, the catalogue's rule 5: an eater's interior is a dim cool grey, its colour only in its wall and granules)
-        let pale = (1.0 - photo) * 0.9 * shown;
+        let pale = (1.0 - photo) * 0.52 * shown;
 
         var hole = 0.0;
         if (nucleus > 0.0) {
@@ -9511,12 +9445,6 @@ fn bondFarNet(col: vec3f, strength: f32) -> vec3f {
 
 struct LO { @builtin(position) pos: vec4f, @location(0) col: vec3f };
 
-// SILT: no bond is drawn longer than two cell diameters (the larger cell's, 0.085 world units a unit of size), so no
-// thread reaches across open water
-fn siltBondLong(p: Particle, q: Particle, dq: vec2f) -> bool {
-  let r = 0.085 * max(genomes[p.kind].size, genomes[q.kind].size);
-  return dot(dq, dq) > 16.0 * r * r;
-}
 @vertex fn vsLine(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> LO {
   var o: LO;
   o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
@@ -9537,7 +9465,6 @@ fn siltBondLong(p: Particle, q: Particle, dq: vec2f) -> bool {
   // a jelly envelope draws no line: its hull holds the body
   if (kind == BOND_JELLY) { return o; }
   let dq = wrapd(q.pos - p.pos);
-  if (siltBondLong(p, q, dq)) { return o; }
   let t = clamp(1.0 - length(dq) / view.linkR, 0.0, 1.0);
   let isEnd = (vi & 1u) == 1u;
   o.pos = toClip((base + select(vec2f(0.0), dq, isEnd)) * view.ppu);
@@ -10124,7 +10051,7 @@ fn netWave(t: f32, h: f32) -> f32 {
   var at = drawnPos(p);
   var dq = wrapd(drawnPos(q) - at);
   var len = length(dq);
-  if (len < 0.00001 || siltBondLong(p, q, dq)) { return o; }
+  if (len < 0.00001) { return o; }
   let margin = view.res * 0.5 + vec2f((len + 0.1) * view.ppu);
   if (any(abs(wrapd(at - view.cam) * view.ppu) > margin)) { return o; }
   let kind = bondKind(p, q);
@@ -10575,8 +10502,9 @@ fn jellyPartners(i: u32) -> vec2u {
   if (view.bond < 0.0 && genomes[p.kind].photo <= 0.55) { return jellyHole(i, vi); }
   let q = parts[n];
   if (q.kind < FIRST_LIFE || bondKind(p, q) != BOND_JELLY) { return o; }
-  // (SILT: a colonial sphere's body has no hull of jelly drawn: its drawer draws the sphere's outline, siltColor)
-  if (genomes[p.kind].shape == ${SILT_COLONY}) { return o; }
+  // (SILT: in full detail a body drawn as a colonial sphere has no hull of jelly: its drawer draws the sphere's
+  // outline, siltColonyColor)
+  if (siltOrgAt(p.kind, view.pointSize * genomes[p.kind].size) == ${SILT_ORG.colony}u) { return o; }
   // a torn jelly's as much as is left (jellyAmp), and as its tear reaches it, its flash
   let torn = view.bond < 0.0 && (p.info & JELLY_TORN) != 0u;
   let secs = select(1e3, tearDrawn(p.info), torn);
@@ -11916,8 +11844,7 @@ fn reefGrainSurf(u: vec2f, ax: vec2f, ay: vec2f, H: vec2f, ty: u32, gpx: f32, fi
   let share = max(haze - bodyFloor, 0.0) * given;
   let glassDepth = 1.0 - 0.38 * smoothstep(16.0, 90.0, effPx) * (1.0 - 0.30 * rho2);
   let hz = (haze - share) * glassDepth * mix(1.0, 0.84 + 0.22 * full, shown);
-  // (SILT, the catalogue's rule 5: an eater's interior is a dim cool grey, its colour only in its wall and granules)
-        let pale = (1.0 - photo) * 0.9 * shown;
+  let pale = (1.0 - photo) * 0.52 * shown;
   let nr = nucleusAt(q, species, seed, plan, 0.12);
   let hole = smoothstep(6.0, 13.0, effPx) * (1.0 - smoothstep(0.65, 1.10 + aaNorm * 3.0, nr)) * (0.36 + 0.24 * photo);
   let hzn = hz * clamp(0.84 + 0.36 * (nClump - 0.5) + relief3D * 0.34, 0.55, 1.38) * (1.0 - 0.36 * hole) * (1.0 - 0.62 * trough);
@@ -15969,8 +15896,6 @@ fn flagellaStep(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_inde
     let spHash = pcgHash(g.serial ^ 0x9e3779b9u);
     let shapeCls = u32(clamp(floor(g.shape), 0.0, 11.0));
     let amoeboidShape = shapeCls == 0u || shapeCls == 2u || shapeCls == 3u;
-    // (SILT: a catalogue organism carries what its drawing shows, src/silt/organisms.js: no flagellum of Tidemote's)
-    if (g.shape >= 16.0) { continue; }
     if ((spHash % 10u) < 3u || (amoeboidShape && effSwim < 0.85)) { continue; }
     let st = flagSwayAt(p.id);
     let hasSt = st.id == p.id && abs(fract((rt - st.time) / SIM_WRAP + 0.5) - 0.5) * SIM_WRAP < 0.25;

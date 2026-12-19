@@ -33,7 +33,6 @@ public:
 private:
 	void send(const ofJson& message);
 	void launch();
-	void sendFounders();
 
 	SandBridge* bridge = nullptr;
 	std::string root;
@@ -48,9 +47,5 @@ private:
 	float speed = 1.0f;
 	std::string launchNote;
 	bool testHand = false;    // the mouse on the preview stands in for a hand
-	// The catalogue organisms that found a new world (microworld/src/silt/catalogue.js, its order;
-	// the copepod is not founded from cells)
-	static const int FounderCount = 7;
-	bool founders[FounderCount] = {true, true, true, true, true, true, true};
 	int copepods = 2;         // how many copepods the pool holds at most (0 to 4)
 };

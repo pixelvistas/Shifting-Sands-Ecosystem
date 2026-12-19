@@ -1,7 +1,5 @@
 import { DEFAULT_K, G_WORDS } from './shaders.js';
 import { tr } from './i18n.js';
-import { SILT } from './silt.js';
-import { mutateHue, sparkHue } from './silt/palette.js';
 
 
 // Cosmetic names and selection mirror DRAW_WGSL; never consume ecological randomness.
@@ -9,23 +7,13 @@ import { mutateHue, sparkHue } from './silt/palette.js';
 export const CELL_SHAPES = [tr('genome.shape.lobose', 'lobose'), tr('genome.shape.filose', 'filose'), tr('genome.shape.radiate', 'radiate'), tr('genome.shape.desmid', 'desmid'),
   tr('genome.shape.horned', 'horned'), tr('genome.shape.spindle', 'spindle'), tr('genome.shape.slipper', 'slipper'), tr('genome.shape.whorl', 'whorl'),
   tr('genome.shape.vacuolate', 'vacuolate'), tr('genome.shape.bell', 'bell'), tr('genome.shape.bead-chain', 'bead chain'), tr('genome.shape.lattice', 'lattice')];
-// i18n: SILT's catalogue organisms (docs/ORGANISMS.md, section 4), the specimen panel's Shape for a catalogue species
-export const ORGANISM_NAMES = [tr('genome.organism.colony', 'colonial sphere'), tr('genome.organism.twin', 'twin jelly cell'),
-  tr('genome.organism.lens', 'lens'), tr('genome.organism.star', 'spoked star'), tr('genome.organism.burr', 'glass burr'),
-  tr('genome.organism.ciliate', 'ciliated sphere'), tr('genome.organism.filament', 'filament'), tr('genome.organism.copepod', 'copepod')];
 const visualHash = (id) => {
   let h = (Math.imul(id, 747796405) + 2891336453) >>> 0;
   h = Math.imul((h >>> ((h >>> 28) + 4)) ^ h, 277803737) >>> 0;
   return ((h >>> 22) ^ h) >>> 0;
 };
 export function cellShape(g, role = 0) {
-  // (SILT: a catalogue species, shape 16 + its organism, has no shape of these: drawn as itself, src/silt/organisms.js;
-  // its emblem the first's)
-  if (g.shape >= 16) return 0;
-  const gene = (Math.floor(g.shape) + (SILT ? 0 : role * 5)) % 12;
-  // (SILT: a species is drawn in the shape its gene names, its catalogue organism's, never biased by its traits;
-  // choosePlan in shaders.js)
-  if (SILT) return gene;
+  const gene = (Math.floor(g.shape) + role * 5) % 12;
   if (visualHash(g.serial ^ packSnorm(g.roles[0].surf.slice(0, 4))) / 4294967296 > 0.28) return gene;
   if (g.calcify > 0.55) return gene % 2 === 0 ? 4 : 7;
   if (g.adhesion > 0.7) return gene % 2 === 0 ? 3 : 10;
@@ -239,7 +227,7 @@ export function randomGenome(r = Math.random, K = DEFAULT_K, t = 19) {
     radius: mix(0.5, 0.95, r()), beta: mix(0.2, 0.4, r()), force: mix(2, 10, r()), drag: mix(0.03, 0.15, r()),
     lifespan: mix(50, 220, r()), reproE: mix(0.9, 2.2, r()), share: mix(0.35, 0.55, r()),
     dGlint: r(), dHusk: r() * 0.6, dFlesh: r() ** 2, mutRate: mix(0.005, 0.025, r()),
-    hue: sparkHue(r()), sat: mix(0.6, 1, r()), lum: mix(0.5, 0.72, r()), size: mix(0.6, 1.6, r()), shape: Math.floor(r() * 12),
+    hue: r(), sat: mix(0.6, 1, r()), lum: mix(0.5, 0.72, r()), size: mix(0.6, 1.6, r()), shape: Math.floor(r() * 12),
     pulse: r() ** 2, roleHue: (r() - 0.5) * 0.3, advect: mix(0.1, 0.9, r()), swim: r() ** 2 * 1.6, align: r() * 0.8,
     photo: ((ph) => (ph > 0.5 ? ph : 0))(r()), adhesion: ((a) => (a > 0.5 ? a : 0))(r()), calcify: ((c) => (c > 0.7 ? c : 0))(r()),
     topt: clamp(t + gaussOf(r) * 3, 0, 45), tol: mix(3, 10, r()),
@@ -322,9 +310,9 @@ export function mutateLike(g, r = Math.random, K = DEFAULT_K) {
   h.reproE = ln(h.reproE, 0.3, 0.6, 4); h.share = clamp(h.share + gauss() * m * 0.08, 0.2, 0.7);
   h.dGlint = Math.max(h.dGlint + gauss() * m * 0.3, 0); h.dHusk = Math.max(h.dHusk + gauss() * m * 0.3, 0); h.dFlesh = Math.max(h.dFlesh + gauss() * m * 0.3, 0);
   h.mutRate = ln(h.mutRate, 0.5, 0.002, 0.08);
-  h.hue = mutateHue(h.hue, gauss() * m * 0.35); h.sat = clamp(h.sat + gauss() * m * 0.1, 0.4, 1); h.lum = clamp(h.lum + gauss() * m * 0.08, 0.45, 0.8);
+  h.hue = fract(h.hue + gauss() * m * 0.35 + 1); h.sat = clamp(h.sat + gauss() * m * 0.1, 0.4, 1); h.lum = clamp(h.lum + gauss() * m * 0.08, 0.45, 0.8);
   h.size = ln(h.size, 0.35, 0.45, 2.6);
-  if (r() < m * 0.6) r(); // (SILT: the shape never mutates; the draw is kept, as mutateInto keeps it)
+  if (r() < m * 0.6) h.shape = Math.floor(r() * 12);
   h.pulse = clamp(h.pulse + gauss() * m * 0.2, 0, 1); h.roleHue = clamp(h.roleHue + gauss() * m * 0.1, -0.35, 0.35);
   h.advect = clamp(h.advect + gauss() * m * 0.15, 0.03, 1); h.swim = clamp(h.swim + gauss() * m * 0.5, 0, 3);
   h.align = clamp(h.align + gauss() * m * 0.3, 0, 1); h.photo = clamp(h.photo + gauss() * m * 0.25, 0, 1);
