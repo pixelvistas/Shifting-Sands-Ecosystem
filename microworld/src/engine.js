@@ -60,9 +60,12 @@ const SURVEY_BYTES = SURVEY_MAX_TILES * SURVEY_WORDS * 4;
 export { MAXK, FIRST_LIFE, DEFAULT_K };
 
 const mix = (a, b, t) => a + (b - a) * t;
-const SIM_STRIDE = 1280;
-// the Sim uniform's size (simWGSL): Tidemote's 976 bytes, then SILT's rods (siltRods, siltRodR)
-const SIM_BYTES = 976 + 16 * SILT_RODS + 4 * SILT_RODS;
+// (SILT: a multiple of 256 that holds the Sim uniform, SIM_BYTES)
+const SIM_STRIDE = 1792;
+// the Sim uniform's size (simWGSL): Tidemote's 912 bytes, then SILT's copepods (pods, POD_MAX of them) and rods
+// (siltRods, siltRodR); 1584 bytes with 32 copepods, well inside a uniform buffer
+const SIM_BYTES = 912 + 16 * POD_MAX + 16 * SILT_RODS + 4 * SILT_RODS;
+const SIM_PODS_AT = 228, SIM_RODS_AT = SIM_PODS_AT + 4 * POD_MAX;
 // the largest sprite radius, in pixels, splatted rather than drawn as a quad (splatMain)
 const SPLAT_PX = 1.6;
 // the shape atlas's tiles (texels a side) and tiles a row (SHAPE_TILE, SHAPE_COLS in DRAW_WGSL); the species slots a
@@ -2322,8 +2325,8 @@ class Engine {
     u[217] = useFxWatch ? 0xffffffff : this.watchBites;
     f.set(clk.edgePh, 220);
     u[224] = Math.floor(this.simTime / SIM_CLOCK) >>> 0;
-    f.set(this.pods, 228);
-    f.set(this.siltRods, 244);
+    f.set(this.pods, SIM_PODS_AT);
+    f.set(this.siltRods, SIM_RODS_AT);
     // the needle pricks once
     this.handU[20] = 0xffffffff;
   }

@@ -136,7 +136,7 @@ export const RIDE_MAX = 4096;
 export const H_RIDE = H_CUTS + 1;
 // SILT's copepods (src/silt/copepod.js): POD_MAX at once, each with 4 words: meals since the page last looked, then
 // how many prey it senses and the sum of their offsets from its mouth (fixed point, POD_FIX a world unit; i32)
-export const POD_MAX = 4;
+export const POD_MAX = 32;
 export const POD_FIX = 256;
 export const H_PODS = H_RIDE + 1 + RIDE_MAX;
 export const HAND_WORDS = H_PODS + 4 * POD_MAX;
@@ -2795,7 +2795,7 @@ fn podTakes(p: Particle) -> u32 {
   var by = 0u;
   for (var k = 0u; k < ${POD_MAX}u; k++) {
     let q = sim.pods[k];
-    if (q.z <= 0.0) { continue; }
+    if (q.z <= 0.0) { break; } // the page packs its copepods first (setPods), so the first empty slot ends them
     let d = handD(p.pos, q.xy);
     let l = length(d);
     let o = handAt() + H_PODS + 4u * k;

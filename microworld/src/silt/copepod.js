@@ -12,7 +12,9 @@
 // - stranded (the sand under it raised above the water), it hops toward water, and dies if it finds none;
 // - it spends energy by the second and gains it by meals; well fed, it lays a young one beside it while the pool holds
 //   fewer than its limit; starved, it dies. While the pool has room and none is left, one comes in from the water's
-//   edge after a while.
+//   edge after a while, and the page can drop one into open water at once (add).
+// Each keeps the record the specimen panel shows (podRecord): its energy, meals eaten, young laid, age, and whether it
+// is resting, hopping or escaping.
 //
 // Units: the world's (grid units). A cell of the catalogue's 1.3 mm radius is drawn 0.085 units across its radius at
 // size 1 (fmt.js cellRadius), which sets MM; the catalogue's copepod is 7 to 10 mm long.
@@ -64,12 +66,12 @@ export function createCopepods(env) {
   function make(x, y, heading, energy = 0.6) {
     const len = range(POD.length, rng()) * MM;
     return { id: nextId++, x, y, heading, vx: 0, vy: 0, len, energy, rest: range(POD.rest, rng()), t: 0, hopT: 1e9,
-      dry: 0, calm: 0, phase: rng() * 6.283, meals: 0, sense: null };
+      dry: 0, calm: 0, phase: rng() * 6.283, meals: 0, sense: null, age: 0, laid: 0, escape: false };
   }
 
   // a hop from q: way a (radians), distance d (world units); the nearest way to it that stays in water, tried out
   // to either side; false when none does
-  function hop(q, a, d) {
+  function hop(q, a, d, escape = false) {
     for (let k = 0; k < 9; k++) {
       const b = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8);
       const dx = Math.cos(b) * d, dy = Math.sin(b) * d;
@@ -78,6 +80,7 @@ export function createCopepods(env) {
       const v0 = d / POD.tau; // a thrust dying away as exp(-t/tau) carries it d
       q.vx = Math.cos(b) * v0; q.vy = Math.sin(b) * v0;
       q.hopT = 0;
+      q.escape = escape;
       return true;
     }
     return false;
@@ -88,6 +91,32 @@ export function createCopepods(env) {
     get limit() { return limit; },
     /** How many the pool holds at most (0 to POD_MAX). */
     setLimit(n) { limit = Math.max(0, Math.min(POD_MAX, Math.round(n))); if (pods.length > limit) pods.length = limit; },
+    /** One more copepod at once, at a wet place (spot() → [x, y] | null), while the pool has room; it, or null. */
+    add(spot) {
+      if (pods.length >= limit) return null;
+      const s = spot();
+      if (!s) return null;
+      const q = make(s[0], s[1], rng() * 6.283);
+      pods.push(q);
+      since = 0;
+      return q;
+    },
+    /** The living copepod with this id, or null. */
+    find(id) { return pods.find((q) => q.id === id) || null; },
+    /**
+     * The copepod under a point (world units): the one whose body, mouth to tail fork, passes nearest it within
+     * slack (world units) of its own half-width; or null.
+     */
+    at(x, y, slack) {
+      let best = null, bd = Infinity;
+      for (const q of pods) {
+        const cx = Math.cos(q.heading), cy = Math.sin(q.heading);
+        const u = Math.max(-0.5 * q.len, Math.min(0.5 * q.len, (x - q.x) * cx + (y - q.y) * cy));
+        const d = Math.hypot(x - q.x - u * cx, y - q.y - u * cy) - 0.15 * q.len;
+        if (d < slack && d < bd) { bd = d; best = q; }
+      }
+      return best;
+    },
     /** A new world: `limit` copepods at wet places (spot() → [x, y] | null). */
     reset(spot) {
       pods = []; since = 0;
@@ -109,7 +138,7 @@ export function createCopepods(env) {
       if (!(dt > 0)) return;
       const born = [];
       for (const q of pods) {
-        q.t += dt; q.calm -= dt; q.phase += dt * 6;
+        q.t += dt; q.calm -= dt; q.phase += dt * 6; q.age += dt;
         q.energy -= POD.drain * dt;
         // the thrust dying away
         if (q.hopT < 1e8) {
@@ -117,19 +146,19 @@ export function createCopepods(env) {
           const k = Math.exp(-dt / POD.tau), m = POD.tau * (1 - k);
           q.x += q.vx * m; q.y += q.vy * m;
           q.vx *= k; q.vy *= k;
-          if (q.hopT > 5 * POD.tau) { q.vx = q.vy = 0; q.hopT = 1e9; q.t = 0; q.rest = range(POD.rest, rng()) * (q.energy > 0.7 ? 2 : 1); }
+          if (q.hopT > 5 * POD.tau) { q.vx = q.vy = 0; q.hopT = 1e9; q.t = 0; q.escape = false; q.rest = range(POD.rest, rng()) * (q.energy > 0.7 ? 2 : 1); }
         }
         const [W, H] = env.world();
         q.x = Math.min(W - 1e-3, Math.max(1e-3, q.x)); q.y = Math.min(H - 1e-3, Math.max(1e-3, q.y));
         // a hand near: away from it
         if (q.calm <= 0) {
           const h = hands.find((h) => h.mm < POD.startleMm && Math.hypot(q.x - h.x, q.y - h.y) < POD.startle * q.len + h.r);
-          if (h && hop(q, Math.atan2(q.y - h.y, q.x - h.x) + (rng() - 0.5) * 0.6, range(POD.escape, rng()) * q.len)) { q.calm = POD.refractory; continue; }
+          if (h && hop(q, Math.atan2(q.y - h.y, q.x - h.x) + (rng() - 0.5) * 0.6, range(POD.escape, rng()) * q.len, true)) { q.calm = POD.refractory; continue; }
         }
         // stranded: toward water, or dry
         if (!env.wetAt(q.x, q.y)) {
           q.dry += dt;
-          if (q.hopT > 1e8) hop(q, rng() * 6.283, range(POD.escape, rng()) * q.len);
+          if (q.hopT > 1e8) hop(q, rng() * 6.283, range(POD.escape, rng()) * q.len, true);
           continue;
         }
         q.dry = 0;
@@ -140,6 +169,7 @@ export function createCopepods(env) {
         // well fed: a young one beside it
         if (q.energy > POD.lay && pods.length + born.length < limit) {
           q.energy -= POD.layCost;
+          q.laid++;
           born.push(make(q.x, q.y, q.heading + Math.PI + (rng() - 0.5), POD.layCost * 0.8));
         }
       }
@@ -159,6 +189,15 @@ export function createCopepods(env) {
       });
     },
   };
+}
+
+/**
+ * What the specimen panel shows of a copepod: its energy (0..1), meals eaten, young laid, age (simulated seconds),
+ * length (mm), where it is, and what it is doing: 'rest', 'hop' or 'escape'.
+ */
+export function podRecord(q) {
+  return { id: q.id, x: q.x, y: q.y, energy: Math.max(0, q.energy), meals: q.meals, laid: q.laid, age: q.age,
+    mm: q.len / MM, state: q.hopT < 1e8 ? (q.escape ? 'escape' : 'hop') : 'rest' };
 }
 
 // where its mouth is: the front of the body, a little behind the tip of the head

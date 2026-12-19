@@ -1171,3 +1171,12 @@ The catalogue is now seven organisms: colonial sphere, twin jelly cell, lens, sp
 - The look-development tools (`tools/silt/organisms.mjs`, `scenes.mjs`, `sheet.py`) draw seven organisms. `docs/lookdev/organisms/microworld_render.png` still shows the filament row; it needs a headless re-render, which the testing rule leaves to Shelby or to a granted exception.
 - Tidemote's archetype named "filament" remains as a founder type; it no longer grows as a tree. SILT's old renderer (`OrganismForm.h`, `TidePool.cpp`) still lists a filament and is left in place, as instructed earlier.
 - Build: WGSL check without errors, page built. Not run, under the testing rule.
+
+## 2026-12-19: copepods in the interface, up to 32
+
+- Cap. `POD_MAX` is 32 (it was 4). The copepods stay in the Sim uniform: 32 slots add 448 bytes, for 1584 bytes in all, well inside a uniform buffer, so no storage buffer was needed. The uniform's layout is now computed from `POD_MAX` (`SIM_PODS_AT`, `SIM_RODS_AT` in `engine.js`), and the step ring's stride grew from 1280 to 1792 bytes to hold it. The page packs its copepods into the first slots, so the shader's loop over them (`podTakes`) ends at the first empty slot instead of reading all 32 for every cell.
+- SILT, Microworld → Copepods: the slider "Copepods (at most)" runs from 0 to 32 (default 2). An **Add copepod** button beside it sends `addCopepod`; the microworld drops one into open water at once (`createCopepods().add`, at a random wet place), and the button is disabled while the pool is full.
+- Field Lab census: a Copepods line under the counts, with how many live and their average energy, updated a few times a second.
+- Specimen panel: a click on a copepod (in the desktop window, the loupe or the page; it is tested before cells, along its body from mouth to tail fork) selects it. The panel shows "Copepod" with its energy, meals eaten, young laid, age, length and whether it is resting, hopping or escaping (an escape is a hop away from a hand or off dry sand). It follows the copepod while it lives, and the specimen close-up is centred on it. When it dies, the panel keeps its last record and says how long ago it died. Each copepod now keeps its age, young laid and escape state (`podRecord`).
+- The desktop window's camera does not follow a selected copepod, as it does not follow a selected cell.
+- Build: WGSL check without errors, page built, SILT compiled and linked. Not run, under the testing rule.

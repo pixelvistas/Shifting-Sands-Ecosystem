@@ -31,7 +31,7 @@ import { Director } from './director.js';
 import { Notes } from './notes.js';
 import { createNoteView } from './noteview.js';
 import { NoteCanvas } from './gpunotes.js';
-import { createCopepods, podLooks, POD_COLOURS } from './silt/copepod.js';
+import { createCopepods, podLooks, podRecord, POD_COLOURS } from './silt/copepod.js';
 import { createChronicler, watchMap, durWords } from './chronicler.js';
 import { earned, reached, worthy, worldFacts, createPacer, PACE, EVENT_BITS } from './achievements.js';
 import { createCards, strangerCard, PORTRAIT_BOX, PORTRAIT_SHOWN, CARD_SCALE, CARD_W, CARD_H } from './card.js';
@@ -1127,6 +1127,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         case 'autoEvents': silt.autoEvents = !!m.on; break;
         // (how many copepods the pool holds at most)
         case 'copepods': copepods?.setLimit(+m.value || 0); break;
+        // (one more copepod at once, into open water, while the pool has room)
+        case 'addCopepod': if (running && eng.grid && eng.relief) copepods?.add(() => podSpot(false)); break;
         case 'look': {
           const s = eng.settings;
           if (m.glow != null) s.bloom = Math.min(0.05, Math.max(0, +m.glow));
@@ -2190,11 +2192,15 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // ------------------------------------------------------------ selection
   let sel = null;
   let spView = null;
+  // SILT: the copepod picked (src/silt/copepod.js), which is not a particle: { id, rec (its last record, podRecord),
+  // diedAt (simulated seconds; null while it lives) }; null for none. Only one of sel, spView and pod is set.
+  let pod = null;
   let dirty = false;
   function deselect() {
     if (ride.on) toggleRide(false, false);
     sel = null;
     spView = null;
+    pod = null;
     eng.trackId = NONE;
     state.follow = false;
     if (specimen) specimen.close();
@@ -2326,6 +2332,11 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (state.phase !== 'running') return;
     const [wx, wy] = world || toWorldShown(sx, sy);
     const p = pxPerWorld || cssPPU();
+    // SILT: a click on a copepod picks it (it lies over the cells it swims among)
+    if (copepods && !riding) {
+      const q = copepods.at(wx, wy, (reach || (isCoarse ? 30 : 22)) / p);
+      if (q) { selectPod(q); closeMenus(); return; }
+    }
     const radius = Math.max(3, 40 / p);
     const res = await eng.requestPick([wx, wy], radius, NONE);
     if (!res) return;
@@ -2350,10 +2361,26 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     closeMenus();
   }
 
+  // SILT: a copepod picked: the panel shows it, and follows it while it lives (podFollow)
+  function selectPod(q) {
+    deselect();
+    pod = { id: q.id, rec: podRecord(q), diedAt: null };
+    specimen.open();
+    renderSpecimen(true);
+  }
+  // each frame: the picked copepod's record, and its death noticed (the panel keeps its last record)
+  function podFollow() {
+    if (!pod || pod.diedAt != null) return;
+    const q = copepods?.find(pod.id);
+    if (q) pod.rec = podRecord(q); else pod.diedAt = eng.simTime;
+    dirty = true;
+  }
+
   // film: the auto camera's subject, marked and traced like a pick but without opening the panel
   function beginTracking(p, res, keepStory, film = false) {
     const oldStory = keepStory && sel ? sel.story : [];
     spView = null;
+    pod = null;
     sel = { id: p.id, particle: p, sampleT: res.simTime ?? eng.simTime, nbr: res, disp: [p.x, p.y], err: [0, 0], dispT: null, box: null, boxD: null, lost: false, story: oldStory, memory: null, org: null, orgFirst: null, orgNear: null, members: null, rehome: null, diedAt: null, lastOrg: -1e9, lastNbr: -1e9, film, filmFor: film ? p.id : null };
     eng.trackId = p.id;
     if (film) specimen.close(); else specimen.open();
@@ -2664,6 +2691,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   specimen = createSpecimen({
     eng, K, state, held: uiHeld,
     life: () => life, sel: () => sel, spView: () => spView, genomeFor, originWord,
+    // SILT: the copepod picked ({ rec, diedAt }, see pod), or null
+    pod: () => pod,
     focusKey: () => focus.key, riding: () => ride.on, rideEnded: () => !!(sel && sel.rideEnded && sel.memory),
     onRide: () => toggleRide(),
     onRideRelative: rideRelative,
@@ -3061,7 +3090,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   }
 
   function renderSpecimen(force) {
-    if ((!sel && spView == null) || (sel && sel.film)) return;
+    if ((!sel && spView == null && !pod) || (sel && sel.film)) return;
     dirty = !specimen.render(force);
     tips.check();
   }
@@ -3071,6 +3100,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (!sp) { flash(tr('flash.species-gone', 'That species is no longer on record')); return; }
     if (ride.on) toggleRide(false, false);
     sel = null;
+    pod = null;
     eng.trackId = NONE;
     state.follow = false;
     setMembers(null);
@@ -3136,12 +3166,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
 
   const spec = $('specimen');
   function specimenParams() {
-    if (!sel || !specimen.isOpen() || !state.ui || spView != null || !state.closeup) return null;
+    if (!(sel || pod) || !specimen.isOpen() || !state.ui || spView != null || !state.closeup) return null;
     const r = Math.min(devicePixelRatio || 1, 2);
     const w = Math.round(spec.clientWidth * r), h = Math.round(spec.clientHeight * r);
     if (!w || !h) return null;
     if (spec.width !== w || spec.height !== h) { spec.width = w; spec.height = h; }
-    const [px, py] = sel.disp;
+    const [px, py] = sel ? sel.disp : [pod.rec.x, pod.rec.y];
     return { target: specCtx.getCurrentTexture().createView(), w, h, cx: px, cy: py, ppu: h / state.specCells, dpr: r, live: true };
   }
   spec.addEventListener('wheel', (e) => {
@@ -4675,6 +4705,19 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     }
     return out;
   }
+  // the Field Lab's Copepods line: how many live and their average energy, a few times a second
+  let podCensusAt = 0;
+  function podCensus(now) {
+    if (now - podCensusAt < 400) return;
+    podCensusAt = now;
+    const line = $('pods-line');
+    if (!line) return;
+    line.hidden = false;
+    const list = copepods.list, n = list.length;
+    const mean = n ? list.reduce((s, q) => s + Math.max(0, q.energy), 0) / n : 0;
+    // i18n: the census's Copepods line: {n} how many live, {pct} their average energy (a percentage of full)
+    setText('pods-sum', n ? tr('census.copepods.sum', '{n, number} alive · average energy {pct}%', { n, pct: Math.round(mean * 100) }) : tr('census.copepods.none', 'none alive'));
+  }
   // each frame: a new world's copepods placed, their simulated seconds, and their mouths handed to the engine
   function podTick(dt) {
     if (!copepods || !eng.grid || !eng.relief) return;
@@ -5048,7 +5091,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     else if (!$('help').hidden) closeBack($('help'));
     else if (view.isOpen()) closeBack($('settings'));
     else if (bench.isOpen()) { bench.toggle(false); restoreFocus($('bench')); }
-    else if (sel || spView != null) deselect();
+    else if (sel || spView != null || pod) deselect();
     else if (focus.key) clearFocus();
     else if (mapOn()) clearMaps();
     else if (lab.back()) {} // the Lineage view back the way it came, before the Lab goes back to its census
@@ -6945,7 +6988,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     renderAuto(false);
   }
   function startAuto(idle) {
-    if (idle && (sel || spView != null)) deselect();
+    if (idle && (sel || spView != null || pod)) deselect();
     // the Lab folds to its tab while the camera films (it may be opened again without stopping it)
     lab.close({ keep: true });
     closeMenus();
@@ -7241,7 +7284,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (state.phase !== 'running' || SILT) return;
     if (!director.active) {
       if (!state.auto) return;
-      const reading = sel || spView != null || lab.isWide();
+      const reading = sel || spView != null || pod || lab.isWide();
       if (state.paused || !introHidden || ptr.pointers.size || now - lastInput < (reading ? AUTO_IDLE_READING : AUTO_IDLE)) return;
       startAuto(true);
     }
@@ -7679,6 +7722,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       if (copepods) {
         podTick(state.phase === 'running' && !state.paused && step.steps ? step.dt * step.steps : 0);
         eng.setPodLooks(podLooks(copepods.list), POD_COLOURS);
+        podFollow();
+        podCensus(now);
       }
       specimen.drawViewerUI(now);
       specimen.mindTick(now);
@@ -7738,7 +7783,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // world, which on some machines delayed the display's frames enough to hold the frame rate at 15 fps.
     if (now - lastPanels >= 15) {
       lastPanels = now;
-      if (dirty && (sel || spView != null)) renderSpecimen(false);
+      if (dirty && (sel || spView != null || pod)) renderSpecimen(false);
       if (specimen.isOpen()) specimen.songTick(performance.now(), songEvents);
       if (cards.isOpen()) cards.songTick(performance.now(), songEvents);
       renderFeed();

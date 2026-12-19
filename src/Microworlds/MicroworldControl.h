@@ -55,5 +55,5 @@ private:
 	float speed = 1.0f;
 	std::string launchNote;
 	bool testHand = false;    // the mouse on the preview stands in for a hand
-	int copepods = 2;         // how many copepods the pool holds at most (0 to 4)
+	int copepods = 2;         // how many copepods the pool holds at most (0 to 32, POD_MAX)
 };

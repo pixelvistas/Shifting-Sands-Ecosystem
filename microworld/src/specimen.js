@@ -319,6 +319,8 @@ export function createSpecimen(api) {
   const glyphEl = $('glyph');
   function setGlyph(key, html) { if (glyphEl.dataset.k !== key) { glyphEl.dataset.k = key; glyphEl.innerHTML = html; } }
   const speciesGlyph = (g) => setGlyph(`sp${g.serial}`, sigilSVG(songOf(g).v, g, { size: 40 }));
+  // SILT: a copepod's emblem, in its orange (the catalogue's founder colour): its body, tail and antennae
+  const POD_GLYPH = '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><g fill="none" stroke="#e08a4f" stroke-width="1.6" stroke-linecap="round"><ellipse cx="17" cy="20" rx="8" ry="5"/><path d="M25 20h8M33 20l3-3M33 20l3 3M10 18C6 12 4 9 2 7M10 22C6 28 4 31 2 33"/></g></svg>'; // i18n-ignore (an SVG)
   const plainGlyph = (shape, col) => setGlyph(`g${shape}:${col}`, `<img alt="" src="${glyphURL(shape, col)}">`);
 
   // ------------------------------------------------------------ song
@@ -562,10 +564,33 @@ export function createSpecimen(api) {
     // a click's own re-render is safe; only background updates wait for the pointer to lift
     if (!force && (api.held() || now - st.at < 250)) return false;
     st.at = now;
-    const sel = api.sel(), spView = api.spView();
+    const sel = api.sel(), spView = api.spView(), pod = api.pod?.();
     let v = '', fixedKey = '', fixedHtml = '';
     const flow = []; // [id, label, html] of the sections below the fixed one
-    if (spView != null) {
+    if (pod) {
+      // SILT: a copepod (src/silt/copepod.js), the catalogue's one animal: not a cell, so no species, genome or song
+      const q = pod.rec, dead = pod.diedAt != null;
+      root.classList.toggle('no-view', dead);
+      // i18n: the header over a copepod: what it is, and, once it died, how long ago ({dur} a duration)
+      setHead(dead ? tr('spec.pod.head-dead', 'Animal · died') : tr('spec.pod.head', 'Animal'), tr('spec.pod.name', 'Copepod'),
+        (dead ? code('died', tr('spec.code.died-ago', '{dur} ago', { dur: fmtDur(eng.simTime - pod.diedAt) })) : '') + code('id', fmt(q.id)));
+      setGlyph('pod', POD_GLYPH);
+      setTags(null);
+      setActs('pod', '');
+      // i18n: what a copepod is doing: resting (feeding at its mouth), hopping, or escaping (from a hand, or off dry sand)
+      const doing = dead ? tr('spec.pod.state.dead', 'dead') : q.state === 'escape' ? tr('spec.pod.state.escape', 'escaping') : q.state === 'hop' ? tr('spec.pod.state.hop', 'hopping') : tr('spec.pod.state.rest', 'resting');
+      v += vital(tr('spec.vital.energy', 'Energy'), clamp(q.energy, 0, 1), 'sun', `${Math.round(q.energy * 100)}%`);
+      if (!dead) v += `<div class="vital now"><span>${tr('spec.vital.now', 'Now')}</span><b>${doing}</b></div>`;
+      let s = `<p class="note">${tr('spec.pod.blurb', 'A copepod: a single animal, not grown from cells. It rests and feeds, hops toward the prey it senses (colonial spheres and ciliated spheres), and escapes from hands over the sand.')}</p>`;
+      s += kv(tr('spec.pod.doing', 'Doing'), doing);
+      s += kv(tr('spec.vital.energy', 'Energy'), `${Math.round(q.energy * 100)}%`);
+      s += kv(tr('spec.pod.meals', 'Meals eaten'), fmt(q.meals));
+      s += kv(tr('spec.pod.laid', 'Young laid'), fmt(q.laid));
+      s += kv(tr('spec.vital.age', 'Age'), fmtDur(q.age));
+      // i18n: a copepod's length, mouth to tail fork, in millimetres ({mm} a number)
+      s += kv(tr('spec.pod.length', 'Length'), tr('spec.pod.length-mm', '{mm} mm', { mm: q.mm.toFixed(1) }));
+      flow.push(['state', tr('spec.pod.tab', 'Copepod'), blk('', s)]);
+    } else if (spView != null) {
       const life = api.life();
       const sp = life.reg.get(spView);
       if (!sp) { api.onClose(); return true; }
@@ -783,12 +808,13 @@ export function createSpecimen(api) {
     g.fillStyle = 'rgba(241,227,160,0.95)';
     g.fillText(fmtClock(eng.simTime), 14, 20);
     g.fillStyle = 'rgba(163,189,190,0.9)';
-    if (sel) {
+    const podAt = api.pod?.(), at = sel ? sel.disp : podAt && podAt.diedAt == null ? [podAt.rec.x, podAt.rec.y] : null;
+    if (at) {
       const [W, H] = eng.grid;
       g.textAlign = 'right';
       const mm = (v, n) => ((((v % n) + n) % n) * UM_PER_UNIT / 1000).toFixed(2);
       // i18n: the close-up's corner: where the cell is in the world, in millimeters (two spaces between X and Y)
-      g.fillText(tr('spec.view.xy', 'X {x}  Y {y} MM', { x: mm(sel.disp[0], W), y: mm(sel.disp[1], H) }), w - 14, 20);
+      g.fillText(tr('spec.view.xy', 'X {x}  Y {y} MM', { x: mm(at[0], W), y: mm(at[1], H) }), w - 14, 20);
       g.textAlign = 'left';
     }
   }

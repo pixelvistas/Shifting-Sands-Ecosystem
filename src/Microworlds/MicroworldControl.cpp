@@ -149,11 +149,17 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 	// microworld's species are Tidemote's own, drawn up close as the catalogue's organisms (docs/ORGANISMS.md)
 	if (ImGui::CollapsingHeader("Copepods")) {
 		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
-		if (ImGui::SliderInt("Copepods (at most)", &copepods, 0, 4)) send({{"cmd", "copepods"}, {"value", copepods}});
+		if (ImGui::SliderInt("Copepods (at most)", &copepods, 0, 32)) send({{"cmd", "copepods"}, {"value", copepods}});
 		const ofJson pods = on && status.contains("copepods") ? status["copepods"] : ofJson();
-		if (pods.is_object() && pods.contains("n")) {
+		const int inPool = pods.is_object() && pods.contains("n") ? pods["n"].get<int>() : -1;
+		// one more at once, into open water (instead of waiting for a newcomer), while the pool has room
+		ImGui::SameLine();
+		ImGui::BeginDisabled(!on || inPool >= copepods);
+		if (ImGui::Button("Add copepod")) send({{"cmd", "addCopepod"}});
+		ImGui::EndDisabled();
+		if (inPool >= 0) {
 			ImGui::SameLine();
-			ImGui::TextDisabled("%d in the pool", pods["n"].get<int>());
+			ImGui::TextDisabled("%d in the pool", inPool);
 		}
 	}
 
