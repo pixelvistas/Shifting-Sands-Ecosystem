@@ -1316,3 +1316,29 @@ The organisms carried on a hand were laid out in a sunflower spiral about the pa
 
 Not run (the testing rule); the page builds and the copepod pass compiles. The water's colour and rim, the flow's speeds and the spread are first values, untuned.
 
+## 2026-12-20: the hands' shade and how the pool answers it
+
+A hovering hand's shadow takes away the light under it, and the pool responds: producers dim, colonial spheres flee the dark, eaters move in on weakened producers, copepods hide in it.
+
+The shade (`microworld/src/hand.js` `SHADES`, `setShades`; `silthands.js`; `Engine.setSiltShades`)
+- Every hovering hand casts a shade, not only the one followed: up to 8 shade discs (`sim.siltShades`, and `Post.shades` for the drawn shadow), replacing the single `sim.hand.lamp` for SILT's hands (the shade tool's lamp is left dark while SILT's shades are set). Each disc is the palm's, the same disc as its drawn shadow, and its edge is soft over the outer fifth of its radius, as the drawn shadow's.
+- It takes up to 85 % of the light, all of that with the palm 50 mm over the sand, half at 300 mm (linear between, none from 550 mm), from the palm's mean height (`topMm`).
+- It eases in and out with a time constant of 0.1 s, its position following the hand at once, so a sweeping hand casts a moving shadow. The slow responses come from the organisms.
+- The simulation's light (`lightAt` through `lampLight`) is multiplied by what the shades leave (`shadeKeep`), so photosynthesis falls under them; the composite's scene light (`lightPost`) and drawn shadow (`shadeOver`) follow the same discs. The draw module's `sunAt` (the silt's sparkle) still sees only the shade tool's lamp.
+
+Producers (lens, twin jelly cell, colonial sphere, spoked star, glass burr: photo above 0.55)
+- Each producer's drawn brightness follows its photosynthesis under the shades, eased with a time constant of 1.5 s: fully shaded it fades toward 35 % of its lit brightness, and recovers at the same rate. The brightness is kept in the cell's colour, as its luminance against its role's colour (`SHADE_DIM` in `lifeMain`): Tidemote's colour mixes pull the hue as before, and the brightness is set after them. A cell more than 10 % below its lit brightness keeps recovering by this rule after its shade has gone; above that, the mixes restore it as before, so a pool no hand has shaded is drawn as before.
+- Long shade: under a full shade photosynthesis runs at 15 % of its rate. Whether producers then stop growing after about 20 s and the weaker die after about a minute was not checked (the testing rule): it depends on each species' upkeep and the light it had, and `photo` was not changed. [To check on the sandbox: hold a hand low over a mat for a minute.]
+
+Colonial spheres (Volvox): inside a shade (to 1.1 of its radius) a colonial sphere swims straight away from the shade's middle at its full swimming speed (its swim gene's thrust, as a swimmer with no photosynthesis would have; `VOLVOX_FLEE`). Other motile producers keep the shade tool's gentle push out of the shade's edge (`lightSlope`).
+
+Ciliated spheres (eaters): an eater is drawn toward producers within its sensing range that are dimmed by shade (their colour's luminance against their role's colour, 0.9 down to 0.35), with a pull of up to 0.6 of its eating efficiency (`SHADE_LURE` in `senseMain`), so ciliates gather over tens of seconds where a shade was held.
+
+Copepods (`microworld/src/silt/copepod.js`)
+- Shade seeking: a gentle steering force (weight 1.2, wander's 1) up the slope of a smooth darkness about each shade (a Gaussian a shade's radius wide, times its share), felt to about three radii and fading in the middle, so they drift into a hovering hand's shadow and linger. The earlier herding away from hovering hands is removed.
+- Startle: only a hand touching the water within 3 body lengths (plus the contact's radius), or a hand whose palm moves faster than 0.5 m/s within 3 body lengths (plus its radius). The palm's speed is measured between SILT's frames on the page's clock. SILT's frames give the sandbox's extent in projector pixels, not millimetres, so the page assumes a sandbox 1000 mm wide (`SANDBOX_MM` in `main.js`). [Set it to the sandbox's real width.]
+
+Desktop window: the Field Lab's census has a toggle, "Show the light field", that draws the hovering hands' shades over the desktop window's view (both the projector frame and the close-up) as faint cool discs, as strong as the share of the light each takes.
+
+Not run (the testing rule): the page builds and every shader module compiles. `test/copepod.test.js`'s startle test now uses a touching hand, and a new test checks that a slow hovering hand does not startle a copepod and that its shade draws it in; neither was run. The strengths (`VOLVOX_FLEE`, `SHADE_LURE`, `shadeSeek`) are first values.
+

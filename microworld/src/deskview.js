@@ -29,6 +29,9 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
   // them there (the close-up's own glass pass); in mirror mode they blur the mirror themselves (CSS backdrop-filter,
   // body.desk-mirror), since the mirror is a 2D canvas the engine does not draw
   let glass = null, glassNow = { rects: [], sigma: 0 };
+  // the light field drawn over the view (setLight, the Field Lab's toggle): the hovering hands' shades, each where it
+  // takes the light, faint; a 2D canvas over both the mirror and the close-up
+  let light = null, l2d = null, lightDiscs = null;
 
   const grid = () => eng.grid || [1, 1];
   const dpr = () => Math.min(win?.devicePixelRatio || 1, 2);
@@ -51,7 +54,8 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     for (const s of document.querySelectorAll('style, link[rel="stylesheet"]')) doc.head.appendChild(doc.importNode(s, true));
     const st = doc.createElement('style');
     st.textContent = `html, body { /* i18n-ignore (CSS) */ margin: 0; height: 100%; overflow: hidden; background: #000; }
-      #desk-mirror, #desk-view { position: fixed; inset: 0; width: 100%; height: 100%; }
+      #desk-mirror, #desk-view, #desk-light { position: fixed; inset: 0; width: 100%; height: 100%; }
+      #desk-light { pointer-events: none; }
       #desk-loupe { position: fixed; width: ${LOUPE_PX}px; height: ${LOUPE_PX}px; border-radius: 50%; pointer-events: none;
         box-shadow: 0 0 0 1px rgba(236, 228, 234, 0.5), 0 0 24px rgba(0, 0, 0, 0.8); display: none; }
       #desk-bar { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center; z-index: 50;
@@ -65,10 +69,12 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     mirror = doc.createElement('canvas'); mirror.id = 'desk-mirror';
     view = doc.createElement('canvas'); view.id = 'desk-view'; view.style.display = 'none';
     loupe = doc.createElement('canvas'); loupe.id = 'desk-loupe';
+    light = doc.createElement('canvas'); light.id = 'desk-light'; light.style.display = 'none';
     bar = doc.createElement('div'); bar.id = 'desk-bar';
     bar.innerHTML = `<button data-a="fit">${tr('silt.desk.fit', 'Whole sandbox')}</button><button data-a="loupe" aria-pressed="false">${tr('silt.desk.loupe', 'Loupe (L)')}</button><span data-z></span>`;
-    doc.body.append(mirror, view, loupe, bar);
+    doc.body.append(mirror, view, light, loupe, bar);
     m2d = mirror.getContext('2d');
+    l2d = light.getContext('2d');
     vctx = view.getContext('webgpu');
     // (the close-up's glass pass copies out of the view's texture)
     vctx.configure({ ...canvasConfig(), usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
@@ -129,6 +135,26 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
   }
 
   const closeupMode = () => cam.zoom >= MIRROR_MAX;
+  // the light field: each shade a faint cool disc, as strong as the share of the light it takes, its soft edge where
+  // the shade's is (the outer fifth of its radius), and a fine ring at its edge
+  function drawLight(w, h) {
+    if (light.width !== w || light.height !== h) { light.width = w; light.height = h; }
+    l2d.clearRect(0, 0, w, h);
+    const p = ppu();
+    for (const s of lightDiscs) {
+      const x = (s.x - cam.x) * p + w / 2, y = (s.y - cam.y) * p + h / 2, r = s.r * p, a = Math.min(1, s.s / 0.85);
+      if (x + r < 0 || y + r < 0 || x - r > w || y - r > h || r < 1) continue;
+      const g = l2d.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(110, 140, 255, ${0.32 * a})`);
+      g.addColorStop(0.8, `rgba(110, 140, 255, ${0.32 * a})`);
+      g.addColorStop(1, 'rgba(110, 140, 255, 0)');
+      l2d.fillStyle = g;
+      l2d.beginPath(); l2d.arc(x, y, r, 0, 2 * Math.PI); l2d.fill();
+      l2d.strokeStyle = `rgba(160, 180, 255, ${0.5 * a})`;
+      l2d.lineWidth = Math.max(1, dpr());
+      l2d.beginPath(); l2d.arc(x, y, r, 0, 2 * Math.PI); l2d.stroke();
+    }
+  }
 
   return {
     get open() { return !!win && !win.closed; },
@@ -146,6 +172,9 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       return true;
     },
     close() { if (win && !win.closed) win.close(); win = null; },
+    /** The light field shown over the view: the shades [{ x, y, r, s }] (world units; s the share of the light taken), or
+     * null for none. */
+    setLight(discs) { lightDiscs = discs; },
     /** The display changed (HDR, wide color): the window's canvases take the page's new setup. */
     reconfigure() {
       if (!win || win.closed) return;
@@ -194,6 +223,8 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       if (used === 'loupe') { loupe.style.left = `${ptr.x - LOUPE_PX / 2}px`; loupe.style.top = `${ptr.y - LOUPE_PX / 2}px`; }
       // i18n: the desktop window's zoom ({z}, a number); mirror: whether it shows the projector's frame (yes or no)
       bar.querySelector('[data-z]').textContent = tr('silt.desk.zoom', '× {z}{mirror, select, yes { (projector frame)} other {}}', { z: cam.zoom.toFixed(cam.zoom < 10 ? 2 : 0), mirror: zoomed ? 'no' : 'yes' });
+      light.style.display = lightDiscs ? '' : 'none';
+      if (lightDiscs) drawLight(w, h);
       if (zoomed && used === 'view') return;
       // the projector's frame: the main canvas spans the whole sandbox (its view is fixed), so the window's view is a
       // crop of it

@@ -35,6 +35,8 @@ export const SAND_RISE = SAND_FINE + SAND_FINE_HEAD + SAND_FINE_MAX;
 export const THERMAL_BUFFER_WORDS = SAND_RISE + MAX_CELLS;
 // SILT: the hands touching the sand, each a Touch rod (sim.siltRods, src/hand.js's rods)
 export const SILT_RODS = 8;
+// SILT: the hovering hands' shades (sim.siltShades, Post.shades; src/hand.js setShades)
+export const SILT_SHADES = 8;
 // the ice's grains' spacing (world units; iceLook's ICE_GS)
 const ICE_GRAIN = 2.0;
 // The water seen in tiles (TILES × TILES of them over the world, a word a row and a bit a column): which hold ice and
@@ -1285,6 +1287,15 @@ ${scan ? `  let walled = select(JELLY_WALL, 0u, (sortedLite[i].kr & JELLY_PIERCE
         let appetite = select(0.0, select(gFlesh, ${f(K.grazePref)} * gGlint + ${f(K.plantPref)} * gFlesh, (q.kr & (1u << 12u)) != 0u) * eatEff * ${f(K.hunt)}, canHunt && qk != p.kind && (q.kr & walled) == 0u);
         fr += appetite * shape;
         pull = a + appetite;
+        // SILT: an eater (a ciliated sphere) drifts toward producers near it weakened by long shade: a producer's
+        // recent photosynthesis shows as its color dimmed against its species' (shadeDim above)
+        if (!IDLE_HAND && canHunt && gPhoto <= 0.55 && qk != p.kind && (q.kr & (1u << 12u)) != 0u) {
+          let qr = f32((q.kr >> 10u) & 3u);
+          let qc = hsl2rgb(fract(genomes[qk].hue + qr * genomes[qk].roleHue + 1.0), genomes[qk].sat, genomes[qk].lum * (1.0 - 0.08 * qr));
+          let ql = dot(unpack4x8unorm(q.col).rgb, SHADE_LUMA) / max(dot(qc, SHADE_LUMA), 1e-3);
+          let weak = clamp((0.9 - ql) / (0.9 - SHADE_DIM.x), 0.0, 1.0);
+          fr += SHADE_LURE * weak * eatEff * shape;
+        }
       }
       // an animal that is not a hunter swims away from hunters near it, the harder the closer they are
       if ((q.kr & (1u << 14u)) != 0u && qk != p.kind && gFlesh <= 0.5 && gPhoto <= 0.4) { threat = true; fr -= ${f(K.flee)} * min(gSwim, 1.0) * (1.0 - x);${W(`mFl = ${f(K.flee)} * min(gSwim, 1.0) * (1.0 - x);`)} }
@@ -1546,6 +1557,21 @@ ${scan ? `  let walled = select(JELLY_WALL, 0u, (sortedLite[i].kr & JELLY_PIERCE
     let lt = lightSlope(p.pos) * (g.tail.z * ${f(K.phototaxis)} * min(th.perf, 1.0));${W('mPhoto = lt;')}
     taxis += lt;
   }
+  // SILT: a colonial sphere (Volvox, siltOrgOfG) is strongly phototactic: in a hovering hand's shade it swims out of
+  // it, straight away from the shade's middle, at its full swimming speed (its swim gene's, as a swimmer of no
+  // photosynthesis would); other motile producers keep the gentle push above
+  if (!IDLE_HAND && !stranded && g.photo > 0.55 && g.tail.w >= 0.5 && g.adhesion > 0.15 && g.calcify <= 0.0) {
+    var away = vec2f(0.0);
+    for (var k = 0u; k < ${SILT_SHADES}u; k++) {
+      let sh = sim.siltShades[k];
+      if (sh.w <= 0.0) { continue; }
+      let d = handD(p.pos, sh.xy);
+      let c = 1.0 - smoothstep(0.8 * sh.z, 1.1 * sh.z, length(d));
+      away += normalize(d + vec2f(1e-5, 0.0)) * (c * sh.w / ${f(0.85)});
+    }
+    let m = length(away);
+    if (m > 1e-4) { taxis += away / max(m, 1.0) * (g.swim * min(th.perf, 1.0) * VOLVOX_FLEE); }
+  }
   // the hand's ride (docs/hand.md): a ridden cell's will, a velocity the viewer steers it at (hand.more.zw, world
   // units a second: the page's willSpeed, fastest for a swimmer, slower for a cell adrift, slow for an anchored one)
   // that it takes on whatever else drives it, as firmly as hand.ids.z says (none at rest: it goes its own way), none
@@ -1722,6 +1748,21 @@ ${w ? `  if (sub) { bondF += bendOn(i, gr) * ${f(K.growStiff)}; mSwim = select(n
   var gut = (1.0 - unpack4x8unorm(p.col).a) * ${f(K.dungE)};
 ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` : `  { let kc = ${SENSE.kinCol}; if (kc.a > 0.0) { col = mix(col, kc.rgb / kc.a, ${f(K.colorMix)}); } }`}
   col = mix(col, roleColor(*g, role), ${f(K.baseMix)});
+  // SILT: a producer's drawn brightness follows its photosynthesis under the hovering hands' shades, eased over
+  // SHADE_DIM.y seconds: shaded fully it fades toward SHADE_DIM.x of its lit brightness, and recovers at the same rate.
+  // Its brightness is kept as its color's luminance against its role's (the mixes above pull the hue, not this);
+  // nothing changes where no shade has been.
+  if (!IDLE_HAND && g.photo > 0.55) {
+    let rl = max(dot(roleColor(*g, role), SHADE_LUMA), 1e-3);
+    let b0 = clamp(dot(unpack4x8unorm(p.col).rgb, SHADE_LUMA) / rl, 0.0, 1.0);
+    let want = 1.0 - (1.0 - SHADE_DIM.x) * (1.0 - shadeKeep(p.pos)) / ${f(0.85)};
+    // (under a shade, or still well below its lit brightness: above that the mixes above restore it as before)
+    if (want < 0.995 || b0 < 0.9) {
+      let bm = max(dot(col, SHADE_LUMA) / rl, 0.05);
+      let b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / SHADE_DIM.y));
+      col = col / bm * clamp(b1, SHADE_DIM.x, 1.0);
+    }
+  }
 
   let light = lightAt(p.pos);
   // photosynthesis needs minerals: silt within reach. Drifters ride along with their own (depleting)
@@ -1862,6 +1903,8 @@ struct Sim {
   // its radius (siltRodR, four a word; 0: none); zero in Tidemote
   siltRods: array<vec4f, ${SILT_RODS}>,
   siltRodR: array<vec4f, ${SILT_RODS / 4}>,
+  // SILT's hovering hands' shades: each one's center, radius and the share of the light it takes (0: none)
+  siltShades: array<vec4f, ${SILT_SHADES}>,
 };
 // The viewer's hand (docs/hand.md): a local cause the world could have made itself, all zero (its ids NONE) in
 // every headless run. Centers in world units, reaches the radius of a disc (disc).
@@ -2099,12 +2142,39 @@ fn discSlope(d: vec2f, r: f32) -> vec2f {
   let u = clamp((l - 0.94 * r) / (0.06 * r), 0.0, 1.0);
   return -d / max(l, 1e-6) * (6.0 * u * (1.0 - u) / max(0.06 * r, 1e-6));
 }
-${HAND_SHAPES}// The light l at p under the hand's lamp (added) or shade (taken away).
+${HAND_SHAPES}// SILT: a hovering hand's shade (sim.siltShades: center, radius, share taken) at offset d: its cover, 1 inside, easing
+// to 0 over the outer fifth of its radius (the drawn shadow's edge, shadeOver), and that cover's slope
+fn shadeCover(d: vec2f, r: f32) -> f32 { return 1.0 - smoothstep(0.8 * r, r, length(d)); }
+fn shadeSlope(d: vec2f, r: f32) -> vec2f {
+  let l = length(d);
+  let u = clamp((l - 0.8 * r) / (0.2 * r), 0.0, 1.0);
+  return -d / max(l, 1e-6) * (6.0 * u * (1.0 - u) / max(0.2 * r, 1e-6));
+}
+// how hard a colonial sphere swims out of a shade, against a swimmer's own swimming (1: as hard)
+const VOLVOX_FLEE = 1.0;
+// how strongly an eater is drawn to a producer weakened by shade (the dimmer, the more), against its appetite
+const SHADE_LURE = 0.6;
+// a shaded producer's drawn brightness at the least, and how fast it follows its photosynthesis (s); luminance
+const SHADE_DIM = vec2f(0.35, 1.5);
+const SHADE_LUMA = vec3f(0.2126, 0.7152, 0.0722);
+// The share of the light at p the hovering hands' shades leave (1: none there)
+fn shadeKeep(p: vec2f) -> f32 {
+  var k = 1.0;
+  if (IDLE_HAND) { return k; }
+  for (var i = 0u; i < ${SILT_SHADES}u; i++) {
+    let s = sim.siltShades[i];
+    if (s.w > 0.0) { k *= 1.0 - s.w * shadeCover(handD(p, s.xy), s.z); }
+  }
+  return k;
+}
+// The light l at p under the hand's lamp (added) or shade (taken away), and under SILT's hovering hands' shades.
 fn lampLight(p: vec2f, l: f32) -> f32 {
   let lp = sim.hand.lamp;
-  if (IDLE_HAND || lp.w == 0.0) { return l; }
+  if (IDLE_HAND) { return l; }
+  let lk = l * shadeKeep(p);
+  if (lp.w == 0.0) { return lk; }
   let b = lp.w * disc(handD(p, lp.xy), lp.z);
-  return select(l * (1.0 + b), l + b, b > 0.0);
+  return select(lk * (1.0 + b), lk + b, b > 0.0);
 }
 // Whether the needle's stroke this step passes within its half-width of the bond from p to p + d: the bonds it goes
 // through are cut, and no others. (Cutting every bond with a cell within 0.32 of the stroke, a finger drawn past a
@@ -2379,6 +2449,13 @@ fn lightSlope(p: vec2f) -> vec2f {
   // (and up the slope of the hand's lamp, or out of its shade)
   let lp = sim.hand.lamp;
   if (!IDLE_HAND && lp.w != 0.0) { dir += discSlope(handD(p, lp.xy), lp.z) * (0.5 * lp.z * lp.w); }
+  // (and out of SILT's hovering hands' shades, as out of the shade tool's)
+  if (!IDLE_HAND) {
+    for (var i = 0u; i < ${SILT_SHADES}u; i++) {
+      let s = sim.siltShades[i];
+      if (s.w > 0.0) { dir -= shadeSlope(handD(p, s.xy), s.z) * (0.5 * s.z * s.w); }
+    }
+  }
   return dir / max(length(dir), 1.0);
 }
 
@@ -12038,6 +12115,8 @@ struct Post {
   // y how far the most saturated colors reach toward the wide gamut's edge (0 none), z the canvas's primaries (0 sRGB,
   // 1 Display P3); w unused. All zero (a card's own page) is SDR in sRGB.
   display: vec4f,
+  // SILT's hovering hands' shades (sim.siltShades): center, radius, the share of the light taken (0: none)
+  shades: array<vec4f, ${SILT_SHADES}>,
 };
 `;
 
@@ -14595,14 +14674,44 @@ fn lightPassed(wp: vec2f) -> f32 {
 // The light at wp as lifeMain gives it to producers (lightAt): the baseline and the Tide's bands (S, tideAt) by the
 // season, under the sky and any duckweed.
 fn lightPost(wp: vec2f, S: f32) -> f32 {
-  return withLamp((post.ambient + (1.0 - post.ambient) * S * post.season) * lightPassed(wp), lampAt(wp));
+  return withLamp((post.ambient + (1.0 - post.ambient) * S * post.season) * lightPassed(wp), lampAt(wp)) * shadeKeepPost(wp);
+}
+// SILT: the share of the light at wp the hovering hands' shades leave (Post.shades, as the simulation's shadeKeep)
+fn shadeKeepPost(wp: vec2f) -> f32 {
+  var k = 1.0;
+  for (var i = 0u; i < ${SILT_SHADES}u; i++) {
+    let s = post.shades[i];
+    if (s.w <= 0.0) { continue; }
+    var d = wp - s.xy;
+    d -= post.world * round(d / post.world);
+    k *= 1.0 - s.w * (1.0 - smoothstep(0.8 * s.z, s.z, length(d)));
+  }
+  return k;
 }
 fn lampAt(wp: vec2f) -> f32 { return lampOf(wp, post.lamp, post.world); }
 // The hand's shade as it is seen (docs/hand.md): sceneLit dims only what lies under it, and only a little, so
 // everything under its disc (the dark water and murk too) dims to SHADE_SEEN of itself and cools, its edge soft, and a
 // faint pale rim just outside marks its reach. s: its share of full strength (SHADE), a quarter while it hovers.
 const SHADE_SEEN = 0.25;
-fn shadeOver(c: vec3f, wp: vec2f) -> vec3f {
+// (SILT's hands' shades: drawn as strongly as the shade tool hovering, a quarter of its full strength, at the most a
+// shade takes, SHADES.most in src/hand.js)
+const SHADE_DRAWN = 0.25;
+const SHADE_MOST = 0.85;
+fn shadeOver(c0: vec3f, wp: vec2f) -> vec3f {
+  // (SILT: each hovering hand's shade drawn as the shade tool's hovering is, its strength by its share of the most a
+  // shade takes)
+  var c = c0;
+  for (var i = 0u; i < ${SILT_SHADES}u; i++) {
+    let s = post.shades[i];
+    if (s.w <= 0.0) { continue; }
+    var e = wp - s.xy;
+    e -= post.world * round(e / post.world);
+    let v = length(e) / max(s.z, 1e-4);
+    let k = SHADE_DRAWN * s.w / SHADE_MOST;
+    let dk = k * (1.0 - smoothstep(0.8, 1.0, v));
+    let rm = exp(-sqr((v - 1.03) * 16.0)) * k;
+    c = c * mix(vec3f(1.0), vec3f(0.8, 0.9, 1.15) * SHADE_SEEN, dk) + vec3f(0.006, 0.009, 0.014) * rm;
+  }
   let lp = post.lamp;
   if (lp.w >= 0.0) { return c; }
   var d = wp - lp.xy;

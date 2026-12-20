@@ -45,6 +45,13 @@ const EASE = { lamp: [0.35, 0.3], stage: [0.25, 0.25], dip: [0.3, 0.08] };
 // sends a ring wave out from it.
 const WAKE = { n: 20, every: 0.1, life: 1.2, couple: 0.6, max: 8, turn: 1.5 };
 const NONE = 0xffffffff;
+// SILT: the shade every hovering hand casts (setShades): at most SHADES.n; it takes up to SHADES.most of the light
+// under it, all of that with the palm SHADES.full mm over the sand, half at SHADES.half mm (and none from twice that
+// less the full height), easing in and out with time constant SHADES.ease (real seconds), so a hand swept across the
+// sand casts a moving shadow; its disc is the palm's, as the drawn shadow's
+export const SHADES = { n: 8, most: 0.85, full: 50, half: 300, ease: 0.1 };
+/** The share of the light a hand's shade takes with its palm mm over the sand. */
+export const shadeOf = (mm) => SHADES.most * Math.min(1, Math.max(0, 1 - 0.5 * (Math.max(0, mm) - SHADES.full) / (SHADES.half - SHADES.full)));
 
 /**
  * words, ids: the engine's hand words (eng.hand, eng.handU), which update() writes; drops: the engine's raindrop
@@ -68,6 +75,10 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
     // SILT: the hands touching the sand, each a rod of its own (rods), by SILT's id for the hand: { at, from, r, dip,
     // wake, stroke }; and the size of the wake's eddies (the largest rod's that left one)
     rods: new Map(), eddyR: 0,
+    // SILT: the hovering hands' shades, by SILT's id for the hand: { x, y, r, v (the share taken now), to }; while any
+    // is set (shadesOn), the shade tool's single lamp is left dark; their words for the engine (shadeWords: x, y,
+    // radius, share, SHADES.n of them)
+    shades: new Map(), shadesOn: false, shadeWords: new Float32Array(4 * SHADES.n),
     lamp: { x: 0, y: 0, r: reach, v: 0 }, stage: { x: 0, y: 0, r: reach, v: 0 },
     // the ridden cell and where it is steered: [x, y, strength]; the pipette's draw: [x, y, reach, speed] (the page's)
     rider: NONE, will: null, suck: null,
@@ -93,7 +104,7 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
     /** A world begun or put in place: its record of acts (kept with it), nothing of the last world's still acting. */
     reset(acts = []) {
       h.up(); h.acts = acts; h.rider = NONE; h.will = null; h.suck = null;
-      h.lamp.v = h.stage.v = h.dip = 0; h.eddies = []; h.rods.clear();
+      h.lamp.v = h.stage.v = h.dip = 0; h.eddies = []; h.rods.clear(); h.shades.clear(); h.shadeWords.fill(0);
     },
     /** The tool in hand (an id of TOOLS); taking one lets go of the last. */
     set(id, t) { h.up(t); h.tool = toolOf(id).id; },
@@ -136,6 +147,18 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
       for (const id of [...h.rods.keys()]) if (!seen.has(id)) h.rods.delete(id);
     },
     /** SILT: the rods as the engine takes them (eng.setSiltRods): { x, y, fx, fy, r }. */
+    /** SILT: the hovering hands' shades: [{ id, x, y, r, mm (the palm's height over the sand) }]; those not named fade. */
+    setShades(list) {
+      h.shadesOn = true;
+      const seen = new Set();
+      for (const q of list) {
+        seen.add(q.id);
+        const o = h.shades.get(q.id) || { v: 0 };
+        Object.assign(o, { x: q.x, y: q.y, r: q.r, to: shadeOf(q.mm) });
+        h.shades.set(q.id, o);
+      }
+      for (const [id, o] of h.shades) if (!seen.has(id)) o.to = 0;
+    },
     rodWords() {
       return [...h.rods.values()].filter((o) => o.dip > 0).map((o) => ({ x: o.at[0], y: o.at[1], fx: o.from[0], fy: o.from[1], r: o.r * Math.sqrt(o.dip) }));
     },
@@ -159,7 +182,14 @@ export function createHand(words, ids, { reach = REACH.def, drops }) {
       const p = h.held ? h.last : h.at, tl = h.tool;
       // (over the world a little of the tool, pressed all of it; it goes where the pointer goes, and with it)
       const s = !p ? 0 : h.held ? 1 : HOVER;
-      const lampTo = tl === 'lamp' ? LAMP * s : tl === 'shade' ? -SHADE * s : 0;
+      const lampTo = tl === 'lamp' ? LAMP * s : tl === 'shade' && !h.shadesOn ? -SHADE * s : 0;
+      // (SILT: each hovering hand's shade eased toward its share; gone once faded; the strongest SHADES.n written)
+      for (const [id, o] of h.shades) {
+        o.v += (o.to - o.v) * (1 - Math.exp(-dt / SHADES.ease));
+        if (o.to === 0 && o.v < 1e-3) h.shades.delete(id);
+      }
+      h.shadeWords.fill(0);
+      [...h.shades.values()].sort((a, b) => b.v - a.v).slice(0, SHADES.n).forEach((o, k) => h.shadeWords.set([o.x, o.y, o.r, o.v], 4 * k));
       const stageTo = tl === 'warm' ? s : tl === 'cold' ? -s : 0;
       // (a lamp lit where a shade was, or the reverse, starts afresh)
       if (lampTo && Math.sign(lampTo) !== Math.sign(h.lamp.v)) h.lamp.v = 0;

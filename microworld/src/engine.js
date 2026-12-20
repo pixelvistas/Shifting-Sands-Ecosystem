@@ -1,5 +1,5 @@
 import {
-  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_RODS, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
+  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_RODS, SILT_SHADES, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
   MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
@@ -30,7 +30,9 @@ const POST_FOCUS = POST_EDGE + 4;
 // then the display (Post.display: Engine.display, docs/hdr.md)
 export const POST_DISPLAY = POST_FOCUS + 4;
 // the post uniforms' floats (struct Post)
-export const POST_WORDS = POST_DISPLAY + 4;
+// then SILT's hovering hands' shades (Post.shades: SILT_SHADES discs, as sim.siltShades)
+const POST_SHADES = POST_DISPLAY + 4;
+export const POST_WORDS = POST_SHADES + 4 * SILT_SHADES;
 // how much slower than the focal plane each of the murk's layers pans (MUD_DEPTH in POST_WGSL)
 const MUD_DEPTH = [0.93, 0.85, 0.76];
 
@@ -66,8 +68,9 @@ const mix = (a, b, t) => a + (b - a) * t;
 const SIM_STRIDE = 1792;
 // the Sim uniform's size (simWGSL): Tidemote's 912 bytes, then SILT's copepods (pods, POD_MAX of them) and rods
 // (siltRods, siltRodR); 1584 bytes with 32 copepods, well inside a uniform buffer
-const SIM_BYTES = 912 + 16 * POD_MAX + 16 * SILT_RODS + 4 * SILT_RODS;
-const SIM_PODS_AT = 228, SIM_RODS_AT = SIM_PODS_AT + 4 * POD_MAX;
+// (and SILT's hovering hands' shades, sim.siltShades: SILT_SHADES discs)
+const SIM_BYTES = 912 + 16 * POD_MAX + 16 * SILT_RODS + 4 * SILT_RODS + 16 * SILT_SHADES;
+const SIM_PODS_AT = 228, SIM_RODS_AT = SIM_PODS_AT + 4 * POD_MAX, SIM_SHADES_AT = SIM_RODS_AT + 5 * SILT_RODS;
 // the largest sprite radius, in pixels, splatted rather than drawn as a quad (splatMain)
 const SPLAT_PX = 1.6;
 // the shape atlas's tiles (texels a side) and tiles a row (SHAPE_TILE, SHAPE_COLS in DRAW_WGSL); the species slots a
@@ -337,6 +340,9 @@ class Engine {
     // SILT's hands touching the sand, each a Touch rod (sim.siltRods: center, where it was when the world last
     // stepped; sim.siltRodR: radius), set by the page (setSiltRods); zero in Tidemote
     this.siltRods = new Float32Array(5 * SILT_RODS);
+    // SILT's hovering hands' shades (sim.siltShades, Post.shades: center, radius, the share of the light taken), set by
+    // the page (setSiltShades); zero in Tidemote
+    this.siltShades = new Float32Array(4 * SILT_SHADES);
     // the viewer's hand (docs/hand.md; the page's src/hand.js sets it): Hand in simWGSL, its words as floats and
     // as ids. Zero, its ids NONE, in every headless run.
     this.hand = new Float32Array(116);
@@ -2340,6 +2346,7 @@ class Engine {
     u[224] = Math.floor(this.simTime / SIM_CLOCK) >>> 0;
     f.set(this.pods, SIM_PODS_AT);
     f.set(this.siltRods, SIM_RODS_AT);
+    f.set(this.siltShades, SIM_SHADES_AT);
     // the needle pricks once
     this.handU[20] = 0xffffffff;
   }
@@ -2468,6 +2475,7 @@ class Engine {
     if (f[H + 3] !== 0 || f[H + 16] > 0 || f[H + 17] > 0 || u[H + 21] !== 0xffffffff || f[H + 26] > 0 || f[H + 30] !== 0 || f[H + 31] !== 0 || f[H + 32] > 0) return false;
     if (f[64] < 1) return false;
     for (let k = 0; k < SILT_RODS; k++) if (this.siltRods[4 * SILT_RODS + k] > 0) return false;
+    for (let k = 0; k < SILT_SHADES; k++) if (this.siltShades[4 * k + 3] > 0) return false;
     for (let k = 0; k < 4; k++) {
       const age = f[7] - f[82 + 4 * k];
       if (f[83 + 4 * k] > 0 && age > -0.05 && age < this.K.dropLife + 0.05) return false;
@@ -2876,6 +2884,8 @@ class Engine {
    * SILT: the hands touching the sand as Touch rods (src/hand.js, rods): rods is { x, y, fx, fy, r } (its center, where
    * it was when the world last stepped, its radius; world units), at most SILT_RODS.
    */
+  /** SILT: the hovering hands' shades (hand.shadeWords: x, y, radius, the share of the light taken; SILT_SHADES). */
+  setSiltShades(words) { this.siltShades.set(words.subarray(0, 4 * SILT_SHADES)); }
   setSiltRods(rods) {
     const a = this.siltRods;
     a.fill(0);
@@ -3964,10 +3974,11 @@ class Engine {
     pd.set(this.focusAt, POST_FOCUS);
     pd.set(this.look, POST_LOOK);
     const dsp = this.display;
+    pd.set(this.siltShades, POST_SHADES);
     pd[POST_DISPLAY] = dsp.peak; pd[POST_DISPLAY + 1] = dsp.p3 ? dsp.wide : 0; pd[POST_DISPLAY + 2] = dsp.p3 ? 1 : 0;
     // (a card's portrait, the close-up not live, reads its own copy: the look whole, the suspension shown, in SDR's
     // sRGB whatever the display, as a PNG holds it; the live close-up the main view's)
-    if (specimen && specimen.target && !specimen.live) d.queue.writeBuffer(this.b.postPlain, 0, Float32Array.from(pd).fill(1, 3, 4).fill(0, POST_DISPLAY, POST_DISPLAY + 4));
+    if (specimen && specimen.target && !specimen.live) d.queue.writeBuffer(this.b.postPlain, 0, Float32Array.from(pd).fill(1, 3, 4).fill(0, POST_DISPLAY, POST_WORDS));
     if (this.fxFade.look < 1) pd.set(this.look.map((v) => v * this.fxFade.look), POST_LOOK);
     d.queue.writeBuffer(this.b.post, 0, pd);
     if (specimen && specimen.target && specimen.live) d.queue.writeBuffer(this.b.postPlain, 0, pd);

@@ -49,14 +49,14 @@ test('it turns before the shore and never crosses it', () => {
   for (let k = 0; k < 20 * 60; k++) { c.tick(1 / 60); assert.ok(q.x < 30, 'never on dry sand'); }
 });
 
-test('a hand near it startles it: a smooth fast turn, then an escape hop away', () => {
+test('a hand touching the water near it startles it: a smooth fast turn, then an escape hop away', () => {
   const c = pool();
   c.setLimit(1);
   c.reset(() => [15, 10]);
   const q = c.list[0];
   q.t = -100; // not due to hop on its own
   q.heading = Math.PI; q.cx = -POD.cruise * q.len; q.cy = 0; // facing the hand
-  const hand = [{ x: q.x - 0.3, y: q.y, r: 0.2, mm: 40 }];
+  const hand = [{ x: q.x - 0.3, y: q.y, r: 0.2, touch: true }];
   c.tick(1 / 60, hand);
   assert.ok(q.flee, 'startled');
   assert.equal(q.burst, 0, 'not yet: it turns first');
@@ -68,6 +68,18 @@ test('a hand near it startles it: a smooth fast turn, then an escape hop away', 
     h0 = q.heading;
   }
   assert.ok(q.x - x0 > POD.escape[0] * q.len * 0.6, `an escape hop away (${(q.x - x0) / q.len} lengths)`);
+});
+
+test('a slow hovering hand does not startle it; its shade draws it in', () => {
+  const c = pool();
+  c.setLimit(1);
+  c.reset(() => [15, 10]);
+  const q = c.list[0];
+  q.t = -100;
+  const hand = [{ x: q.x - 3, y: q.y, r: 1, touch: false, fast: false }], shade = [{ x: q.x - 3, y: q.y, r: 1.5, s: 0.85 }];
+  const d0 = Math.hypot(q.x - shade[0].x, q.y - shade[0].y);
+  for (let k = 0; k < 10 * 60; k++) { c.tick(1 / 60, hand, shade); assert.ok(!q.flee, 'never startled'); q.t = Math.min(q.t, -1); }
+  assert.ok(Math.hypot(q.x - shade[0].x, q.y - shade[0].y) < d0, 'drawn toward the shade');
 });
 
 test('it steers toward sensed prey and gains energy by meals', () => {

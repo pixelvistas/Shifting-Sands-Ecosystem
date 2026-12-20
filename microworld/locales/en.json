@@ -135,6 +135,7 @@
   "census.ever": "Ever",
   "census.depth": "Depth",
   "census.copepods": "Copepods",
+  "census.light-field": "Show the light field (where hands' shade reduces the light)",
   "census.chart-heading": "Living cells by species",
   "census.chart.aria": "Living cells by species over time",
   "census.log-heading": "Log",

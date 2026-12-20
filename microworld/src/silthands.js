@@ -7,7 +7,8 @@
 //
 // One hand at a time is followed for the rest (Tidemote's hand words hold one tool):
 //
-// - hovering over the sand: the shade, under the palm, the hand's size;
+// - hovering over the sand: the shade, under the palm, the hand's size; every hovering hand casts one, not only the one
+//   followed (hand.setShades: up to 8, each taking more of the light the lower the palm);
 // - touching the water and lifting away: the pipette draws up the organisms about the touch, from farther and faster
 //   the longer the hand stayed in, at the place it left;
 // - what it drew up is carried on the hand while it is in the air (drawn at the palm, which is where the projector's
@@ -55,6 +56,8 @@ export function createSiltHands(api) {
       // (its contact with the sand: the rod, as wide as it)
       contact: [cx(a.contactX, gw), cx(a.contactY, gh)], cr: Math.max(api.minReach, a.contactR * gw),
       leaving: Math.min(a.palmX, a.palmY, 1 - a.palmX, 1 - a.palmY) < HANDS.edge,
+      // (the palm's mean height over the sand, mm: its shade's strength)
+      topMm: Number.isFinite(a.topMm) ? a.topMm : a.tipMm,
     };
   }
   // the hand to follow when none is: the one touching lowest, else the largest
@@ -89,6 +92,8 @@ export function createSiltHands(api) {
       // nor draws them up again until it has lifted)
       const keep = mode === 'release' || mode === 'after' ? (cur ? cur.id : carryId) : null;
       hand.setRods(hs.filter((x) => x.touching && x.id !== keep).map((x) => ({ id: x.id, x: x.contact[0], y: x.contact[1], r: x.cr })));
+      // every hand hovering over the sand casts a shade, its disc the palm's (the drawn shadow's), stronger the lower
+      hand.setShades(hs.filter((x) => !x.touching).map((x) => ({ id: x.id, x: x.palm[0], y: x.palm[1], r: x.r, mm: x.topMm })));
       switch (mode) {
         case 'draw':
           // (the pipette draws at the place the hand left, then what it took is carried)

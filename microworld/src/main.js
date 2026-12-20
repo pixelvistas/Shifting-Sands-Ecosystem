@@ -32,7 +32,7 @@ import { Director } from './director.js';
 import { Notes } from './notes.js';
 import { createNoteView } from './noteview.js';
 import { NoteCanvas } from './gpunotes.js';
-import { createCopepods, podLooks, podClouds, podRecord, GENES } from './silt/copepod.js';
+import { createCopepods, podLooks, podClouds, podRecord, GENES, POD } from './silt/copepod.js';
 import { createChronicler, watchMap, durWords } from './chronicler.js';
 import { earned, reached, worthy, worldFacts, createPacer, PACE, EVENT_BITS } from './achievements.js';
 import { createCards, strangerCard, PORTRAIT_BOX, PORTRAIT_SHOWN, CARD_SCALE, CARD_W, CARD_H } from './card.js';
@@ -4700,14 +4700,36 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     }
     return null;
   }
-  // the hands over the sand, as the copepods meet them: each one's palm and fingertip, in world units
+  // the hands over the sand, as the copepods meet them: each one's palm, in world units, and whether it moves fast
+  // (faster than POD.startleSpeed, its palm's speed frame to frame in real time), and the contact of each touching the
+  // water. SANDBOX_MM: the sandbox's width in mm, for the hands' speed (SILT's frames give its extent in projector
+  // pixels) [an assumed width: set it to the sandbox's]
+  const SANDBOX_MM = 1000;
+  const podSeen = new Map(); // a hand's id: its palm (world units) and when (ms), for its speed
   function podHands() {
-    const g = eng.grid, out = [];
+    const g = eng.grid, out = [], now = performance.now();
     if (!g) return out;
+    const mPerUnit = SANDBOX_MM / 1000 / g[0];
     for (const h of sand.hands || []) {
-      out.push({ x: h.palmX * g[0], y: h.palmY * g[1], r: h.radius * g[0], mm: Number.isFinite(h.topMm) ? h.topMm : 0 });
-      out.push({ x: h.tipX * g[0], y: h.tipY * g[1], r: 0, mm: Number.isFinite(h.tipMm) ? h.tipMm : 0 });
+      const x = h.palmX * g[0], y = h.palmY * g[1], was = podSeen.get(h.id);
+      const dt = was ? (now - was.t) / 1000 : 0;
+      let v = was ? was.v : 0;
+      // (over the time since its palm last moved: SILT's frames come slower than the page's)
+      if (was && (x !== was.x || y !== was.y || dt > 0.25) && dt > 0.01) { v = (Math.hypot(x - was.x, y - was.y) * mPerUnit) / dt; podSeen.set(h.id, { x, y, t: now, v }); }
+      else if (!was) podSeen.set(h.id, { x, y, t: now, v: 0 });
+      out.push({ x, y, r: h.radius * g[0], touch: false, fast: v > POD.startleSpeed });
+      if (h.touching) {
+        const cx = h.contactX * g[0], cy = h.contactY * g[1];
+        if (siltWet(cx, cy)) out.push({ x: cx, y: cy, r: h.contactR * g[0], touch: true, fast: false });
+      }
     }
+    for (const [id, o] of podSeen) if (now - o.t > 2000) podSeen.delete(id);
+    return out;
+  }
+  // the hovering hands' shades as the copepods feel them (the hand's eased shades, hand.shadeWords)
+  function podShades() {
+    const w = hand.shadeWords, out = [];
+    for (let k = 0; k < w.length; k += 4) if (w[k + 3] > 0) out.push({ x: w[k], y: w[k + 1], r: w[k + 2], s: w[k + 3] });
     return out;
   }
   // the Field Lab's Copepods line: how many live and their average energy, a few times a second
@@ -4741,7 +4763,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   function podTick(dt) {
     if (!copepods || !eng.grid || !eng.relief) return;
     if (podGen !== eng.worldGeneration) { podGen = eng.worldGeneration; copepods.reset(() => podSpot(false)); }
-    copepods.tick(dt, podHands());
+    copepods.tick(dt, podHands(), podShades());
     eng.setPods(copepods.slots());
   }
   if (SILT) {
@@ -7742,7 +7764,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       hand.slop = NEEDLE.slopPx / cssPPU();
       hand.update(fdt / 1000, eng.simTime);
       // (SILT: every hand touching the sand is a rod of its own)
-      if (SILT) eng.setSiltRods(hand.rodWords());
+      if (SILT) { eng.setSiltRods(hand.rodWords()); eng.setSiltShades(hand.shadeWords); }
       hearHand(R, fdt / 1000);
       showInstrument(R, fdt / 1000);
       if (SILT) drawCarry(); else drawBore(R, fdt);
@@ -7812,6 +7834,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // (SILT: the desktop window shows this frame, or its close-up; SILT's window hears how the world is)
       if (SILT) siltTick(now);
       if (deskView) {
+        // (the Field Lab's light field: the hovering hands' shades, over the desktop window's view)
+        deskView.setLight($('silt-light')?.checked ? podShades() : null);
         deskView.present();
         if (!deskTried && state.phase === 'running' && introHidden) { deskTried = true; if (deskView.show(['spec', 'lab'])) lab.open('census'); }
       }

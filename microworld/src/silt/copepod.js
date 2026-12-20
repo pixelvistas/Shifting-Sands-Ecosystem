@@ -16,14 +16,16 @@
 // - Wander: a target on a circle projected ahead of it, moved round the circle by a small random jitter each step,
 //   steered toward; smooth meandering curves.
 // - Seek: toward the prey it senses (the centroid of their offsets from its mouth).
-// - Herd: away from hands hovering low over the sand near it, more strongly the nearer they are.
+// - Shade: toward the darkness under a hovering hand (the slope of the hands' shade, felt a little beyond its edge), gently,
+//   so it drifts into a hovering hand's shadow and lingers there while it stays.
 // - Shore: it looks ahead along its heading; where the way ahead would cross dry sand it steers toward the nearest way
 //   that stays wet, before it reaches the shore. A step that would cross onto dry sand is not taken.
 // - Separation: away from other copepods within a few body lengths.
 // - Hops: every so often a burst of thrust along its current heading, dying away as exp(-t/tau), while the steering
 //   goes on turning it: no change of direction at hop time. A hop that would land on dry sand is shortened or waits.
-// - Startle: a hand close and low over the sand is an escape hop away from it: the heading turns fast (but smoothly)
-//   toward the escape, and the burst fires once it points nearly there.
+// - Startle: a hand touching the water near it, or moving faster than POD.startleSpeed near it, is an escape hop away
+//   from it: the heading turns fast (but smoothly) toward the escape, and the burst fires once it points nearly there.
+//   A slow hovering hand does not startle it: its shade draws it in.
 // - Stranded (the sand under it raised above the water), it steers toward the nearest water, and dies if it finds none.
 // - It spends energy by the second and gains it by meals; well fed, it lays a young one beside it at a hop while the
 //   pool holds fewer than its limit; starved, it dies. While the pool has room and none is left, one comes in from the
@@ -76,8 +78,8 @@ export const POD = {
   wanderJitter: 2.5,  // rad/√s: how far the wander target moves round the circle (a random walk)
   seek: 1.5,          // the prey's weight (wander's is 1)
   seekSpeed: 1.6,     // its cruise toward prey, times cruise
-  herd: 6,            // L: a low hand within this (plus its own size) herds it away
-  herdWeight: 2,      // herding's weight at the hand's edge (it grows toward the hand)
+  shadeSeek: 1.2,     // the pull toward a hovering hand's shade (wander's is 1): gentle, so it drifts in and lingers
+  shadeReach: 2,      // how far beyond a shade it feels it, in the shade's radii
   shoreLook: 3,       // L: how far ahead it looks for dry sand (plus how far a burst still carries it)
   shoreWeight: 4,     // the shore's weight
   separate: 2.5,      // L: other copepods within this push it away
@@ -95,8 +97,8 @@ export const POD = {
   tau: 0.09,          // s: how fast a hop's thrust dies away (exponential), at a thrust gene of 0.5
   rest: [0.5, 2],     // s between hops while hungry (sated: twice as long)
   aimed: 0.6,         // rad: an escape fires once its heading is this near the escape's way
-  startle: 3,         // a hand within this many lengths (plus its own size) startles it
-  startleMm: 150,     // ... while lower than this over the sand (and herds it, farther out)
+  startle: 3,         // a hand touching the water, or moving fast, within this many lengths (plus its size) startles it
+  startleSpeed: 0.5,  // m/s: a hand moving faster than this is moving fast
   refractory: 0.4,    // s after an escape before it startles again
   // life
   drain: 1 / 150,     // energy a second (starved from full in 2.5 minutes)
@@ -205,7 +207,7 @@ export function createCopepods(env) {
 
   // The summed steering force on q (world units/s²), limited to POD.force: [fx, fy]; and the escape's way, when a
   // hand startles it
-  function steer(q, hands, dt) {
+  function steer(q, hands, dt, shades) {
     const L = q.len, cruise = POD.cruise * L;
     const hx = Math.cos(q.heading), hy = Math.sin(q.heading);
     let fx = 0, fy = 0;
@@ -222,12 +224,17 @@ export function createCopepods(env) {
     toward(hx * POD.wanderDist * L + Math.cos(wa) * POD.wanderR * L, hy * POD.wanderDist * L + Math.sin(wa) * POD.wanderR * L, cruise, 1);
     // seek the prey it senses
     if (q.sense) toward(q.sense[0], q.sense[1], cruise * POD.seekSpeed, POD.seek);
-    // herd away from low hands near it, more strongly the nearer
-    for (const h of hands) {
-      if (!(h.mm < POD.startleMm)) continue;
-      const dx = q.x - h.x, dy = q.y - h.y, d = Math.hypot(dx, dy), R = POD.herd * L + h.r;
-      if (d < R) toward(dx, dy, POD.cruiseMax * L, POD.herdWeight * (1 + 2 * (1 - d / R)));
+    // toward the hovering hands' shade: up the slope of a smooth darkness about each (a Gaussian a shade's radius wide,
+    // times the share of the light it takes), so it is felt a little beyond the edge and fades to nothing in the middle
+    let gx = 0, gy = 0;
+    for (const s of shades) {
+      const dx = s.x - q.x, dy = s.y - q.y, d2 = dx * dx + dy * dy, R = s.r;
+      if (d2 > (POD.shadeReach * 1.5 * R) ** 2) continue;
+      const w = s.s * Math.exp(-d2 / (2 * R * R));
+      gx += w * dx / R; gy += w * dy / R;
     }
+    const gm = Math.hypot(gx, gy);
+    if (gm > 1e-6) toward(gx, gy, cruise, POD.shadeSeek * Math.min(1, gm / 0.5));
     // separation from other copepods
     for (const o of pods) {
       if (o === q) continue;
@@ -292,9 +299,11 @@ export function createCopepods(env) {
       });
     },
     /**
-     * Simulated seconds dt (0: paused). hands: [{ x, y, r, mm }] in world units, mm their height over the sand.
+     * Simulated seconds dt (0: paused). hands: [{ x, y, r, touch, fast }] in world units: each hand's palm (fast: moving
+     * faster than POD.startleSpeed) and the contact of each touching the water (touch); shades: the hovering hands'
+     * shades, [{ x, y, r, s (the share of the light taken) }].
      */
-    tick(dt, hands = []) {
+    tick(dt, hands = [], shades = []) {
       if (!(dt > 0)) return;
       const born = [];
       const [W, H] = env.world();
@@ -312,9 +321,10 @@ export function createCopepods(env) {
         const wet = env.wetAt(q.x, q.y);
         q.dry = wet ? 0 : q.dry + dt;
 
-        // a startle: a hand close and low over the sand; the escape's way, away from it (fired below once aimed)
+        // a startle: a hand touching the water near it, or moving fast near it; the escape's way, away from it (fired
+        // below once aimed)
         if (q.calm <= 0 && !q.flee && wet) {
-          const h = hands.find((h) => h.mm < POD.startleMm && Math.hypot(q.x - h.x, q.y - h.y) < POD.startle * L + h.r);
+          const h = hands.find((h) => (h.touch || h.fast) && Math.hypot(q.x - h.x, q.y - h.y) < POD.startle * L + h.r);
           if (h) {
             const away = Math.atan2(q.y - h.y, q.x - h.x) + (rng() - 0.5) * 0.6;
             const d = q.tr.escape * (1 + POD.escapeJitter * (2 * rng() - 1)) * L;
@@ -341,7 +351,7 @@ export function createCopepods(env) {
         }
 
         // the steering forces turn the cruising velocity; the heading follows it within the largest turn rate
-        const [fx, fy] = steer(q, hands, dt);
+        const [fx, fy] = steer(q, hands, dt, shades);
         let cx = q.cx + fx * dt, cy = q.cy + fy * dt;
         const want = q.flee ? q.flee.a : Math.atan2(cy, cx);
         const rate = q.flee ? POD.escapeTurn : POD.turnRate;
