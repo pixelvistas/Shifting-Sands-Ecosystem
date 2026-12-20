@@ -11,6 +11,7 @@ import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
 import { createDeskView } from './deskview.js';
 import { createSiltConsole, CONSOLE_CSS } from './silt/console.js';
 import { createPoolPanel, POOL_CSS } from './silt/poolpanel.js';
+import { createSetup, SETUP_CSS, applySandColour } from './silt/setup.js';
 import { createSiltHands } from './silthands.js';
 import { createDrop } from './silt/drop.js';
 import { createLab } from './lab.js';
@@ -1073,7 +1074,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   let savedSim = null;
   // SILT's sandbox (src/sand.js): the aspect of the sandbox the world spans (null: none connected, the window's), and
   // the world generation seeded with it
-  const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [], mm: null };
+  const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [], mm: null, last: null };
   // SILT's hands as the world's hand (src/silthands.js), made with the pipette's functions below
   let siltHands = null;
   // SILT's copepods (src/silt/copepod.js): the catalogue's one animal, and the world they were placed in
@@ -1189,6 +1190,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         sand.aspect = f.extent[0] / f.extent[1];
         sand.hands = f.hands;
         sand.mm = f.mm;
+        sand.last = f;
         if (!eng.grid || !eng.count) return;
         siltHands?.frame(f.hands, performance.now() / 1000);
         const off = Math.abs(Math.log(eng.grid[0] / eng.grid[1] / sand.aspect));
@@ -3240,10 +3242,11 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // the window's frame: SILT's tabs and status bar (src/silt/console.js)
     onBuild: (doc) => {
       const st = doc.createElement('style');
-      st.textContent = CONSOLE_CSS + POOL_CSS;
+      st.textContent = CONSOLE_CSS + POOL_CSS + SETUP_CSS;
       doc.head.appendChild(st);
       siltConsole?.mount(doc);
       poolPanel?.mount(doc);
+      siltSetup?.mount(doc);
     },
     onTool: (t) => siltToolEvent(t),
   }) : null;
@@ -3256,6 +3259,11 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (id === 'pool') poolPanel?.shown();
     else { poolPanel?.left(); deskView.setTool(null); }
   }
+  // the Setup tab (src/silt/setup.js): the guide through the Kinect, the sand area, the projector, the water, the colour
+  // on the sand and the start
+  const siltSetup = siltConsole ? createSetup({ console: siltConsole, sandFrame: () => sand.last }) : null;
+  // the projector's image corrected for the sand's colour (SILT keeps the settings: colour.*)
+  siltConsole?.listen((what) => { if (what === 'values') applySandColour(document, canvas, siltConsole.state.values); });
   // the Pool tab (src/silt/poolpanel.js): SILT's former Microworld window, its commands through siltCommand
   const poolPanel = siltConsole ? createPoolPanel({
     console: siltConsole, command: siltCommand, worldStatus: siltStatus,
@@ -7889,7 +7897,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         split,
       });
       // (SILT: the desktop window shows this frame, or its close-up; SILT's window hears how the world is)
-      if (SILT) { siltTick(now); siltConsole?.tick(); siltToolTick(now); poolPanel?.tick(now); }
+      if (SILT) { siltTick(now); siltConsole?.tick(); siltToolTick(now); poolPanel?.tick(now); if (siltConsole?.tab === 'setup') siltSetup?.tick(); }
       if (deskView) {
         // (the Field Lab's light field: the hovering hands' shades, over the desktop window's view)
         deskView.setLight($('silt-light')?.checked ? podShades() : null);
