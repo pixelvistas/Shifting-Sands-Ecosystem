@@ -13,10 +13,10 @@ under the GNU General Public License, version 2 or later (see COPYING).
 namespace {
 // The frame's layout: microworld/src/sand.js
 const uint32_t Magic = 0x544c4953u;   // 'SILT'
-const uint16_t Version = 3, KindFrame = 1;
+const uint16_t Version = 4, KindFrame = 1;
 // per hand: id, tip x, y, tip height, palm x, y, radius, top height, touching, contact x, y, contact radius
 const size_t HandFloats = 12;
-const size_t HeadBytes = 32;
+const size_t HeadBytes = 40;
 
 template <typename T> void put(std::vector<uint8_t>& out, size_t at, T v) { std::memcpy(out.data() + at, &v, sizeof(T)); }
 }
@@ -145,6 +145,8 @@ void SandBridge::send(float minMm, float maxMm, glm::vec2 extent)
 	put(out, 20, extent.y);
 	put(out, 24, params.water);
 	put(out, 28, (uint32_t)nh);
+	put(out, 32, sizeMm.x);  // the sandbox's real size (mm), 0 when unknown
+	put(out, 36, sizeMm.y);
 	const float inv = 1.0f / (maxMm - minMm);
 	float* heights = reinterpret_cast<float*>(out.data() + HeadBytes);
 	for (size_t i = 0; i < n; ++i) heights[i] = ofClamp((floor[i] - minMm) * inv, 0.0f, 1.0f);

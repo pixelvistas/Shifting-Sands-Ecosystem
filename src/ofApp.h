@@ -94,6 +94,8 @@ private:
 	bool waterDefaultPending = true; // the default water level is to be set from the sand's next frame
 	bool lastSandFromKinect = false;
 	float lastSandMinMm = 0, lastSandMaxMm = 0;
+	ofRectangle sandSizeRoi;  // the ROI and base plane the sandbox's size (mm) was last computed from
+	ofVec4f sandSizePlane;
 	static constexpr float WaterAboveMedianMm = 10.0f;  // the default water: the sand's median height plus this
 	static constexpr float SculptRadiusMm = 40.0f;      // the test sandbox's brush
 	static constexpr float SculptRateMmPerS = 60.0f;    // how fast it raises or digs at its centre

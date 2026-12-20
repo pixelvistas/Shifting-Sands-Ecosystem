@@ -73,6 +73,9 @@ public:
 	// detectHands: false for a surface with no hands in it (the test sandbox, sculpted with the mouse), whose every
 	// change is sand: it reaches the floor once it settles, never held back as a hand.
 	void submit(const std::vector<float>& rawMm, float minMm, float maxMm, glm::vec2 extent, double nowSeconds, bool detectHands = true);
+	// The sandbox's real width and height in millimetres, sent with every frame (0, 0: unknown).
+	void setSizeMm(glm::vec2 mm) { sizeMm = mm; }
+	glm::vec2 getSizeMm() const { return sizeMm; }
 
 	// The floor (mm) and which texels the last frame held as hands.
 	const std::vector<float>& floorMm() const { return floor; }
@@ -108,6 +111,7 @@ private:
 	void filter(const std::vector<float>& raw, double now, float dt);
 	void findHands(const std::vector<float>& raw, std::vector<uint8_t>& core);
 	void send(float minMm, float maxMm, glm::vec2 extent);
+	glm::vec2 sizeMm{0.0f, 0.0f};
 	void updatePreview(float minMm, float maxMm);
 
 	LocalWebSocket server;

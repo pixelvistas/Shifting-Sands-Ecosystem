@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Gui/SiltWindow.h"
 #include "Gui/SiltStyle.h"
 #include <algorithm>
+#include <cmath>
 #include <vector>
 #include "KinectProjector.h"
 #include <sstream>
@@ -1592,6 +1593,37 @@ ofVec3f KinectProjector::kinectCoordToWorldCoord(float x, float y) // x, y in ki
     kc.w = 1;
     ofVec4f wc = kinectWorldMatrix*kc*kc.z;
     return ofVec3f(wc);
+}
+
+ofVec3f KinectProjector::kinectRayOnBasePlane(float x, float y, bool& ok)
+{
+	// The Kinect's camera model (KinectGrabber::getWorldMatrix): pixel (x, y) at depth z lies at
+	// ((x*m00 + m03)*z, (y*m11 + m13)*z, z), so the pixel's ray is d = (x*m00 + m03, y*m11 + m13, 1).
+	// The base plane n.p + w = 0 (basePlaneEq) meets it at t*d with t = -w / (n.d).
+	const ofVec3f d(x * kinectWorldMatrix(0, 0) + kinectWorldMatrix(0, 3), y * kinectWorldMatrix(1, 1) + kinectWorldMatrix(1, 3), 1.0f);
+	const ofVec3f n(basePlaneEq.x, basePlaneEq.y, basePlaneEq.z);
+	const float nd = n.dot(d);
+	ok = std::abs(nd) > 1e-6f;
+	if (!ok) return ofVec3f();
+	const float t = -basePlaneEq.w / nd;
+	ok = t > 0.0f && std::isfinite(t);
+	return d * t;
+}
+
+ofVec2f KinectProjector::getSandboxSizeMm()
+{
+	const ofRectangle r = kinectROI;
+	if (!(r.width > 0 && r.height > 0)) return ofVec2f(0, 0);
+	bool ok[4];
+	const ofVec3f tl = kinectRayOnBasePlane(r.x, r.y, ok[0]);
+	const ofVec3f tr = kinectRayOnBasePlane(r.x + r.width, r.y, ok[1]);
+	const ofVec3f br = kinectRayOnBasePlane(r.x + r.width, r.y + r.height, ok[2]);
+	const ofVec3f bl = kinectRayOnBasePlane(r.x, r.y + r.height, ok[3]);
+	if (!(ok[0] && ok[1] && ok[2] && ok[3])) return ofVec2f(0, 0);
+	const float w = 0.5f * (tl.distance(tr) + bl.distance(br));
+	const float h = 0.5f * (tl.distance(bl) + tr.distance(br));
+	if (!(std::isfinite(w) && std::isfinite(h) && w > 0 && h > 0)) return ofVec2f(0, 0);
+	return ofVec2f(w, h);
 }
 
 ofVec2f KinectProjector::worldCoordTokinectCoord(ofVec3f wc)

@@ -147,6 +147,16 @@ void ofApp::updateSandBridge()
 		extent = glm::vec2(projWindow->getWidth(), projWindow->getHeight());
 		// a new calibration (or base plane) sets the water anew from the sand
 		if (kinectProjector->isCalibrationUpdated() || kinectProjector->isBasePlaneUpdated()) waterDefaultPending = true;
+		// the sandbox's real size (mm), from the existing calibration: recomputed whenever the ROI or the base plane changes
+		const ofRectangle roi = kinectProjector->getKinectROI();
+		const ofVec4f plane = kinectProjector->getBasePlaneEq();
+		if (roi != sandSizeRoi || plane != sandSizePlane || kinectProjector->isCalibrationUpdated() || kinectProjector->isBasePlaneUpdated()) {
+			sandSizeRoi = roi;
+			sandSizePlane = plane;
+			const ofVec2f mm = kinectProjector->getSandboxSizeMm();
+			sandBridge.setSizeMm(glm::vec2(mm.x, mm.y));
+			ofLogNotice("ofApp") << "Sandbox size from calibration: " << mm.x << " x " << mm.y << " mm";
+		}
 	} else {
 		// No Kinect: the test terrain over its domain, which has the projector's aspect
 		const ofRectangle& d = Microworlds::DefaultDomainMm;
@@ -156,6 +166,8 @@ void ofApp::updateSandBridge()
 		minMm = Microworlds::MinHeightMm;
 		maxMm = Microworlds::MaxHeightMm;
 		extent = glm::vec2(d.width, d.height);
+		sandBridge.setSizeMm(extent);  // the test terrain's domain is in mm
+		sandSizeRoi = ofRectangle();
 	}
 	// The default water level comes from the sand itself, as in the AR sandbox: just above flat sand (its median
 	// height plus WaterAboveMedianMm), so flat sand is mostly water with only its highest bumps dry. It is set on

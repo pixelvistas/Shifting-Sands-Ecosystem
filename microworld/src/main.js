@@ -1071,7 +1071,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   let savedSim = null;
   // SILT's sandbox (src/sand.js): the aspect of the sandbox the world spans (null: none connected, the window's), and
   // the world generation seeded with it
-  const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [] };
+  const sand = { url: sandUrl(location.hash), aspect: null, seededGen: -1, hands: [], mm: null };
   // SILT's hands as the world's hand (src/silthands.js), made with the pipette's functions below
   let siltHands = null;
   // SILT's copepods (src/silt/copepod.js): the catalogue's one animal, and the world they were placed in
@@ -1175,6 +1175,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       onFrame(f) {
         sand.aspect = f.extent[0] / f.extent[1];
         sand.hands = f.hands;
+        sand.mm = f.mm;
         if (!eng.grid || !eng.count) return;
         siltHands?.frame(f.hands, performance.now() / 1000);
         const off = Math.abs(Math.log(eng.grid[0] / eng.grid[1] / sand.aspect));
@@ -4702,14 +4703,14 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   }
   // the hands over the sand, as the copepods meet them: each one's palm, in world units, and whether it moves fast
   // (faster than POD.startleSpeed, its palm's speed frame to frame in real time), and the contact of each touching the
-  // water. SANDBOX_MM: the sandbox's width in mm, for the hands' speed (SILT's frames give its extent in projector
-  // pixels) [an assumed width: set it to the sandbox's]
+  // water. The hands' speed is in real units: SILT's frames carry the sandbox's real width (mm, from its calibration);
+  // SANDBOX_MM is the fallback for a frame without it (an older SILT, or an uncalibrated plane).
   const SANDBOX_MM = 1000;
   const podSeen = new Map(); // a hand's id: its palm (world units) and when (ms), for its speed
   function podHands() {
     const g = eng.grid, out = [], now = performance.now();
     if (!g) return out;
-    const mPerUnit = SANDBOX_MM / 1000 / g[0];
+    const mPerUnit = (sand.mm ? sand.mm[0] : SANDBOX_MM) / 1000 / g[0];
     for (const h of sand.hands || []) {
       const x = h.palmX * g[0], y = h.palmY * g[1], was = podSeen.get(h.id);
       const dt = was ? (now - was.t) / 1000 : 0;

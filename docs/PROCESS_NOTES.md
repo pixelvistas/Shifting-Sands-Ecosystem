@@ -1336,9 +1336,19 @@ Ciliated spheres (eaters): an eater is drawn toward producers within its sensing
 
 Copepods (`microworld/src/silt/copepod.js`)
 - Shade seeking: a gentle steering force (weight 1.2, wander's 1) up the slope of a smooth darkness about each shade (a Gaussian a shade's radius wide, times its share), felt to about three radii and fading in the middle, so they drift into a hovering hand's shadow and linger. The earlier herding away from hovering hands is removed.
-- Startle: only a hand touching the water within 3 body lengths (plus the contact's radius), or a hand whose palm moves faster than 0.5 m/s within 3 body lengths (plus its radius). The palm's speed is measured between SILT's frames on the page's clock. SILT's frames give the sandbox's extent in projector pixels, not millimetres, so the page assumes a sandbox 1000 mm wide (`SANDBOX_MM` in `main.js`). [Set it to the sandbox's real width.]
+- Startle: only a hand touching the water within 3 body lengths (plus the contact's radius), or a hand whose palm moves faster than 0.5 m/s within 3 body lengths (plus its radius). The palm's speed is measured between SILT's frames on the page's clock. SILT's frames carry the sandbox's real width in millimetres (see "2026-12-20: the sandbox's real size"); `SANDBOX_MM` (1000 mm) in `main.js` is only the fallback for a frame without it.
 
 Desktop window: the Field Lab's census has a toggle, "Show the light field", that draws the hovering hands' shades over the desktop window's view (both the projector frame and the close-up) as faint cool discs, as strong as the share of the light each takes.
 
 Not run (the testing rule): the page builds and every shader module compiles. `test/copepod.test.js`'s startle test now uses a touching hand, and a new test checks that a slow hovering hand does not startle a copepod and that its shade draws it in; neither was run. The strengths (`VOLVOX_FLEE`, `SHADE_LURE`, `shadeSeek`) are first values.
+
+## 2026-12-20: the sandbox's real size
+
+SILT now sends the sandbox's real width and height in millimetres with every sand frame, read from the existing Magic Sand calibration; no calibration step was added.
+
+- Method (`KinectProjector::getSandboxSizeMm`). The four corners of `kinectROI` (Kinect pixels) are cast through the Kinect's camera model onto the base plane. The camera model is the pinhole encoded in `KinectGrabber::getWorldMatrix()`: pixel (x, y) at depth z lies at ((x·m00 + m03)·z, (y·m11 + m13)·z, z), so its ray is d = (x·m00 + m03, y·m11 + m13, 1). The base plane n·p + w = 0 (`basePlaneEq`) meets the ray at t·d with t = −w / (n·d). The width is the mean of the top and bottom edge lengths between the four points, the height the mean of the left and right edge lengths. A corner whose ray is parallel to the plane, or meets it behind the camera, gives (0, 0): unknown.
+- Recomputation (`ofApp::updateSandBridge`): whenever the ROI or the base plane differs from the values last used, or the calibration or base plane is reported updated. The result is logged. With the test terrain (no Kinect) the size is the test domain, 1000 × 625 mm.
+- Protocol: the sand frame is now version 4, with a 40-byte header; the width and height (f32, mm) are at bytes 32 and 36, and the heights start at 40. `microworld/src/sand.js` reads version 3 frames as before (`mm` null) and version 4 frames (`mm: [w, h]`, null when either is 0). The extent at bytes 16 and 20 is unchanged (projector pixels), so the world's aspect is still the projected image's.
+- Use: `podHands` in `main.js` measures the hands' speed in m/s with the frame's width; 1000 mm remains the fallback.
+- Not verified on the sandbox: the computed size should be compared with a tape measure of the sand area under the ROI. The ROI is the area the user drew in Kinect pixels, so the size is that area's, at the base plane's height, not necessarily the box's inner walls.
 

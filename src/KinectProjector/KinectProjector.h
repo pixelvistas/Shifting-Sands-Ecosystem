@@ -180,6 +180,10 @@ public:
     ofVec4f getBasePlaneEq(){
         return basePlaneEq;
     }
+    // SILT: the sandbox's real size (mm): the corners of kinectROI cast through the Kinect's camera model onto the
+    // base plane, the width the mean of the top and bottom edges, the height the mean of the left and right. (0, 0)
+    // when the plane or the ROI is not usable.
+    ofVec2f getSandboxSizeMm();
     ofVec3f getBasePlaneNormal(){
         return basePlaneNormal;
     }
@@ -235,6 +239,7 @@ public:
 	void SaveKinectColorImage();
 
 private:
+    ofVec3f kinectRayOnBasePlane(float x, float y, bool& ok);  // SILT: a Kinect pixel's ray met with the base plane (mm)
 
     enum Calibration_state
     {
