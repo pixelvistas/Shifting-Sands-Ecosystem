@@ -62,7 +62,16 @@ bool setWindowDimensions(ofGLFWWindowSettings& settings, int windowsNum) {
 }
 
 //========================================================================
-int main() {
+int main(int argc, char* argv[]) {
+	// SILT runs as a service of the microworld's desktop window (microworld/desktop starts it with --service): no
+	// window of its own but the projector's, shown only while calibration projects its patterns. --debug-ui shows the
+	// main window with SILT's former ImGui windows, for development.
+	bool service = false, debugUi = false;
+	for (int i = 1; i < argc; i++) {
+		const std::string a = argv[i];
+		if (a == "--service") service = true;
+		else if (a == "--debug-ui") debugUi = true;
+	}
 	ofGLFWWindowSettings settings;
 	// OpenGL 4.3 core profile (programmable renderer): compute shaders for the microworlds.
 	// The projector window shares this context (shareContextWith below) and so has the same version.
@@ -73,14 +82,16 @@ int main() {
 	settings.resizable = true;
 	settings.decorated = true;
 	settings.title = "SILT " + SiltVersion;
+	settings.visible = !service || debugUi;
 	shared_ptr<ofAppBaseWindow> mainWindow = ofCreateWindow(settings);
     
 	setWindowDimensions(settings, 0);
 	mainWindow->setWindowPosition(ofGetScreenWidth() / 2 - settings.getWidth() / 2, ofGetScreenHeight() / 2 - settings.getHeight() / 2);
 	mainWindow->setWindowShape(settings.getWidth(), settings.getHeight());
     
-	setWindowDimensions(settings, 1);
+	const bool projectorFound = setWindowDimensions(settings, 1);
 	settings.resizable = false;
+	settings.visible = !service || debugUi;
 	settings.decorated = false;
 	settings.shareContextWith = mainWindow;
 	shared_ptr<ofAppBaseWindow> secondWindow = ofCreateWindow(settings);
@@ -89,6 +100,9 @@ int main() {
 	shared_ptr<ofApp> mainApp(new ofApp);
 	ofAddListener(secondWindow->events().draw, mainApp.get(), &ofApp::drawProjWindow);
 	mainApp->projWindow = secondWindow;
+	mainApp->serviceMode = service;
+	mainApp->debugUi = debugUi;
+	mainApp->projectorFound = projectorFound;
 		
 	ofRunApp(mainWindow, mainApp);
 	ofRunMainLoop();

@@ -234,6 +234,36 @@ public:
 
 	bool getDumpDebugFiles();
 
+	// ---- SILT service (src/Microworlds/SiltService): the state and actions the microworld's Setup tab uses, in place of
+	// the ImGui windows. Nothing here changes Magic Sand's calibration; it exposes it.
+	struct Prompt { bool shown = false, needsOk = false; std::string title, message; };
+	Prompt currentPrompt() const;            // the calibration's message to the user (Magic Sand's modal), if any
+	void confirmPrompt();                    // its OK
+	void cancelCalibration();                // abandon a calibration under way, back to setup
+	bool isROICalibrated() const { return ROIcalibrated; }
+	bool isBasePlaneComputed() const { return basePlaneComputed; }
+	bool isManualROIActive() const;          // a sand region being drawn by hand (StartManualROIDefinition)
+	bool needsProjector() const;             // the projector must show SILT's patterns (the chessboard, the ROI)
+	bool isShowingROIonProjector() const { return doShowROIonProjector; }
+	std::string getCalibrationText() const { return calibrationText; }
+	SiltStyle::Status getCalibrationStatus() const { return calibrationStatus; }
+	float getKinectFps() { return fpsKinect.getFps(); }
+	ofVec2f getProjectorRes() const { return projRes; }
+	const ofFloatPixels& getDepthPixels() { return FilteredDepthImage.getFloatPixelsRef(); }
+	const ofPixels& getColorPixels() { return kinectColorImage.getPixels(); }
+	void setKinectROIRect(ofRectangle r);    // the sand region set by hand (Kinect pixels), saved
+	void autoAdjustROI() { updateROIFromCalibration(); }
+	void acquireBasePlane();                 // the base plane from the sand as it lies now (flattened), saved
+	void stopApplication();                  // back from running to setup
+	bool restoreSavedCalibration();          // the saved calibration and settings, once the Kinect is open
+	bool getSpatialFiltering() const { return spatialFiltering; }
+	bool getInPainting() const { return doInpainting; }
+	bool getFullFrameFiltering() const { return doFullFrameFiltering; }
+	bool getFollowBigChanges() const { return followBigChanges; }
+	int getAveragingSlots() const { return numAveragingSlots; }
+	void setAveragingSlots(int n);
+	void saveSettingsNow() { saveCalibrationAndSettings(); }
+
 	// Debug functions
 	void SaveFilteredDepthImage();
 	void SaveKinectColorImage();

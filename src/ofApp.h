@@ -32,6 +32,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Microworlds/TidePool.h"
 #include "Microworlds/SandBridge.h"
 #include "Microworlds/MicroworldControl.h"
+#include "Microworlds/SiltService.h"
+#include <atomic>
 #include "Diagnostics/GpuFrameTimer.h"
 
 // SILT version (main.cpp)
@@ -41,6 +43,7 @@ class ofApp : public ofBaseApp {
 
 public:
 	void setup();
+	void exit();
  
 	void update();
 
@@ -60,6 +63,11 @@ public:
 	void gotMessage(ofMessage msg);
 
 	std::shared_ptr<ofAppBaseWindow> projWindow;
+	// Set by main.cpp before the app runs: SILT as the microworld's service (--service), its ImGui windows shown
+	// (--debug-ui), and whether a second display was found for the projector.
+	bool serviceMode = false;
+	bool debugUi = false;
+	bool projectorFound = false;
 
 private:
 	ofxImGui::Gui imgui;
@@ -103,6 +111,12 @@ private:
 	void updateSandBridge();
 	// The Microworld window: the microworld program's controls, and the sand bridge
 	MicroworldControl microworldControl;
+	// The microworld's control channel (the desktop window is SILT's interface)
+	SiltService service;
+	bool calibrationRestored = false;   // the saved calibration loaded once the Kinect opened
+	bool projectorVisible = true;       // SILT's projector window shown (in service mode: only for its patterns)
+	void updateProjectorVisibility();
+	static std::atomic<bool> parentGone; // the desktop app that started SILT closed its end of stdin
 	bool showMicroworldWindow = true;
 	void drawMicroworldWindow();
 	// Largest rectangle with the domain's aspect ratio centred in area

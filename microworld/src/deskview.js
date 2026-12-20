@@ -13,6 +13,10 @@
 // (its readings go on).
 // The specimen panel and the Field Lab are moved into this window (their elements are found in either document:
 // byId, src/silt.js).
+// The window is SILT's only interface (src/silt/console.js): its tabs along the top and its status bar along the
+// bottom frame the view (#desk-stage, between them). In the Setup tab the view is hidden and draws nothing. On the
+// Pool tab the pointer can be a tool on the view: sculpting the test sandbox (left raises, right digs) or a test hand
+// (hovering shades, the left button touches); the view's own drag and click wait meanwhile.
 import { tr } from './i18n.js';
 import { trackGlass } from './glass.js';
 
@@ -20,8 +24,10 @@ export const MIRROR_MAX = 1.25;       // the zoom up to which the projector's fr
 const LOUPE_PX = 300;                 // the loupe's diameter (CSS px)
 const LOUPE_ZOOM = 6;                 // its magnification over the whole-sandbox view
 
-export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, onOpen, onClose }) {
-  let win = null, doc = null, mirror = null, m2d = null, view = null, vctx = null, loupe = null, lctx = null, bar = null;
+export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, onOpen, onClose, onBuild, onTool }) {
+  let win = null, doc = null, mirror = null, m2d = null, view = null, vctx = null, loupe = null, lctx = null, bar = null, stage = null;
+  // shown: the view is on screen (not the Setup tab); tool: what the pointer does on it (null: inspect)
+  let shown = true, tool = null;
   const cam = { x: 0, y: 0, zoom: 1 };
   const ptr = { x: -1, y: -1, in: false, down: null };
   let loupeOn = false, used = null; // used: which of view and loupe took the close-up this frame
@@ -35,11 +41,13 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
 
   const grid = () => eng.grid || [1, 1];
   const dpr = () => Math.min(win?.devicePixelRatio || 1, 2);
-  const size = () => [Math.max(1, Math.round(win.innerWidth * dpr())), Math.max(1, Math.round(win.innerHeight * dpr()))];
+  // (the view's area: the stage between the tab bar and the status bar)
+  const area = () => stage?.getBoundingClientRect() || { left: 0, top: 0, width: win.innerWidth, height: win.innerHeight };
+  const size = () => { const a = area(); return [Math.max(1, Math.round(a.width * dpr())), Math.max(1, Math.round(a.height * dpr()))]; };
   // device px per world unit at zoom 1: the whole sandbox fits (the world has the sandbox's aspect)
   const fitPPU = () => { const [w, h] = size(), [gw, gh] = grid(); return Math.min(w / gw, h / gh); };
   const ppu = () => fitPPU() * cam.zoom;
-  const toWorld = (sx, sy) => { const [w, h] = size(), p = ppu(); return [cam.x + (sx * dpr() - w / 2) / p, cam.y + (sy * dpr() - h / 2) / p]; };
+  const toWorld = (cx, cy) => { const a = area(), [w, h] = size(), p = ppu(); return [cam.x + ((cx - a.left) * dpr() - w / 2) / p, cam.y + ((cy - a.top) * dpr() - h / 2) / p]; };
   const clampCam = () => {
     const [gw, gh] = grid(), [w, h] = size(), p = ppu();
     const hw = w / (2 * p), hh = h / (2 * p);
@@ -54,11 +62,13 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     for (const s of document.querySelectorAll('style, link[rel="stylesheet"]')) doc.head.appendChild(doc.importNode(s, true));
     const st = doc.createElement('style');
     st.textContent = `html, body { /* i18n-ignore (CSS) */ margin: 0; height: 100%; overflow: hidden; background: #000; }
-      #desk-mirror, #desk-view, #desk-light { position: fixed; inset: 0; width: 100%; height: 100%; }
+      #desk-stage { position: fixed; left: 0; right: 0; top: var(--top, 0px); bottom: var(--bot, 0px); overflow: hidden; }
+      #desk-stage.tool-sculpt, #desk-stage.tool-hand { cursor: crosshair; }
+      #desk-mirror, #desk-view, #desk-light { position: absolute; inset: 0; width: 100%; height: 100%; }
       #desk-light { pointer-events: none; }
       #desk-loupe { position: fixed; width: ${LOUPE_PX}px; height: ${LOUPE_PX}px; border-radius: 50%; pointer-events: none;
         box-shadow: 0 0 0 1px rgba(236, 228, 234, 0.5), 0 0 24px rgba(0, 0, 0, 0.8); display: none; }
-      #desk-bar { position: fixed; left: 12px; bottom: 12px; display: flex; gap: 8px; align-items: center; z-index: 50;
+      #desk-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot, 0px) + 12px); display: flex; gap: 8px; align-items: center; z-index: 50;
         font: 12px/1.2 system-ui, sans-serif; color: #ece4ea; }
       #desk-bar button { background: rgba(30, 26, 38, 0.9); color: #ece4ea; border: 1px solid #2e2838; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
       #desk-bar button[aria-pressed="true"] { border-color: #7bc491; color: #7bc491; }
@@ -66,13 +76,15 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       body.desk-mirror #lab, body.desk-mirror #spec { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }`;
     doc.head.appendChild(st);
     doc.body.innerHTML = '';
+    stage = doc.createElement('div'); stage.id = 'desk-stage';
     mirror = doc.createElement('canvas'); mirror.id = 'desk-mirror';
     view = doc.createElement('canvas'); view.id = 'desk-view'; view.style.display = 'none';
     loupe = doc.createElement('canvas'); loupe.id = 'desk-loupe';
     light = doc.createElement('canvas'); light.id = 'desk-light'; light.style.display = 'none';
     bar = doc.createElement('div'); bar.id = 'desk-bar';
     bar.innerHTML = `<button data-a="fit">${tr('silt.desk.fit', 'Whole sandbox')}</button><button data-a="loupe" aria-pressed="false">${tr('silt.desk.loupe', 'Loupe (L)')}</button><span data-z></span>`;
-    doc.body.append(mirror, view, light, loupe, bar);
+    stage.append(mirror, view, light);
+    doc.body.append(stage, loupe, bar);
     m2d = mirror.getContext('2d');
     l2d = light.getContext('2d');
     vctx = view.getContext('webgpu');
@@ -87,6 +99,7 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     });
     cam.x = grid()[0] / 2; cam.y = grid()[1] / 2;
     wireInput();
+    onBuild?.(doc, stage);
   }
 
   function setLoupe(on) {
@@ -94,9 +107,16 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     bar.querySelector('[data-a="loupe"]').setAttribute('aria-pressed', String(on));
   }
 
+  // the tool's pointer on the view: uv over the sandbox (0..1), the buttons held
+  const uvOf = (e) => { const [x, y] = toWorld(e.clientX, e.clientY), [gw, gh] = grid(); return [x / gw, y / gh]; };
+  const toolEvent = (e, kind) => {
+    const [u, v] = uvOf(e);
+    onTool?.({ tool, kind, u, v, inside: u >= 0 && u <= 1 && v >= 0 && v <= 1, left: (e.buttons & 1) !== 0, right: (e.buttons & 2) !== 0 });
+  };
+
   function wireInput() {
     win.addEventListener('wheel', (e) => {
-      if (e.target.closest?.('#spec, #lab')) return;
+      if (!e.target.closest?.('#desk-stage')) return;
       e.preventDefault();
       const before = toWorld(e.clientX, e.clientY);
       cam.zoom = Math.min(400, Math.max(1, cam.zoom * Math.exp(-e.deltaY * 0.0015)));
@@ -104,19 +124,23 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       cam.x += before[0] - after[0]; cam.y += before[1] - after[1];
       clampCam();
     }, { passive: false });
-    const onWorld = (e) => e.target === mirror || e.target === view || e.target === doc.body;
+    const onWorld = (e) => e.target === mirror || e.target === view || e.target === stage;
+    stage.addEventListener('contextmenu', (e) => { if (tool) e.preventDefault(); });
     win.addEventListener('pointerdown', (e) => {
+      if (tool && onWorld(e)) { e.preventDefault(); stage.setPointerCapture?.(e.pointerId); toolEvent(e, 'down'); return; }
       if (!onWorld(e) || e.button !== 0) return;
       ptr.down = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false, t: performance.now() };
     });
     win.addEventListener('pointermove', (e) => {
       ptr.x = e.clientX; ptr.y = e.clientY; ptr.in = onWorld(e);
+      if (tool) { if (ptr.in || e.buttons) toolEvent(e, 'move'); else onTool?.({ tool, kind: 'leave' }); return; }
       const d = ptr.down;
       if (!d) return;
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true;
       if (d.moved) { const p = ppu() / dpr(); cam.x = d.cx - (e.clientX - d.x) / p; cam.y = d.cy - (e.clientY - d.y) / p; clampCam(); }
     });
     win.addEventListener('pointerup', (e) => {
+      if (tool) { toolEvent(e, 'up'); return; }
       const d = ptr.down;
       ptr.down = null;
       if (!d || d.moved || performance.now() - d.t > 400) return;
@@ -124,9 +148,9 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       const w = toWorld(e.clientX, e.clientY);
       onPick(w, loupeOn && !closeupMode() ? fitPPU() * LOUPE_ZOOM / dpr() : ppu() / dpr());
     });
-    win.addEventListener('pointerleave', () => { ptr.in = false; });
+    win.addEventListener('pointerleave', () => { ptr.in = false; if (tool) onTool?.({ tool, kind: 'leave' }); });
     win.addEventListener('keydown', (e) => {
-      if (e.target.closest?.('input, textarea, select')) return;
+      if (e.target.closest?.('input, textarea, select') || !shown) return;
       if (e.key === 'l' || e.key === 'L') setLoupe(!loupeOn);
       else if (e.key === '0' || e.key === 'Home') { cam.zoom = 1; clampCam(); }
     });
@@ -159,6 +183,16 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
   return {
     get open() { return !!win && !win.closed; },
     get cam() { return cam; },
+    get doc() { return win && !win.closed ? doc : null; },
+    /** Whether the view is on screen (false in the Setup tab: it draws nothing then). */
+    setShown(on) { shown = on; if (!on) setLoupe(false); },
+    /** What the pointer does on the view: null (inspect: drag, zoom, pick), 'sculpt' or 'hand'; onTool hears it. */
+    setTool(t) {
+      if (t === tool) return;
+      if (tool) onTool?.({ tool, kind: 'leave' });
+      tool = t;
+      if (stage) stage.className = t ? `tool-${t}` : '';
+    },
     /** Open the window (or bring it forward); false where the page may not open one. */
     show(panels = []) {
       if (win && !win.closed) { win.focus(); return true; }
@@ -187,7 +221,7 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
      */
     closeup() {
       used = null;
-      if (!win || win.closed || !eng.grid) return null;
+      if (!win || win.closed || !eng.grid || !shown) return null;
       const [w, h] = size();
       if (closeupMode()) {
         if (view.width !== w || view.height !== h) { view.width = w; view.height = h; }
@@ -211,6 +245,12 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     /** After the page's frame: the projector's frame shown (mirror mode), the canvases and the loupe placed. */
     present() {
       if (!win || win.closed || !eng.grid) return;
+      if (!shown) {
+        // (Setup: the view is hidden; the page's state classes still reach the panels)
+        const cls = document.body.className.replace(/\bsilt-projector\b/, '').trim();
+        if (doc.body.className !== cls) doc.body.className = cls;
+        return;
+      }
       // the page's state classes (the specimen panel and the Field Lab are styled by them), but the projector's own
       const [w, h] = size();
       const zoomed = closeupMode();

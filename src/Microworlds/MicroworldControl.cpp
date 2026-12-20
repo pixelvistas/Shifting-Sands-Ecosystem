@@ -60,9 +60,23 @@ void MicroworldControl::update()
 	}
 	if (n == 0) status = ofJson();
 	lastClients = n;
-	for (const std::string& text : bridge->takeMessages()) {
-		ofJson m;
-		try { m = ofJson::parse(text); } catch (...) { continue; }
+}
+
+void MicroworldControl::setAutoEvents(bool on)
+{
+	autoEvents = on;
+	send({{"cmd", "autoEvents"}, {"on", autoEvents}});
+}
+
+void MicroworldControl::setCopepods(int n)
+{
+	copepods = std::max(0, std::min(32, n));
+	send({{"cmd", "copepods"}, {"value", copepods}});
+}
+
+void MicroworldControl::receive(const ofJson& m)
+{
+	{
 		if (m.contains("status") && m["status"].is_object()) status = m["status"];
 		if (m.contains("saves") && m["saves"].is_array()) {
 			saves.clear();
@@ -82,11 +96,12 @@ void MicroworldControl::update()
 
 void MicroworldControl::launch()
 {
-	// tools/microworld/start.* builds the page if needed and starts the desktop app connected to the sand (--sand)
+	// tools/microworld/start.* builds the page if needed and starts the desktop app connected to the sand (--sand); this
+	// SILT is already running, so the app starts none of its own (--no-silt)
 #ifdef TARGET_WIN32
-	const std::string cmd = "start \"SILT microworld\" /D \"" + root + "\" cmd /c \"tools\\microworld\\start.cmd --sand\"";
+	const std::string cmd = "start \"SILT microworld\" /D \"" + root + "\" cmd /c \"tools\\microworld\\start.cmd --sand --no-silt\"";
 #else
-	const std::string cmd = "cd \"" + root + "\" && (tools/microworld/start.sh --sand > /dev/null 2>&1 &)";
+	const std::string cmd = "cd \"" + root + "\" && (tools/microworld/start.sh --sand --no-silt > /dev/null 2>&1 &)";
 #endif
 	const int r = std::system(cmd.c_str());
 	launchNote = r == 0 ? "Starting the microworld (the first start installs and builds it)." : "Could not start tools/microworld/start.";

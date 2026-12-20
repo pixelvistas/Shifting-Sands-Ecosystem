@@ -1966,6 +1966,111 @@ void KinectProjector::showROIonProjector(bool show)
 	fboProjWindow.end();
 }
 
+KinectProjector::Prompt KinectProjector::currentPrompt() const
+{
+	Prompt p;
+	if (confirmModal && confirmModal->visible) {
+		p.shown = true; p.needsOk = true; p.title = confirmModal->title; p.message = confirmModal->message;
+	} else if (calibModal && calibModal->visible) {
+		p.shown = true; p.needsOk = true; p.title = calibModal->title; p.message = calibModal->message;
+	}
+	return p;
+}
+
+void KinectProjector::confirmPrompt()
+{
+	// as the modal's OK did (drawModal): update() acts on it
+	if (confirmModal && confirmModal->visible) { confirmModal->justConfirmed = true; confirmModal->visible = false; }
+	else if (calibModal && calibModal->visible) { calibModal->justConfirmed = true; calibModal->visible = false; }
+}
+
+void KinectProjector::cancelCalibration()
+{
+	if (confirmModal) confirmModal->visible = false;
+	if (calibModal) calibModal->visible = false;
+	waitingForFlattenSand = false;
+	if (calibrationState == CALIBRATION_STATE_ROI_MANUAL_DETERMINATION) ROICalibState = ROI_CALIBRATION_STATE_DONE;
+	if (applicationState != APPLICATION_STATE_CALIBRATING) return;
+	// as the end of a calibration does: the acquisition back to the sand region and its ceiling
+	updateKinectGrabberROI(kinectROI);
+	kinectgrabber.performInThread([this](KinectGrabber & kg) { kg.setMaxOffset(this->maxOffset); });
+	applicationState = APPLICATION_STATE_SETUP;
+	setCalibrationText("Terminated before completion", SiltStyle::Status::Warning);
+}
+
+bool KinectProjector::isManualROIActive() const
+{
+	return calibrationState == CALIBRATION_STATE_ROI_MANUAL_DETERMINATION && ROICalibState == ROI_CALIBRATION_STATE_INIT;
+}
+
+bool KinectProjector::needsProjector() const
+{
+	const bool chessboard = applicationState == APPLICATION_STATE_CALIBRATING
+		&& (calibrationState == CALIBRATION_STATE_PROJ_KINECT_AUTO_CALIBRATION || calibrationState == CALIBRATION_STATE_FULL_AUTO_CALIBRATION);
+	return chessboard || (doShowROIonProjector && ROIcalibrated && kinectOpened);
+}
+
+void KinectProjector::setKinectROIRect(ofRectangle r)
+{
+	r.standardize();
+	r = r.getIntersection(ofRectangle(0, 0, kinectRes.x, kinectRes.y));
+	if (r.width < 8 || r.height < 8) return;
+	if (calibrationState == CALIBRATION_STATE_ROI_MANUAL_DETERMINATION) ROICalibState = ROI_CALIBRATION_STATE_DONE;
+	kinectROI = r;
+	setNewKinectROI();
+	setCalibrationText("Sand region set by hand", SiltStyle::Status::Ok);
+}
+
+void KinectProjector::acquireBasePlane()
+{
+	if (!kinectOpened || !ROIcalibrated) {
+		setCalibrationText("The base plane needs the Kinect and the sand region", SiltStyle::Status::Error);
+		return;
+	}
+	updateBasePlane();
+	if (basePlaneComputed) {
+		saveCalibrationAndSettings();
+		setCalibrationText("Base plane acquired", SiltStyle::Status::Ok);
+	} else {
+		setCalibrationText("Failed to acquire the base plane", SiltStyle::Status::Error);
+	}
+}
+
+void KinectProjector::stopApplication()
+{
+	if (applicationState == APPLICATION_STATE_RUNNING) applicationState = APPLICATION_STATE_SETUP;
+}
+
+bool KinectProjector::restoreSavedCalibration()
+{
+	// what startApplication() loads, without starting: so the Setup tab knows what is calibrated at launch
+	if (!kinectOpened || applicationState == APPLICATION_STATE_CALIBRATING) return false;
+	if (!projKinectCalibrated && kpt->loadCalibration("settings/calibration.xml")) {
+		kinectProjMatrix = kpt->getProjectionMatrix();
+		projKinectCalibrated = true;
+		projKinectCalibrationUpdated = true;
+	}
+	if (!ROIcalibrated && loadSettings()) {
+		setNewKinectROI();
+		ROIcalibrated = true;
+		basePlaneComputed = true;
+		basePlaneUpdated = true;
+		setFullFrameFiltering(doFullFrameFiltering);
+		setInPainting(doInpainting);
+		setFollowBigChanges(followBigChanges);
+		setSpatialFiltering(spatialFiltering);
+		setAveragingSlots(numAveragingSlots);
+	}
+	return projKinectCalibrated && ROIcalibrated;
+}
+
+void KinectProjector::setAveragingSlots(int n)
+{
+	numAveragingSlots = std::max(1, std::min(40, n));
+	const int nAvg = numAveragingSlots;
+	kinectgrabber.performInThread([nAvg](KinectGrabber & kg) { kg.setAveragingSlotsNumber(nAvg); });
+}
+
 bool KinectProjector::getDumpDebugFiles()
 {
 	return DumpDebugFiles;

@@ -23,6 +23,11 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "Gui/SiltStyle.h"
 #include "Gui/SiltWindow.h"
 #include "Settings/SiltSettings.h"
+#include <GLFW/glfw3.h>
+#include <iostream>
+#include <thread>
+
+std::atomic<bool> ofApp::parentGone{false};
 
 void ofApp::setup() {
 	// OF basics
@@ -71,6 +76,8 @@ void ofApp::setup() {
 
 	// ofxImGui (develop): render explicitly with imgui.draw() in draw() (autoDraw off),
 	// keep sizes unscaled as before, and persist window state in bin/data/settings/.
+	// (only with --debug-ui: SILT's interface is the microworld's desktop window)
+	if (debugUi) {
 	imgui.setAutoContentScale(false);
 	imgui.iniFileName = ofToDataPath("settings/imgui.ini", true);
 	imgui.setup(nullptr, false, ImGuiConfigFlags_None, true);
@@ -78,6 +85,7 @@ void ofApp::setup() {
 	// SILT interface theme and fonts, scaled by the main window's content scale
 	auto glfwMainWindow = dynamic_cast<ofAppGLFWWindow*>(ofGetWindowPtr());
 	SiltStyle::setup(imgui, glfwMainWindow ? glfwMainWindow->getGLFWWindow() : nullptr);
+	}
 
 	// Tool windows whose open state is stored in the ini file
 	SiltWindow::registerWindow("Sandbox", &showSandboxWindow);
@@ -122,6 +130,51 @@ void ofApp::setup() {
 			waterDefaultPending = true;
 		};
 		microworldControl.waterDefault = [this]() { waterDefaultPending = true; };
+	}
+
+	// The control channel: the desktop window's Setup and Pool tabs
+	service.setup(&sandBridge, kinectProjector.get(), &microworldControl);
+	service.sculpt = microworldControl.sculpt;
+	service.resetSand = microworldControl.resetSand;
+	service.waterDefault = microworldControl.waterDefault;
+	service.waterChosen = &sandWaterChosen;
+	service.sandFromKinect = [this]() { return sandFromKinect; };
+	service.projectorShown = [this]() { return projectorVisible; };
+	service.debugUi = debugUi;
+	service.projectorFound = projectorFound;
+
+	if (serviceMode) {
+		// The desktop app holds SILT's stdin open; when it closes (the app quit, or crashed), SILT closes too, saving.
+		std::thread([]() {
+			char c;
+			while (std::cin.get(c)) {}
+			parentGone = true;
+		}).detach();
+		projectorVisible = debugUi;
+	}
+}
+
+void ofApp::exit()
+{
+	service.save();
+}
+
+void ofApp::updateProjectorVisibility()
+{
+	// In service mode the projector belongs to the pool; SILT's window covers it only while calibration projects its
+	// patterns (the chessboard, the sand region) or the sand's colour is measured under white light.
+	if (!serviceMode || debugUi) return;
+	const bool want = kinectProjector->needsProjector() || service.projectorWhite();
+	if (want == projectorVisible) return;
+	projectorVisible = want;
+	auto w = dynamic_cast<ofAppGLFWWindow*>(projWindow.get());
+	if (!w || !w->getGLFWWindow()) return;
+	GLFWwindow* g = w->getGLFWWindow();
+	if (want) {
+		glfwSetWindowAttrib(g, GLFW_FLOATING, GLFW_TRUE);  // above the pool's full-screen window
+		glfwShowWindow(g);
+	} else {
+		glfwHideWindow(g);
 	}
 }
 
@@ -246,11 +299,29 @@ void ofApp::update() {
 	}
 	updateSandBridge();
 	microworldControl.update();
+	// the saved calibration, once the Kinect is open: the Setup tab then knows what is calibrated
+	if (!calibrationRestored && kinectProjector->isKinectOpened()) {
+		calibrationRestored = true;
+		kinectProjector->restoreSavedCalibration();
+	}
+	service.update();
+	updateProjectorVisibility();
+	if (parentGone) ofExit();
 }
 
 
 void ofApp::draw() 
 {
+	if (!debugUi) {
+		// SILT's interface is the microworld's desktop window; started by hand without --service, SILT says so
+		if (!serviceMode) {
+			ofSetColor(236, 228, 234);
+			ofDrawBitmapString("SILT runs as the service of the microworld's desktop window.\n"
+				"Start the app with tools/microworld/start (it starts SILT), or run SILT with --debug-ui for its own windows.", 24, 40);
+		}
+		frameTimer.endMain();
+		return;
+	}
 	// Sandbox view behind all UI: drawn at Kinect resolution, as before, and scaled
 	// as a whole to mainWindowROI (fit to the window, aspect ratio preserved).
 	updateMainWindowROI();
@@ -395,6 +466,12 @@ void ofApp::drawProjWindow(ofEventArgs &args)
 
 void ofApp::drawProjectorContent()
 {
+	if (service.projectorWhite()) {
+		// the sand's colour is being measured
+		ofBackground(255);
+		return;
+	}
+	if (!projectorVisible) return;  // (hidden: the pool has the projector)
 	if (kinectProjector->GetApplicationState() == KinectProjector::APPLICATION_STATE_RUNNING)
 	{
 		sandSurfaceRenderer->drawProjectorWindow();
@@ -592,7 +669,7 @@ void ofApp::mouseMoved(int x, int y) {
 void ofApp::mouseDragged(int x, int y, int button) {
 
 	// The sandbox view lies behind the tool windows: ignore what ImGui handles
-	if (ImGui::GetIO().WantCaptureMouse)
+	if (!debugUi || ImGui::GetIO().WantCaptureMouse)
 		return;
 
 	// We assume that we only use this during ROI annotation
@@ -602,7 +679,7 @@ void ofApp::mouseDragged(int x, int y, int button) {
 
 void ofApp::mousePressed(int x, int y, int button) 
 {
-	if (ImGui::GetIO().WantCaptureMouse)
+	if (!debugUi || ImGui::GetIO().WantCaptureMouse)
 		return;
 
 	if (mainWindowROI.inside((float)x, (float)y))
@@ -613,7 +690,7 @@ void ofApp::mousePressed(int x, int y, int button)
 }
 
 void ofApp::mouseReleased(int x, int y, int button) {
-	if (ImGui::GetIO().WantCaptureMouse)
+	if (!debugUi || ImGui::GetIO().WantCaptureMouse)
 		return;
 
 	// We assume that we only use this during ROI annotation

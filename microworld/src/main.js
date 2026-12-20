@@ -9,6 +9,7 @@ import { countPools } from './geography.js';
 import { sandUrl, connectSand } from './sand.js';
 import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
 import { createDeskView } from './deskview.js';
+import { createSiltConsole, CONSOLE_CSS } from './silt/console.js';
 import { createSiltHands } from './silthands.js';
 import { createDrop } from './silt/drop.js';
 import { createLab } from './lab.js';
@@ -1105,6 +1106,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // one (event).
   const silt = { link: null, autoEvents: false, statusAt: 0 };
   const siltSend = (obj) => silt.link?.send(obj);
+  // SILT's interface in the desktop window (src/silt/console.js): its tabs, its status bar, and SILT's side of the link
+  const siltConsole = SILT ? createSiltConsole({
+    link: () => silt.link,
+    pageFps: () => (perf?.fps || null),
+    onTab: (id) => siltTab(id),
+  }) : null;
   async function siltSaves() {
     let list = [];
     try { list = await worldStore.list(); } catch { /* no store */ }
@@ -1171,7 +1178,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   }
   if (sand.url) {
     silt.link = connectSand(sand.url, {
-      onMessage: (m) => { siltCommand(m); },
+      // (SILT's own messages to its console; the rest are commands for the world)
+      onMessage: (m) => { if (m.silt) siltConsole?.receive(m); else siltCommand(m); },
       onFrame(f) {
         sand.aspect = f.extent[0] / f.extent[1];
         sand.hands = f.hands;
@@ -1184,6 +1192,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       },
       onState(st) {
         console.info(`[silt] sand ${st} (${sand.url})`);
+        siltConsole?.onLink(st);
         if (st === 'closed') { sand.hands = []; if (eng.grid) eng.dropSand(); }
         if (st === 'open') { silt.statusAt = 0; siltSaves(); }
       },
@@ -3223,7 +3232,42 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // (the panels left the page for the window: the projector's glass tracker reads them again, and skips them)
     onOpen: (doc) => { setDeskDocument(doc); glass?.mark(); },
     onClose: () => glass?.mark(),
+    // the window's frame: SILT's tabs and status bar (src/silt/console.js)
+    onBuild: (doc) => {
+      const st = doc.createElement('style');
+      st.textContent = CONSOLE_CSS;
+      doc.head.appendChild(st);
+      siltConsole?.mount(doc);
+    },
+    onTool: (t) => siltToolEvent(t),
   }) : null;
+  // A tab of the desktop window shown: the view draws only outside Setup, the Field Lab opens on its tab, and the
+  // pointer's tool is the Pool tab's alone
+  function siltTab(id) {
+    if (!deskView) return;
+    deskView.setShown(id !== 'setup');
+    if (id === 'lab') lab?.open('census');
+    if (id !== 'pool') deskView.setTool(null);
+  }
+  function siltToolTick(now) {
+    if (!brush.on || now - brush.at < 33) return;
+    const dt = Math.min(0.1, (now - (brush.at || now - 33)) / 1000);
+    brush.at = now;
+    siltConsole.act('sculpt', { u: brush.u, v: brush.v, sign: brush.sign, dt });
+  }
+  // The pointer's tool on the Pool tab's view (deskview's setTool): sculpting the test sandbox, or a test hand
+  // (a brush held still keeps raising or digging: siltToolTick sends it about 30 times a second while held)
+  const brush = { on: false, u: 0, v: 0, sign: 1, at: 0 };
+  function siltToolEvent(t) {
+    if (!siltConsole) return;
+    if (t.tool === 'sculpt') {
+      brush.on = t.kind !== 'leave' && t.kind !== 'up' && t.inside && (t.left || t.right);
+      if (brush.on) { brush.u = t.u; brush.v = t.v; brush.sign = t.right ? -1 : 1; }
+    } else if (t.tool === 'hand') {
+      if (t.kind === 'leave' || !t.inside) siltConsole.act('testHand', { on: false });
+      else siltConsole.act('testHand', { on: true, x: t.u, y: t.v, touch: t.left });
+    }
+  }
   let deskTried = false;
 
   // ------------------------------------------------------------ settings
@@ -7833,7 +7877,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         split,
       });
       // (SILT: the desktop window shows this frame, or its close-up; SILT's window hears how the world is)
-      if (SILT) siltTick(now);
+      if (SILT) { siltTick(now); siltConsole?.tick(); siltToolTick(now); }
       if (deskView) {
         // (the Field Lab's light field: the hovering hands' shades, over the desktop window's view)
         deskView.setLight($('silt-light')?.checked ? podShades() : null);

@@ -9,8 +9,9 @@
 // (scripts/package.mjs), without ../src/i18n.js or intl-messageformat, and the page shows its own words.
 import { app, BrowserWindow, ipcMain, Menu, net, protocol, screen, shell } from 'electron';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { worlds } from './worlds.js';
 import { gamescope, list as listFiles, read as readFile_ } from './files.js';
@@ -20,6 +21,41 @@ import { startErrors, setReportsChoice, reportsInfo } from './errors.js';
 startErrors();
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
+
+// SILT: this app is SILT's only interface. It starts SILT (the openFrameworks program: the Kinect, the calibration and
+// the sand bridge) as a service, `SILT --service`, with no window of its own but the projector's while calibration
+// projects its patterns, and stops it when the app closes: SILT reads its stdin until it closes, then saves and exits;
+// one still running SILT_STOP_MS later is killed. Where it is: `--silt PATH`, else the SILT_EXE environment variable,
+// else the repository's bin/SILT(.exe). `--no-silt` starts none (SILT already running, or developing the page alone);
+// `--debug-ui` is passed on (SILT's own ImGui windows, for development).
+const SILT_STOP_MS = 4000;
+const arg = (name) => { const k = process.argv.indexOf(name); return k > 0 ? process.argv[k + 1] : undefined; };
+let silt = null, siltExiting = false;
+function startSilt() {
+  if (process.argv.includes('--no-silt')) return false;
+  const exe = resolve(arg('--silt') || process.env.SILT_EXE || join(HERE, '..', '..', 'bin', process.platform === 'win32' ? 'SILT.exe' : 'SILT'));
+  if (!existsSync(exe)) { console.warn(`[silt] SILT not found at ${exe}: the sandbox stays unconnected (build SILT, or give --silt PATH)`); return false; } // i18n-ignore (a log line)
+  const args = ['--service', ...(process.argv.includes('--debug-ui') ? ['--debug-ui'] : [])];
+  try {
+    silt = spawn(exe, args, { cwd: dirname(exe), stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true });
+  } catch (e) { console.warn('[silt] could not start SILT:', e.message); silt = null; return false; }
+  silt.on('error', (e) => { console.warn('[silt] SILT:', e.message); silt = null; });
+  silt.on('exit', (code) => { console.info(`[silt] SILT exited (${code})`); silt = null; }); // i18n-ignore (a log line)
+  silt.stdin.on('error', () => {});
+  console.info(`[silt] started ${exe} ${args.join(' ')}`); // i18n-ignore (a log line)
+  return true;
+}
+// (the app waits for SILT to close, at most SILT_STOP_MS)
+app.on('will-quit', (e) => {
+  if (!silt || siltExiting) return;
+  e.preventDefault();
+  siltExiting = true;
+  const child = silt;
+  const done = () => { clearTimeout(timer); app.quit(); };
+  const timer = setTimeout(() => { try { child.kill(); } catch { /* gone */ } done(); }, SILT_STOP_MS);
+  child.once('exit', done);
+  try { child.stdin.end(); } catch { child.kill(); }
+});
 const PAGE_DIR = join(HERE, 'page');
 const ORIGIN = 'app://tidemote';
 
@@ -47,6 +83,11 @@ const ORIGIN = 'app://tidemote';
 // Linux, Chrome has not turned WebGPU on by default for every GPU; Vulkan is the backend it runs on
 // there (as tools/perf/bench.mjs --linux and the headless gate use).
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
+// SILT: the page keeps drawing while SILT's calibration window covers the projector's (the desktop window is drawn by
+// the same page): no throttling of a covered or hidden window (and webPreferences.backgroundThrottling below)
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion'); // i18n-ignore (a Chromium feature)
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-features', 'Vulkan'); // i18n-ignore (a Chromium feature)
   app.commandLine.appendSwitch('ignore-gpu-blocklist');
@@ -99,7 +140,7 @@ const open = () => {
     show: false, backgroundColor: '#06090a', title: 'Tidemote', // i18n-ignore (the product's name; the page's title follows)
     // the taskbar's and title bar's on Windows and Linux (macOS's dock takes the bundle's .icns)
     icon: join(HERE, 'icon', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: join(HERE, 'preload.cjs') },
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: join(HERE, 'preload.cjs') },
   });
   // Some Linux window managers drop a full screen asked for before the window is shown; ask again once it is.
   win.once('ready-to-show', () => { win.show(); if (full && !win.isFullScreen()) win.setFullScreen(true); });
@@ -144,7 +185,8 @@ const open = () => {
   const hash = [];
   if (k > 0) hash.push(`k=${encodeURIComponent(process.argv[k + 1])}`);
   const sa = process.argv.indexOf('--sand'), next = sa > 0 ? process.argv[sa + 1] : undefined;
-  const sandAt = sa > 0 ? (/^wss?:\/\//.test(next || '') ? next : '') : process.env.SILT_SAND ? (/^wss?:\/\//.test(process.env.SILT_SAND) ? process.env.SILT_SAND : '') : null;
+  // (with SILT started here, the page always connects to it)
+  const sandAt = sa > 0 ? (/^wss?:\/\//.test(next || '') ? next : '') : process.env.SILT_SAND ? (/^wss?:\/\//.test(process.env.SILT_SAND) ? process.env.SILT_SAND : '') : siltStarted ? '' : null;
   if (sandAt != null) hash.push(sandAt ? `sand=${encodeURIComponent(sandAt)}` : 'sand');
   // SILT: `--n COUNT`, the particle count to start with (skips measuring the GPU)
   const nAt = process.argv.indexOf('--n');
@@ -152,6 +194,7 @@ const open = () => {
   win.loadURL(`${ORIGIN}/${hash.length ? `#${hash.join('&')}` : ''}`);
 };
 
+let siltStarted = false;
 // The pages that keep their world as their window closes (preload.cjs onClosing), and the app quitting (nothing waits then)
 const listening = new WeakSet();
 let quitting = false;
@@ -188,6 +231,7 @@ handle('worlds:remove', worlds.remove);
 
 app.whenReady().then(async () => {
   protocol.handle('app', serve);
+  siltStarted = startSilt();
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   open();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); });

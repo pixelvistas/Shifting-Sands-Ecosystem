@@ -1352,3 +1352,41 @@ SILT now sends the sandbox's real width and height in millimetres with every san
 - Use: `podHands` in `main.js` measures the hands' speed in m/s with the frame's width; 1000 mm remains the fallback.
 - Not verified on the sandbox: the computed size should be compared with a tape measure of the sand area under the ROI. The ROI is the area the user drew in Kinect pixels, so the size is that area's, at the base plane's height, not necessarily the box's inner walls.
 
+
+## 2026-12-20: one app, part 1: the plumbing
+
+The microworld's desktop window becomes SILT's only interface; SILT runs out of sight as its service.
+
+- Launch order reversed. `tools/microworld/start.{cmd,sh}` start the Electron app (`microworld/desktop`), which starts SILT itself: `bin/SILT(.exe) --service`, from `bin/` (`--silt PATH` or `SILT_EXE` name another; `--no-silt` starts none; `--debug-ui` is passed on). With SILT started, the page always connects to the sand link (`#sand`). Closing the app stops SILT: SILT reads its stdin until it closes, then saves and exits (`ofApp::parentGone`); the app waits for it up to 4 s, then kills it. A crash of the app closes the pipe too.
+- `SILT --service`: the main window and the projector window are created hidden. The projector window is shown, floating above the pool's full-screen window, only while calibration projects its patterns (the chessboard of the projector calibration, the sand area drawn on the sand) or the sand's colour is measured under white light (`KinectProjector::needsProjector`, `ofApp::updateProjectorVisibility`); hidden, it draws nothing. Electron keeps the page drawing while it is covered (no occlusion tracking or background throttling).
+- `--debug-ui`: the main window with SILT's former ImGui windows, for development. Without either flag SILT shows only a line saying how to start it. ImGui is not set up at all without `--debug-ui`.
+- SILT's "Launch microworld" button (debug interface) starts the app with `--no-silt`, since that SILT is already running.
+- The saved calibration (`calibration.xml`, `kinectProjectorSettings.xml`) is now loaded as soon as the Kinect opens (`KinectProjector::restoreSavedCalibration`), not only on RUN!, so the window knows at once what is calibrated.
+
+### The control channel
+
+JSON text messages on the sand link's WebSocket, beside the binary sand frames. `src/Microworlds/SiltService.{h,cpp}` on SILT's side, `microworld/src/silt/console.js` on the page's.
+
+- Page to SILT, each with `"to": "silt"`:
+  - `{op: "hello"}`: SILT answers with the schema, the values and the status;
+  - `{op: "set", name, value}`: one setting, by name; SILT applies and saves it;
+  - `{op: "do", name, ...}`: an action: `confirm` (the calibration's OK), `cancel`, `detectRoi`, `drawRoi`, `setRoi {x, y, w, h}` (Kinect pixels), `autoAdjustRoi`, `basePlane`, `calibrateProjector`, `showRoi {on}`, `start` (Magic Sand's RUN: the projector handed to the pool), `stop`, `waterDefault`, `resetSand`, `sculpt {u, v, sign, dt}`, `testHand {on, x, y, touch}`, `measureSand`, `quit`;
+  - `{op: "preview", which: ["depth", "color"], hz}`: preview images wanted (an empty list stops them).
+- SILT to page, each with `"silt"` naming its kind:
+  - `schema`: every setting with its name, label, group, type (`float`, `int`, `bool`, `color`), range, step, unit and help;
+  - `values`: the current values, sent on hello and whenever they change (checked twice a second, so a change from SILT's debug interface or a measurement reaches the page);
+  - `status`, twice a second: SILT's frame rate; the Kinect (open, fps, resolution); the projector (a second display found, resolution, SILT's window shown); the sand area (defined, rectangle, being drawn); the base plane (found, equation); the calibration (calibrated, state setup, calibrating or running, the step's text and level, the prompt awaiting OK); the sandbox's size in mm; the sand (source, frames sent, height range, water height, hands);
+  - `preview`: `{which, w, h, data}`, a 320 × 240 JPEG in base64 (the depth image, near bright, or the colour camera), at the rate asked (4 a second by default);
+  - `error`: `{text}`.
+- The microworld's own messages to SILT (its status and saved worlds, for SILT's debug interface) carry no `to` and go to `MicroworldControl` as before; SILT's commands to the world (`{cmd: ...}`) are unchanged.
+- Settings (by name): `sand.water`, `sand.waterChosen`; `filter.smoothing`, `filter.noiseMm`, `filter.settleSeconds`, `filter.handRiseMm`, `filter.handSettleSeconds`, `filter.handMargin`, `filter.fingerMm`, `filter.fingerTexels`, `filter.touchMm`; `kinect.spatialFiltering`, `kinect.inpainting`, `kinect.fullFrameFiltering`, `kinect.quickReaction`, `kinect.averaging`; `pool.autoEvents`, `pool.copepods`; `colour.sand`, `colour.compensation`, `colour.blackLevel`; `calib.showRoi`.
+- SILT's settings files stay the single source of truth: the Kinect's filtering in Magic Sand's `settings/kinectProjectorSettings.xml`, everything else in `settings/silt.json` (written a second after the last change and on exit; read at start). The page keeps no copy of its own: it shows what SILT sends back. The water level and its filter were not saved before; they are now. The microworld's look (glow, optics, grain, exposure, trails, specks) stays the page's own setting, as it was.
+
+### The window's frame
+
+- The desktop window has tabs along the top (Setup · Pool · Field Lab) and a status bar along the bottom: the Kinect, the projector and the calibration as coloured dots (cyan ok, yellow in progress or missing display, orange error, grey unknown), the pool's frame rate, SILT's, and the sand frames sent; the last error for 8 s. Clicking the bar opens Setup. The world's view lies between the two bars (`#desk-stage`); in Setup it is hidden and draws nothing.
+- The window opens on Setup when anything is uncalibrated or SILT has not answered within 3 s, and on the Pool otherwise.
+- The Field Lab panel shows on the Field Lab tab only; the specimen panel on the Pool and Field Lab tabs.
+- The rows built from SILT's settings use the page's own components (`.opt` rows, `.vol-row` sliders, On/Off chips); their words go through `tr()` in the page (`settingText`), SILT's English labels being the fallback.
+
+Not tested on the rig (the testing rule): the hidden windows, the floating projector window over Electron's full-screen window on Windows, and stopping SILT through stdin.

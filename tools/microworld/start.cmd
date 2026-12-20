@@ -1,5 +1,7 @@
 @echo off
-rem Builds and starts SILT's microworld (Tidemote's desktop app, microworld/desktop) on Windows.
+rem Starts SILT on Windows: the microworld's desktop app (microworld/desktop), SILT's only interface, which starts
+rem SILT itself (bin\SILT.exe --service: the Kinect, the calibration and the sand bridge) and stops it when it closes.
+rem Build SILT (Release) first. Options: --no-silt (SILT already running), --silt PATH, --debug-ui (SILT's own windows).
 rem Needs Node.js 22 or later. The first run installs the page's and the desktop app's packages.
 rem Error reports are off: SENTRY_DSN=off builds the page without a report client (microworld/build.mjs),
 rem so nothing is sent to Tidemote's error-report project.

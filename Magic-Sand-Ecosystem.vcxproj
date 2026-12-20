@@ -258,6 +258,7 @@
     <ClCompile Include="src\Microworlds\LocalWebSocket.cpp" />
     <ClCompile Include="src\Microworlds\SandBridge.cpp" />
     <ClCompile Include="src\Microworlds\MicroworldControl.cpp" />
+    <ClCompile Include="src\Microworlds\SiltService.cpp" />
     <ClCompile Include="src\Gui\SiltWindow.cpp" />
     <ClCompile Include="src\Settings\SiltSettings.cpp" />
     <ClCompile Include="src\Games\BoidGameController.cpp" />
@@ -346,6 +347,7 @@
     <ClInclude Include="src\Microworlds\LocalWebSocket.h" />
     <ClInclude Include="src\Microworlds\SandBridge.h" />
     <ClInclude Include="src\Microworlds\MicroworldControl.h" />
+    <ClInclude Include="src\Microworlds\SiltService.h" />
     <ClInclude Include="src\Gui\SiltWindow.h" />
     <ClInclude Include="src\Settings\SiltSettings.h" />
     <ClInclude Include="src\Games\BoidGameController.h" />

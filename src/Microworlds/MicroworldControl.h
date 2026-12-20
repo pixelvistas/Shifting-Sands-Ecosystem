@@ -22,8 +22,15 @@ class MicroworldControl
 public:
 	// The bridge the commands travel over, and the repository's root (to launch the program).
 	void setup(SandBridge* bridge, const std::string& repositoryRoot);
-	// Messages from the microworld; settings pushed when it connects.
+	// Settings pushed when the microworld connects.
 	void update();
+	// A message from the microworld (its status, its saved worlds, an error): SiltService passes on those not its own.
+	void receive(const ofJson& m);
+	// The pool's settings kept by SILT (settings/silt.json, SiltService): set here, they go to the microworld.
+	bool getAutoEvents() const { return autoEvents; }
+	void setAutoEvents(bool on);
+	int getCopepods() const { return copepods; }
+	void setCopepods(int n);
 	// The window's contents (the caller opens and closes the window). sourceText names where
 	// the sand comes from; waterChosen is set when the water level is moved by hand.
 	void drawGui(const char* sourceText, bool& waterChosen);
