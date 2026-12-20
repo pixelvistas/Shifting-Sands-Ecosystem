@@ -1390,3 +1390,16 @@ JSON text messages on the sand link's WebSocket, beside the binary sand frames. 
 - The rows built from SILT's settings use the page's own components (`.opt` rows, `.vol-row` sliders, On/Off chips); their words go through `tr()` in the page (`settingText`), SILT's English labels being the fallback.
 
 Not tested on the rig (the testing rule): the hidden windows, the floating projector window over Electron's full-screen window on Windows, and stopping SILT through stdin.
+
+## 2026-12-20: one app, part 2: the Pool tab
+
+Everything in SILT's former Microworld window is in the desktop window's Pool tab (`microworld/src/silt/poolpanel.js`), a panel docked to the left of the pool's view, in the page's own components (sections with cyan rules, `.opt` rows, chips and buttons):
+
+- Run: Start or Stop, New world, the speed (0.25× to 16×, logarithmic; 1× and Fast), the particle count (16 k to 524 k), and a readout of the world's time, living cells, species, era and phase.
+- Copepods: `pool.copepods` (kept by SILT) and Add copepod, with how many are in the pool.
+- Saved worlds: save with an optional name; load and delete each.
+- Look: glow, darkfield optics, film grain, exposure, trails and specks. These stay the page's own settings, as they were.
+- Pool events: one button per event, End for the one under way, and `pool.autoEvents` (kept by SILT).
+- Sand: the source (Kinect or test sandbox), the water's height in mm, the hands; `sand.water` with Default (enabled once the level was set by hand); the pointer's tool on the view; Level the test sand. A Filter disclosure holds the nine `filter.*` settings.
+- The test sandbox is worked on the pool's view itself (`deskview.setTool`): Sculpt (left button raises, right digs; held still it keeps going, about 30 strokes a second, each with its time) and Test hand (hovering shades the water, the left button touches). Inspect is the view's own drag, zoom and click. Sculpt is offered only while the sand is the test sandbox; leaving the tab sets the pointer back to Inspect.
+- The world's commands go through the page's handler for SILT's commands (`siltCommand`), so the Pool tab and SILT's debug window act alike; the world's status is one function (`siltStatus`) for both.

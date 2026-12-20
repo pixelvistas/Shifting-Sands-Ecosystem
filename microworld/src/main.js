@@ -10,6 +10,7 @@ import { sandUrl, connectSand } from './sand.js';
 import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
 import { createDeskView } from './deskview.js';
 import { createSiltConsole, CONSOLE_CSS } from './silt/console.js';
+import { createPoolPanel, POOL_CSS } from './silt/poolpanel.js';
 import { createSiltHands } from './silthands.js';
 import { createDrop } from './silt/drop.js';
 import { createLab } from './lab.js';
@@ -1163,10 +1164,14 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (climate) climate.allowed = new Set(silt.autoEvents ? EVENT_TYPES : climate.event?.silt ? [climate.event.type] : []);
     if (!silt.link || now - silt.statusAt < 500) return;
     silt.statusAt = now;
+    siltSend({ status: siltStatus() });
+  }
+  // how the world is: SILT's debug window and the desktop window's Pool tab show it
+  function siltStatus() {
     let species = 0;
     for (const sp of life?.reg?.values?.() || []) if (sp.alive) species++;
     const s = eng.settings;
-    siltSend({ status: {
+    return {
       phase: state.phase, paused: !!state.paused, speed: Number.isFinite(state.speed) ? state.speed : 'fast', count: eng.count,
       simTime: eng.simTime, living: life?.counts?.[3] ?? 0, species, era: climate?.name ?? '',
       event: climate?.event ? { type: climate.event.type, phase: climate.phase || 'coming', silt: !!climate.event.silt } : null,
@@ -1174,7 +1179,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       look: { glow: s.bloom, microscope: state.look, grain: state.grain, specks: !!s.specks, trails: s.trails, exposure: s.exposure },
       copepods: copepods ? { n: copepods.list.length, limit: copepods.limit } : null,
       water: eng.pondLevel, sand: !!eng.sand, desk: !!deskView?.open, fps: perf?.fps ?? null,
-    } });
+    };
   }
   if (sand.url) {
     silt.link = connectSand(sand.url, {
@@ -3235,9 +3240,10 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // the window's frame: SILT's tabs and status bar (src/silt/console.js)
     onBuild: (doc) => {
       const st = doc.createElement('style');
-      st.textContent = CONSOLE_CSS;
+      st.textContent = CONSOLE_CSS + POOL_CSS;
       doc.head.appendChild(st);
       siltConsole?.mount(doc);
+      poolPanel?.mount(doc);
     },
     onTool: (t) => siltToolEvent(t),
   }) : null;
@@ -3247,8 +3253,14 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (!deskView) return;
     deskView.setShown(id !== 'setup');
     if (id === 'lab') lab?.open('census');
-    if (id !== 'pool') deskView.setTool(null);
+    if (id === 'pool') poolPanel?.shown();
+    else { poolPanel?.left(); deskView.setTool(null); }
   }
+  // the Pool tab (src/silt/poolpanel.js): SILT's former Microworld window, its commands through siltCommand
+  const poolPanel = siltConsole ? createPoolPanel({
+    console: siltConsole, command: siltCommand, worldStatus: siltStatus,
+    listSaves: () => worldStore.list(), setTool: (t) => deskView?.setTool(t),
+  }) : null;
   function siltToolTick(now) {
     if (!brush.on || now - brush.at < 33) return;
     const dt = Math.min(0.1, (now - (brush.at || now - 33)) / 1000);
@@ -7877,7 +7889,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         split,
       });
       // (SILT: the desktop window shows this frame, or its close-up; SILT's window hears how the world is)
-      if (SILT) { siltTick(now); siltConsole?.tick(); siltToolTick(now); }
+      if (SILT) { siltTick(now); siltConsole?.tick(); siltToolTick(now); poolPanel?.tick(now); }
       if (deskView) {
         // (the Field Lab's light field: the hovering hands' shades, over the desktop window's view)
         deskView.setLight($('silt-light')?.checked ? podShades() : null);
