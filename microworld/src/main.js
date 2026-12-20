@@ -10,6 +10,7 @@ import { sandUrl, connectSand } from './sand.js';
 import { SILT, silenceInput, byId, setDeskDocument } from './silt.js';
 import { createDeskView } from './deskview.js';
 import { createSiltHands } from './silthands.js';
+import { createDrop } from './silt/drop.js';
 import { createLab } from './lab.js';
 import { createSpecimen } from './specimen.js';
 import { section, block, wireTabRow } from './ui.js';
@@ -4579,7 +4580,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // (org true: a whole to come out, whichever comes first)
     const now = performance.now();
     // (the first cell comes at once)
-    Object.assign(spit, { on: true, held: !sp, sp, org: true, at: now, next: 0, owed: 1, last: now, fails: 0, pt: sp ? toWorld(sx, sy) : null, tip: toWorld(sx, sy) });
+    Object.assign(spit, { on: true, held: !sp, sp, org: true, at: now, next: 0, owed: 1, last: now, fails: 0, pt: sp ? toWorld(sx, sy) : null, tip: toWorld(sx, sy), drop: false });
   }
   async function spitNext(now, R) {
     const sp = spit.sp || pipette.tip;
@@ -4597,6 +4598,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     const u = pressed(spit.at, now);
     const rate = lerp2(SPIT, u * u), dt = Math.min(OWED[0], (now - spit.last) / 1000);
     spit.owed = Math.min(spit.owed + rate * (0.8 + 0.4 * Math.random()) * dt, Math.max(1, rate * (dt + OWED[1])));
+    // (SILT: a drop set down all at once, as many batches a frame as it takes)
+    if (spit.drop) spit.owed = Math.max(spit.owed, pipette.count);
     spit.last = now;
     if (spit.owed < 1) return;
     // (held at the tip, on from one run to the next as each empties, so a stack of short runs flows as evenly as one
@@ -4619,7 +4622,9 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // each cell squeezed out at the tip, pushed on its way (a batch spread over a little more water)
     const spread = 0.05 * Math.sqrt(items.reduce((m, x) => m + (x.n || x.made), 0));
     const placed = () => { const a = spit.dir + (Math.random() - 0.5) * 0.9, v = 1.2 + Math.random() * 0.6, d = spread * Math.sqrt(Math.random()); return [Math.cos(a) * d, Math.sin(a) * d, Math.cos(a) * v, Math.sin(a) * v]; };
-    const { job, used } = mergeJobs(items.map((x) => setDownJob(x, placed, newborn)));
+    // (SILT, from the drop: each cell where its body was in the drop, spread outward, with the drop's outward flow)
+    const fromDrop = (x) => (k) => drop.place(x.org || madeKey(x.sp, x.sp.made - 1 - k), x.org ? x.from + k : 0) || placed();
+    const { job, used } = mergeJobs(items.map((x) => setDownJob(x, spit.drop ? fromDrop(x) : placed, newborn)));
     items = items.slice(0, used);
     spit.busy = true;
     // (the bore lets the batch go as it is sent, not frames later when the engine says what came of it: what was not
@@ -4755,30 +4760,65 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         Object.assign(pull, { on: false, at: now - Math.min(PRESSURE, held) * 1000, until: now + 450 });
         hand.reach = reach;
       },
-      spitAt: (x, y) => startSpit(...toScreen(x, y)),
+      // (set down from the drop: all of it, spread across the contact from where each was in the drop)
+      spitAt: (x, y) => { startSpit(...toScreen(x, y)); Object.assign(spit, { pt: [x, y], drop: true }); },
       spitting: () => spit.on,
       stopSpit: () => { pipetteUp(); spit.on = false; },
     });
   }
-  // SILT: what the hand carries, drawn on it: the pipette's cells (the bore's order) laid out about the palm, in focus
+  // SILT: what the hand carries, drawn on it: the organisms in the water it scooped up (src/silt/drop.js), each in a
+  // place of its own in the drop, moving with its flow, in a faint disc of water under the palm
+  const drop = createDrop();
+  const madeKey = (sp, i) => `${sp.id}#${i}`;
+  const madeCells = new WeakMap(); // a card's run: a newborn's look, made once
+  let dropAt = 0;
+  // the organisms the pipette holds, each a unit (a body of bonded cells, or a card's newborn), as many cells as the
+  // engine draws at most, of as many species as it holds genomes for
+  function carryUnits() {
+    const out = [], genomes = [];
+    let n = 0;
+    for (const sp of pipette.species) {
+      if (!genomes.includes(sp.words)) { if (genomes.length >= TUBE_K) continue; genomes.push(sp.words); }
+      const rc = radiusOf(sp.words);
+      for (const org of sp.orgs) {
+        const left = org.cells.length - org.out;
+        if (left <= 0 || n + left > TUBE_N) continue;
+        out.push({ key: org, n: left, rc, w: sp.words, cells: org.cells.slice(org.out).map((c) => boreCell(sp.words, c)) });
+        n += left;
+      }
+      if (sp.made && !madeCells.has(sp)) madeCells.set(sp, madeCell(sp));
+      for (let i = 0; i < (sp.made || 0) && n < TUBE_N; i++, n++) out.push({ key: madeKey(sp, i), n: 1, rc, w: sp.words, cells: [madeCells.get(sp)] });
+    }
+    return out;
+  }
   function drawCarry() {
-    const c = siltHands?.carried();
-    if (!c || !pipette.count) { if (eng.tubeN) eng.setTube(null, 0); return; }
-    const seq = boreCells(TUBE_N), f = new Float32Array(bore.rec), u = new Uint32Array(bore.rec), genomes = [];
+    const c = siltHands?.carried(), now = performance.now();
+    // (emptied: the next scoop is mixed afresh)
+    if (!pipette.count) drop.clear();
+    if (!c || !pipette.count) { if (eng.tubeN) eng.setTube(null, 0); eng.setDrop(null); dropAt = 0; return; }
+    const units = carryUnits();
+    drop.sync(units, c.r);
+    drop.step(dropAt ? (now - dropAt) / 1000 : 0);
+    dropAt = now;
+    const f = new Float32Array(bore.rec), u = new Uint32Array(bore.rec), genomes = [];
     let m = 0;
-    for (let i = 0; i < seq.length && m < TUBE_N; i++) {
-      const cell = seq[i];
-      let k = genomes.indexOf(cell.w);
-      if (k < 0) { if (genomes.length >= TUBE_K) continue; k = genomes.push(cell.w) - 1; }
-      // (a sunflower's spiral: as many as there are, packed about the palm at a cell's spacing)
-      const d = 2.1 * radiusOf(cell.w) * Math.sqrt(m + 0.5), a = m * 2.399963;
-      const o = m++ * (P_BYTES / 4);
-      f.set([c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 1e-4, 0], o);
-      u[o + 4] = FIRST_LIFE + k; f[o + 5] = cell.e; f[o + 6] = cell.a; u[o + 7] = i >>> 0; u[o + 8] = cell.col; u[o + 9] = cell.info;
+    for (const it of units) {
+      const at = drop.cells(it.key);
+      if (!at) continue;
+      let k = genomes.indexOf(it.w);
+      if (k < 0) { if (genomes.length >= TUBE_K) continue; k = genomes.push(it.w) - 1; }
+      const id = drop.idOf(it.key);
+      for (let j = 0; j < it.cells.length && m < TUBE_N; j++) {
+        const cell = it.cells[j], o = m++ * (P_BYTES / 4);
+        f.set([c.x + at[j][0], c.y + at[j][1], 1e-4, 0], o);
+        u[o + 4] = FIRST_LIFE + k; f[o + 5] = cell.e; f[o + 6] = cell.a; u[o + 7] = (id * 64 + j) >>> 0; u[o + 8] = cell.col; u[o + 9] = cell.info;
+      }
     }
     const fresh = genomes.length !== bore.genomes.length || genomes.some((w, k) => w !== bore.genomes[k]);
     if (fresh) bore.genomes = genomes;
     eng.setTube(bore.rec, m, fresh ? Uint32Array.from(genomes.flatMap((w) => [...w])) : null);
+    // (the drop's water, a little wider than what it holds)
+    eng.setDrop([c.x, c.y, drop.radius * 1.08]);
   }
   // what a press would do now, or is doing: Load or Dispense (⇧ held, the other, before the press too)
   let shiftHeld = false;

@@ -635,6 +635,7 @@ class Engine {
     b.podPts = d.createBuffer({ size: 8 * POD_PTS * POD_MAX, usage: U.STORAGE | U.COPY_DST });
     this.podPtsData = new Float32Array(2 * POD_PTS * POD_MAX);
     this._podN = 0;
+    this._podDrop = null;
     b.evPool = d.createBuffer({ size: EVFX_MAX * EVFX_BYTES, usage: U.STORAGE | U.COPY_SRC });
     b.evState = d.createBuffer({ size: 16, usage: U.STORAGE });
     this.eventData = new ArrayBuffer(32);
@@ -2858,14 +2859,17 @@ class Engine {
    * (POD_PTS, src/silt/podpose.js), brightness, growth, flare, fan, genes as drawn and colours), and the clouds of light their startles
    * left (podClouds).
    */
+  /** SILT: the water a hand carries (src/silt/drop.js), drawn by the copepod pass under what it holds: [x, y, radius]
+   * (world units) or null; drawn from the next setPodLooks. */
+  setDrop(d) { this._podDrop = d ? [...d] : null; }
   setPodLooks(list, clouds = []) {
     list = list || [];
     const n = Math.min(list.length, POD_MAX), m = Math.min(clouds.length, POD_MAX);
-    const f = packPodDraw(list, clouds, POD_MAX, this.podData);
+    const f = packPodDraw(list, clouds, POD_MAX, this.podData, this._podDrop);
     for (let k = 0; k < n; k++) if (list[k].pts) this.podPtsData.set(list[k].pts, 2 * POD_PTS * k);
     if (n) this.device.queue.writeBuffer(this.b.podPts, 0, this.podPtsData, 0, 2 * POD_PTS * n);
     // (the clouds' instances first, so they lie behind the copepods)
-    this._podN = n + m;
+    this._podN = n + m + (this._podDrop ? 1 : 0);
     this.device.queue.writeBuffer(this.b.podDraw, 0, f);
   }
   /**

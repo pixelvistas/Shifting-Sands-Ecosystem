@@ -489,14 +489,16 @@ export function podClouds(list) {
   }
   return out;
 }
-/** The copepod pass's words (PodDraw in siltPodWGSL) for up to N copepods and N clouds: a Float32Array. */
+/** The copepod pass's words (PodDraw in siltPodWGSL) for up to N copepods and N clouds, and the water a hand carries
+ * (drop: [x, y, radius] or null, src/silt/drop.js): a Float32Array. */
 export const PODDRAW_HEAD = 8, POD_ONE = 36, CLOUD_ONE = 16;
 export const podDrawFloats = (N) => PODDRAW_HEAD + (POD_ONE + CLOUD_ONE) * N;
-export function packPodDraw(looks, clouds, N, f = new Float32Array(podDrawFloats(N))) {
+export function packPodDraw(looks, clouds, N, f = new Float32Array(podDrawFloats(N)), drop = null) {
   const u = new Uint32Array(f.buffer, f.byteOffset, f.length);
   f.fill(0);
   const n = Math.min(looks.length, N), m = Math.min(clouds.length, N);
   u[0] = n; u[1] = m;
+  if (drop) { u[2] = 1; f.set([drop[0], drop[1], drop[2]], 4); }
   for (let k = 0; k < n; k++) {
     const q = looks[k], o = PODDRAW_HEAD + POD_ONE * k, c = q.colours;
     f.set([q.x, q.y, q.len, q.reach, 0, q.bright, q.grow ?? 1, q.flare || 0, q.fx, q.fy, q.fan || 0, 0,

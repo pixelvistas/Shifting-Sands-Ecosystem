@@ -830,7 +830,8 @@ struct PodOne { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, shell: vec4f, 
 // a cloud: a: its origin x, y (where the copepod's u = 0 was), its length then, its age (s); b: its dots, its seed
 // (bits), its fading (1 to 0), its flash gene; c: its heading then (unit vector); col: its light
 struct CloudOne { a: vec4f, b: vec4f, c: vec4f, col: vec4f };
-// how many copepods and clouds; (unused); the copepods; the clouds
+// how many copepods and clouds, and 1 with a hand's drop of water; the drop (its centre, radius); the copepods; the
+// clouds
 struct PodDraw { n: vec4u, pad: vec4f, pods: array<PodOne, ${POD_MAX}>, clouds: array<CloudOne, ${POD_MAX}> };
 @group(0) @binding(0) var<uniform> view: PodView;
 @group(0) @binding(1) var<uniform> pd: PodDraw;
@@ -857,6 +858,7 @@ struct PodOut { @location(0) all: vec4f, @location(1) live: vec4f };
   o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
   o.v = vec2f(0.0);
   let nc = pd.n.y;
+  let nd = pd.n.z;
   let corner = vec2f(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
   var centre: vec2f;
   var halfW: f32;
@@ -868,8 +870,14 @@ struct PodOut { @location(0) all: vec4f, @location(1) live: vec4f };
     centre = c.a.xy + c.c.xy * CLOUD_U * c.a.z;
     vs = CLOUD_HALF * (1.0 + 0.15 * c.a.w);
     halfW = vs * c.a.z;
+  } else if (ii < nc + nd) {
+    // the water a hand carries (in its radii from its centre)
+    o.k = 0u; o.cl = 2u;
+    centre = pd.pad.xy;
+    vs = 1.2;
+    halfW = vs * pd.pad.z;
   } else {
-    let k = ii - nc;
+    let k = ii - nc - nd;
     if (k >= pd.n.x) { return o; }
     let q = pd.pods[k];
     o.k = k; o.cl = 0u;
@@ -1111,6 +1119,19 @@ fn podDraw(k: u32, b: vec2f, w0: vec2f, fl: f32, px: f32, full: bool) -> PodL {
   return o;
 }
 @fragment fn fsPod(i: PodVO) -> PodOut {
+  if (i.cl == 2u) {
+    // a hand's drop of water: a soft disc in the pool's water colour, lit faintly from the upper left, with a gentle
+    // rim; over what lies under the hand
+    let r = length(i.v);
+    let px = 1.0 / max(pd.pad.z * view.ppu, 1e-3);
+    let soft = max(0.03, 1.5 * px);
+    let inside = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, r);
+    let rim = exp(-sqr2(r - 0.97) / (2.0 * sqr2(max(0.025, px))));
+    let lit = clamp(0.5 - 0.35 * dot(i.v, normalize(vec2f(1.0, 1.0))), 0.0, 1.0);
+    let rgb = (DROP_WATER * (0.6 + 0.8 * lit) * inside + DROP_RIM * rim * (0.6 + 0.8 * lit)) * view.pointGain;
+    let c = vec4f(rgb, DROP_COVER * inside);
+    return PodOut(c, c);
+  }
   if (i.cl == 1u) {
     // a cloud of light a startle left (draft17): dots of its light trailing behind where it fled, fading as it ages
     let c = pd.clouds[i.k];
@@ -1161,4 +1182,9 @@ fn podDraw(k: u32, b: vec2f, w0: vec2f, fl: f32, px: f32, full: bool) -> PodL {
 }
 // its light against the scene's (the reference's light units into the pool's)
 const POD_GAIN = 1.0;
+// a hand's drop of water: its water's colour (the pool's, faintly lit), its rim's, and how much of what lies under it
+// it hides
+const DROP_WATER = vec3f(0.010, 0.015, 0.022);
+const DROP_RIM = vec3f(0.045, 0.065, 0.080);
+const DROP_COVER = 0.85;
 `;
