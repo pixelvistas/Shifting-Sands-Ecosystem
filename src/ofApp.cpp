@@ -85,17 +85,18 @@ void ofApp::setup() {
 	// SILT interface theme and fonts, scaled by the main window's content scale
 	auto glfwMainWindow = dynamic_cast<ofAppGLFWWindow*>(ofGetWindowPtr());
 	SiltStyle::setup(imgui, glfwMainWindow ? glfwMainWindow->getGLFWWindow() : nullptr);
-	}
 
-	// Tool windows whose open state is stored in the ini file
+	// Tool windows whose open state is stored in the ini file (development
+	// only: the service has no ImGui context, and its interface is the
+	// microworld's desktop window)
 	SiltWindow::registerWindow("Sandbox", &showSandboxWindow);
 	SiltWindow::registerWindow("Status", &showStatusWindow);
 	SiltWindow::registerWindow(SiltStylePreview::Title, &showStylePreview);
 	SiltWindow::registerWindow("Microworld", &showMicroworldWindow);
 	SiltWindow::registerWindow("Tide pool", &showTidePoolWindow);
-	SiltWindow::registerWindow("Species", &showSpeciesWindow);
 	SiltWindow::registerWindow("Look bench", &showLookBenchWindow);
 	SiltWindow::setup();
+	}
 
 	// Tide-pool microworld on the test terrain (development without the Kinect)
 	testTerrain.setup(Microworlds::DefaultDomainMm);
@@ -366,7 +367,6 @@ void ofApp::draw()
 		stylePreview.draw(&showStylePreview);
 		drawMicroworldWindow();
 		drawTidePoolWindow();
-		drawSpeciesWindow();
 		drawLookBenchWindow();
 		drawAboutPopup();
 	imgui.end();
@@ -421,7 +421,6 @@ void ofApp::drawMenuBar()
 		changed |= ImGui::MenuItem("Status", nullptr, &showStatusWindow);
 		changed |= ImGui::MenuItem("Microworld", nullptr, &showMicroworldWindow);
 		changed |= ImGui::MenuItem("Tide pool (SILT)", nullptr, &showTidePoolWindow);
-		changed |= ImGui::MenuItem("Species", nullptr, &showSpeciesWindow);
 		changed |= ImGui::MenuItem("Look bench", nullptr, &showLookBenchWindow);
 		changed |= ImGui::MenuItem(SiltStylePreview::Title, nullptr, &showStylePreview);
 		if (changed) {
@@ -511,28 +510,6 @@ void ofApp::drawTidePoolWindow()
 				ImGui::TextDisabled("GPU frame: measuring...");
 				ImGui::TextDisabled("  main window (simulation included), projector");
 			}
-		} else {
-			SiltStyle::statusText(SiltStyle::Status::Warning,
-				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",
-				tidePool.name().c_str());
-		}
-	}
-	SiltWindow::end();
-}
-
-void ofApp::drawSpeciesWindow()
-{
-	if (!showSpeciesWindow) {
-		return;
-	}
-	float const width = ImGui::GetFontSize() * 22;
-	ImGui::SetNextWindowSize(ImVec2(width, ImGui::GetFontSize() * 34), ImGuiCond_FirstUseEver);
-	// First use: at the right edge, clear of the Microworld window
-	ImGui::SetNextWindowPos(ImVec2(ofGetWidth() - width - ImGui::GetFontSize(), ImGui::GetFrameHeight() * 2.0f),
-	                        ImGuiCond_FirstUseEver);
-	if (SiltWindow::begin("Species", &showSpeciesWindow)) {
-		if (microworldActive()) {
-			tidePool.drawSpeciesGui();
 		} else {
 			SiltStyle::statusText(SiltStyle::Status::Warning,
 				"%s runs on the test terrain while no Kinect is connected and the sandbox is in setup.",

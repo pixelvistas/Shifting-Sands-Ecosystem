@@ -89,8 +89,6 @@ private:
 	bool runTidePool = false;
 	bool showTidePoolWindow = false;
 	void drawTidePoolWindow();
-	bool showSpeciesWindow = true;
-	void drawSpeciesWindow();
 	bool showLookBenchWindow = false;
 	void drawLookBenchWindow();
 

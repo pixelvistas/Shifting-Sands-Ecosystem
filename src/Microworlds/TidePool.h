@@ -201,7 +201,6 @@ public:
 	float affinity(int a, int b) const;          // clamp(receptor_a . surface_b, -1, 1)
 	void setAffinity(int a, int b, float value); // adjusts receptor_a and surface_b
 	static glm::vec3 oklabToLinearSrgb(float L, float C, float hue);
-	void drawSpeciesGui();
 
 	// Look bench. A snapshot holds the cells and silt (not the water), the
 	// species table and its free-slot list, and the simulated time. While

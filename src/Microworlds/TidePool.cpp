@@ -8,7 +8,6 @@ under the GNU General Public License, version 2 or later (see COPYING).
 #include "TidePool.h"
 #include "Gui/SiltStyle.h"
 #include "Gui/IconsFontAwesome5.h"
-#include "Gui/SiltMatrixEditor.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -1139,74 +1138,6 @@ void TidePool::setAffinity(int a, int b, float value)
 	}
 	uploadSpeciesSlot(a);
 	if (b != a) uploadSpeciesSlot(b);
-}
-
-void TidePool::drawSpeciesGui()
-{
-	int const n = MaxSpecies;
-	std::vector<ImVec4> colors(n);
-	for (int k = 0; k < n; k++) {
-		const glm::vec4& look = species[k].look;
-		glm::vec3 const lin = oklabToLinearSrgb(look.x, look.y, look.z);
-		colors[k] = ImVec4(std::pow(lin.x, 1.0f / 2.2f), std::pow(lin.y, 1.0f / 2.2f), std::pow(lin.z, 1.0f / 2.2f), 1.0f);
-	}
-	// The living species (cells counted in the last census), most cells first
-	std::vector<int> order;
-	for (int k = 0; k < n; k++) if (speciesPopulation(k) > 0) order.push_back(k);
-	std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return speciesPopulation(x) > speciesPopulation(y); });
-
-	ImGui::Text("%d living species, %d cells", (int)order.size(), numLiving);
-	float const projectorScale = look.projectorPxPerMm(domain.width);
-	if (ImGui::BeginTable("species", 9, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY,
-	                      ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 14.0f))) {
-		ImGui::TableSetupScrollFreeze(0, 1);
-		ImGui::TableSetupColumn("");
-		ImGui::TableSetupColumn("Species");
-		ImGui::TableSetupColumn("Organism");
-		ImGui::TableSetupColumn("Cells");
-		ImGui::TableSetupColumn("Radius");
-		ImGui::TableSetupColumn("Diameter (projector)");
-		ImGui::TableSetupColumn("Light p");
-		ImGui::TableSetupColumn("Bite (E/s)");
-		ImGui::TableSetupColumn("Scavenge (E/s)");
-		ImGui::TableHeadersRow();
-		for (int k : order) {
-			ImGui::TableNextRow();
-			ImGui::TableNextColumn();
-			ImGui::ColorButton(("##sw" + std::to_string(k)).c_str(), colors[k], ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoBorder,
-			                   ImVec2(ImGui::GetFontSize(), ImGui::GetFontSize()));
-			ImGui::TableNextColumn();
-			ImGui::Text("#%d", k);
-			ImGui::TableNextColumn();
-			ImGui::TextUnformatted(OrganismForm::organismName(OrganismForm::unpack(species[k].formPlan.x).organism));
-			ImGui::TableNextColumn();
-			ImGui::Text("%d", speciesPopulation(k));
-			ImGui::TableNextColumn();
-			ImGui::Text("%.2f mm", species[k].look.w);
-			ImGui::TableNextColumn();
-			if (projectorScale > 0.0f) ImGui::Text("%.1f px", 2.0f * species[k].look.w * projectorScale);
-			else ImGui::TextUnformatted("-");
-			ImGui::TableNextColumn();
-			ImGui::Text("%.2f", species[k].metabolism.x);
-			ImGui::TableNextColumn();
-			ImGui::Text("%.1f", species[k].diet.x);
-			ImGui::TableNextColumn();
-			ImGui::Text("%.1f", species[k].diet.w);
-		}
-		ImGui::EndTable();
-	}
-
-	// Affinity among the listed species: row = the species that is drawn (its
-	// receptor), column = the species it is drawn to (its surface).
-	int const m = std::min((int)order.size(), 10);
-	ImGui::SeparatorText("Affinity (row drawn to column)");
-	std::vector<ImVec4> shown(m);
-	for (int k = 0; k < m; k++) shown[k] = colors[order[k]];
-	float const side = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 18.0f);
-	SiltMatrixEditor::draw("affinity", m, shown,
-		[&](int row, int col) { return (double)affinity(order[row], order[col]); },
-		[&](int row, int col, double v) { setAffinity(order[row], order[col], (float)v); },
-		0.1, ImVec2(side, side));
 }
 
 namespace
