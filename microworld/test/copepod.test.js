@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCopepods, podLooks, mouth, POD, MM, traits } from '../src/silt/copepod.js';
+import { createCopepods, podLooks, mouth, POD, MM, traits, darkAt } from '../src/silt/copepod.js';
 import { POD_PTS, TAIL_BEND, tailJoints, antennae } from '../src/silt/podpose.js';
 
 // a seeded generator, so each test runs the same
@@ -212,4 +212,26 @@ test('a young one inherits its parent\'s genes, a little changed, and its genera
   assert.equal(young.gen, p.gen + 1);
   for (const k of Object.keys(p.genes)) assert.ok(young.genes[k] >= 0 && young.genes[k] <= 1);
   assert.ok(Math.abs(young.genes.flash - 0.9) < 0.3, 'near its parent\'s');
+});
+
+test('in the dark it senses farther, catches more and glows brighter; at dawn it leaves the returning light', () => {
+  const c = pool();
+  c.setLimit(1);
+  c.reset(() => [15, 10]);
+  const q = c.list[0];
+  c.tick(1 / 60);
+  const lit = c.slots()[0], litGlow = podLooks([q])[0].glow;
+  assert.equal(litGlow, 1);
+  // a full shade (the most a shade takes) over it
+  const shade = [{ x: q.x, y: q.y, r: 4, s: 0.85 }];
+  assert.ok(Math.abs(darkAt(q.x, q.y, shade) - 1) < 1e-9);
+  c.tick(1 / 60, [], shade);
+  const dark = c.slots()[0];
+  assert.ok(Math.abs(dark.reach / lit.reach - POD.nightCatch) < 0.05, `reach ×${dark.reach / lit.reach}`);
+  assert.ok(Math.abs(dark.sense / lit.sense - POD.nightSense) < 0.05, `sense ×${dark.sense / lit.sense}`);
+  assert.ok(Math.abs(podLooks([q])[0].glow - POD.nightGlow) < 0.05);
+  // dawn rising toward +x (a shade lifted there): it turns away, toward −x
+  q.heading = Math.PI / 2; q.cx = 0; q.cy = POD.cruise * q.len;
+  for (let k = 0; k < 120; k++) c.tick(1 / 60, [], [], () => ({ change: 0.5, gx: 0.2, gy: 0 }));
+  assert.ok(Math.cos(q.heading) < -0.3, `heading ${q.heading}`);
 });

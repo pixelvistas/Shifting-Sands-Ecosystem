@@ -824,7 +824,8 @@ struct PodView {
 };
 // a: its centre x, y (world, at u = 0.2), its length (world units), how far its drawing reaches (lengths); b: its seed
 // (bits), brightness, growth, flare; c: its heading (unit vector), its fan's opening, 0; d: its sense, flash, thrust
-// and store genes; e: its oil drops, its antennae's spines, 0, 0; then its colours: shell, inner, pigment, light
+// and store genes; e: its oil drops, its antennae's spines, its lights' calm glow (1 in full light, up to 2 in deep
+// shade; 0 read as 1), 0; then its colours: shell, inner, pigment, light
 // (linear, each its brightest channel 1)
 struct PodOne { a: vec4f, b: vec4f, c: vec4f, d: vec4f, e: vec4f, shell: vec4f, inner: vec4f, pig: vec4f, light: vec4f };
 // a cloud: a: its origin x, y (where the copepod's u = 0 was), its length then, its age (s); b: its dots, its seed
@@ -1094,7 +1095,7 @@ fn podDraw(k: u32, b: vec2f, w0: vec2f, fl: f32, px: f32, full: bool) -> PodL {
   // ---- its lights (draft17): spots along its sides, its tail's cores and its antennae's bases; flaring when startled,
   // its own colours dimmed a little beside the flash
   o.rgb *= 1.0 - 0.15 * flare;
-  let kf = (1.0 + 0.9 * flare) * (0.5 + flash);
+  let kf = (max(q.e.z, 1.0) + 0.9 * flare) * (0.5 + flash);
   let ls = 0.6 + 0.8 * flash;
   var l = 0.0;
   for (var i = 0u; i < 4u; i++) {
@@ -1162,7 +1163,8 @@ fn podDraw(k: u32, b: vec2f, w0: vec2f, fl: f32, px: f32, full: bool) -> PodL {
   let uv = i.v / 0.5;
   let t = max(0.0, 1.0 - dot(uv, uv) / 0.7225);
   let far = t * t / 0.7225;
-  let pt = mix(q.inner.rgb, q.shell.rgb, 0.4) * 0.6 + q.light.rgb * 0.25;
+  // (its lights' share brighter in the dark, its calm glow: copepods gathered under a hand show as clusters of light)
+  let pt = mix(q.inner.rgb, q.shell.rgb, 0.4) * 0.6 + q.light.rgb * (0.25 * max(q.e.z, 1.0));
   let lod = smoothstep(2.8, 6.0, r);
   if (lod <= 0.0) { let c = vec4f(pt * far * bright, far * 0.4); return PodOut(c, c); }
   let px = 1.0 / L;

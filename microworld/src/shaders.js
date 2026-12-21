@@ -32,7 +32,12 @@ export const SAND_FINE_MAX = MAX_CELLS;
 // then, a word a grid cell, the step (sim.frame) at which SILT's sand last rose there above the water (0: never): the
 // moving sand front, which pushes what lies there aside into the water as Touch's rod does (siltFrontPush)
 export const SAND_RISE = SAND_FINE + SAND_FINE_HEAD + SAND_FINE_MAX;
-export const THERMAL_BUFFER_WORDS = SAND_RISE + MAX_CELLS;
+// then, a word a grid cell, the light's recent change (Engine._siltLight, never saved): the light the hovering hands'
+// shades leave there now less that light smoothed over LIGHT_TAU s; positive where a shade has just lifted (dawn),
+// negative where one has just fallen
+export const SILT_LIGHT = SAND_RISE + MAX_CELLS;
+export const LIGHT_TAU = 3;
+export const THERMAL_BUFFER_WORDS = SILT_LIGHT + MAX_CELLS;
 // SILT: the hands touching the sand, each a Touch rod (sim.siltRods, src/hand.js's rods)
 export const SILT_RODS = 8;
 // SILT: the hovering hands' shades (sim.siltShades, Post.shades; src/hand.js setShades)
@@ -1571,6 +1576,11 @@ ${scan ? `  let walled = select(JELLY_WALL, 0u, (sortedLite[i].kr & JELLY_PIERCE
     }
     let m = length(away);
     if (m > 1e-4) { taxis += away / max(m, 1.0) * (g.swim * min(th.perf, 1.0) * VOLVOX_FLEE); }
+    // and up the dawn's slope (lightChange: where a shade has just lifted), so they pour back into the space a hand
+    // has just left; the pull fades as the light's history catches up
+    let ds = dawnSlope(p.pos) / VOLVOX_DAWN.y;
+    let dm = length(ds);
+    if (dm > 1e-3) { taxis += ds / max(dm, 1.0) * (g.swim * min(th.perf, 1.0) * VOLVOX_DAWN.x); }
   }
   // the hand's ride (docs/hand.md): a ridden cell's will, a velocity the viewer steers it at (hand.more.zw, world
   // units a second: the page's willSpeed, fastest for a swimmer, slower for a cell adrift, slow for an anchored one)
@@ -1754,13 +1764,18 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
   // nothing changes where no shade has been.
   if (!IDLE_HAND && g.photo > 0.55) {
     let rl = max(dot(roleColor(*g, role), SHADE_LUMA), 1e-3);
-    let b0 = clamp(dot(unpack4x8unorm(p.col).rgb, SHADE_LUMA) / rl, 0.0, 1.0);
-    let want = 1.0 - (1.0 - SHADE_DIM.x) * (1.0 - shadeKeep(p.pos)) / ${f(0.85)};
-    // (under a shade, or still well below its lit brightness: above that the mixes above restore it as before)
-    if (want < 0.995 || b0 < 0.9) {
+    let b0 = clamp(dot(unpack4x8unorm(p.col).rgb, SHADE_LUMA) / rl, 0.0, DAWN_FLARE.x);
+    // (and at dawn, where a shade has just lifted, photosynthesis restarting: it flares above its lit brightness)
+    let dawn = dawnAt(p.pos);
+    let flare = (DAWN_FLARE.x - 1.0) * clamp((dawn - DAWN_FROM) / (1.0 - DAWN_FROM), 0.0, 1.0);
+    let want = 1.0 - (1.0 - SHADE_DIM.x) * (1.0 - shadeKeep(p.pos)) / SHADE_MOST_SIM + flare;
+    // (under a shade, flaring, still well below its lit brightness, or above it after a dawn's flare: near it, or a
+    // producer brighter than its role's colour where no dawn is, the mixes above keep it as before)
+    if (want < 0.995 || flare > 0.0 || b0 < 0.9 || (b0 > 1.02 && dawn > 0.02)) {
       let bm = max(dot(col, SHADE_LUMA) / rl, 0.05);
-      let b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / SHADE_DIM.y));
-      col = col / bm * clamp(b1, SHADE_DIM.x, 1.0);
+      let tau = select(select(SHADE_DIM.y, DAWN_FLARE.z, b0 > 1.0), DAWN_FLARE.y, want > b0 && flare > 0.0);
+      let b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / tau));
+      col = col / bm * clamp(b1, SHADE_DIM.x, DAWN_FLARE.x);
     }
   }
 
@@ -2156,6 +2171,17 @@ const VOLVOX_FLEE = 1.0;
 const SHADE_LURE = 0.6;
 // a shaded producer's drawn brightness at the least, and how fast it follows its photosynthesis (s); luminance
 const SHADE_DIM = vec2f(0.35, 1.5);
+// the most of the light a shade takes (SHADES.most in src/hand.js)
+const SHADE_MOST_SIM = 0.85;
+// dawn (lightChange): a producer's drawn brightness overshoots to DAWN_FLARE.x of its lit brightness where a shade has
+// just lifted, rising with a time constant of DAWN_FLARE.y s and settling back with DAWN_FLARE.z s; the overshoot is
+// drawn while the dawn (dawnAt) is above DAWN_FROM, in proportion to how far above, so it fades as the light's history
+// catches up (a full dawn falls to DAWN_FROM in about 1.5 s at LIGHT_TAU 3 s)
+const DAWN_FLARE = vec3f(1.4, 0.15, 0.5);
+const DAWN_FROM = 0.6;
+// how hard a colonial sphere swims up the dawn's slope, against a swimmer's own swimming, and the slope (per world
+// unit) at which it swims at that full pull
+const VOLVOX_DAWN = vec2f(0.8, 0.05);
 const SHADE_LUMA = vec3f(0.2126, 0.7152, 0.0722);
 // The share of the light at p the hovering hands' shades leave (1: none there)
 fn shadeKeep(p: vec2f) -> f32 {
@@ -2274,6 +2300,33 @@ fn siltFrontPush(p: vec2f) -> vec2f {
   if (above <= 0.0 || gl < 1e-5) { return vec2f(0.0); }
   // (the distance to the water's edge, the floor taken as its slope there, and a little past it)
   return -r.yz / gl * min(above / gl + 0.3, SILT_FRONT_MOVE);
+}
+// SILT: the light's recent change at p (SILT_LIGHT, bilinear over the grid's cells): the light the hovering hands'
+// shades leave now less its value smoothed over LIGHT_TAU s; + where a shade has just lifted, − where one has just
+// fallen; 0 where the light has been steady
+fn lightCell(x: i32, y: i32) -> f32 {
+  let c = clamp(vec2i(x, y), vec2i(0), vec2i(sim.grid) - vec2i(1));
+  return thermal[${SILT_LIGHT}u + u32(c.y) * sim.grid.x + u32(c.x)];
+}
+fn lightChange(p: vec2f) -> f32 {
+  if (IDLE_HAND) { return 0.0; }
+  let q = p - 0.5;
+  let i = vec2i(floor(q));
+  let t = q - floor(q);
+  let a = mix(lightCell(i.x, i.y), lightCell(i.x + 1, i.y), t.x);
+  let b = mix(lightCell(i.x, i.y + 1), lightCell(i.x + 1, i.y + 1), t.x);
+  return mix(a, b, t.y);
+}
+// the dawn at p (the light's rise, 0..1: 1 a full shade, SHADE_MOST_SIM, just lifted after a long hold)
+fn dawnAt(p: vec2f) -> f32 { return clamp(lightChange(p) / SHADE_MOST_SIM, 0.0, 1.0); }
+// its slope, from central differences 1.5 and 4 cells wide averaged, so it is felt a few cells outside a lifted
+// shade's edge as well as across it
+fn dawnSlope(p: vec2f) -> vec2f {
+  let a = 1.5;
+  let b = 4.0;
+  let ga = vec2f(dawnAt(p + vec2f(a, 0.0)) - dawnAt(p - vec2f(a, 0.0)), dawnAt(p + vec2f(0.0, a)) - dawnAt(p - vec2f(0.0, a))) / (2.0 * a);
+  let gb = vec2f(dawnAt(p + vec2f(b, 0.0)) - dawnAt(p - vec2f(b, 0.0)), dawnAt(p + vec2f(0.0, b)) - dawnAt(p - vec2f(0.0, b))) / (2.0 * b);
+  return 0.5 * (ga + gb);
 }
 // The needle: its shaft, tapering to its point, a cell's breadth wider than the steel as the cells see it. What
 // lies within it is pushed out the near way; what the shaft crossed since the last step (on one side of it then,
@@ -2859,14 +2912,14 @@ fn jellyBody(p: Particle, i: u32) -> bool {
   if ((*g).tail.w < 0.5 || (*g).photo <= 0.55 || (TREES_ON && (*g).dev.x >= 0x80000000u) || adh <= ${f(K.adhMin)} || (adh - ${f(K.tightFrom)}) / ${f(K.tightSpan)} > 0.9) { return false; }
   return (p.info & JELLY_TORN) != 0u || intent[i].z != NONE || intent[i].w != NONE;
 }
-// SILT's copepods (sim.pods): the catalogue's prey, the species drawn up close as a colonial sphere or a ciliated
-// sphere (siltOrgOfG, src/silt/organisms.js); and the copepod whose mouth takes cell p (its index + 1; 0: none). Every copepod
+// SILT's copepods (sim.pods): the catalogue's prey, the species drawn up close as a colonial sphere, a ciliated sphere
+// or a lens (a diatom, which real copepods graze; siltOrgOfG, src/silt/organisms.js); and the copepod whose mouth takes cell p (its index + 1; 0: none). Every copepod
 // that senses p adds p's offset from its mouth to its sum (ledger, H_PODS), which the page steers its next hop by.
 ${SILT_ORG_WGSL}
 fn podPrey(p: Particle) -> bool {
   if (p.kind < FIRST_LIFE) { return false; }
   let o = siltOrgOfG(p.kind, false);
-  return o == ${SILT_ORG.colony}u || o == ${SILT_ORG.ciliate}u;
+  return o == ${SILT_ORG.colony}u || o == ${SILT_ORG.ciliate}u || o == ${SILT_ORG.lens}u;
 }
 fn podTakes(p: Particle) -> u32 {
   var by = 0u;

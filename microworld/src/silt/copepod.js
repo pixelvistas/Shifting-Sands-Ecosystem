@@ -1,8 +1,8 @@
 // SILT's copepod (docs/ORGANISMS.md, section 4, Copepod): the catalogue's one animal. It is not grown from cells: each
 // copepod is a single creature with a fixed body plan and behaviour of its own, simulated here on the page and drawn
 // by the engine's copepod pass (podLooks, below). The engine only lets it eat and sense (sim.pods,
-// podTakes in src/shaders.js): a colony or a ciliate within its mouth's reach is eaten, and the prey within its
-// sensing range is summed for it, every step.
+// podTakes in src/shaders.js): a colony, a ciliate or a lens (a diatom) within its mouth's reach is eaten, and the
+// prey within its sensing range is summed for it, every step.
 //
 // Body: a kinematic drawing laid out along its heading every frame (podpose.js), with no springs or integration: its
 // place (x, y) is its head; its tail follows the path it swam; its antennae sweep back with a hop's speed and sway at
@@ -18,6 +18,11 @@
 // - Seek: toward the prey it senses (the centroid of their offsets from its mouth).
 // - Shade: toward the darkness under a hovering hand (the slope of the hands' shade, felt a little beyond its edge), gently,
 //   so it drifts into a hovering hand's shadow and lingers there while it stays.
+// - Night feeding: in the dark it feeds more, as copepods feed mostly at night: by how dark it is where it is (dark: 0
+//   in full light, 1 under the deepest shade), its sensing range grows up to POD.nightSense times and its mouth's
+//   reach, and so its catch while cruising, up to POD.nightCatch times; its lights' calm glow up to POD.nightGlow times.
+// - Dawn: where a shade has just lifted (the engine's light history, Engine.lightAt), it steers down the dawn's slope,
+//   out of the returning light, toward whatever shade remains; once the light has settled, the pull is gone.
 // - Shore: it looks ahead along its heading; where the way ahead would cross dry sand it steers toward the nearest way
 //   that stays wet, before it reaches the shore. A step that would cross onto dry sand is not taken.
 // - Separation: away from other copepods within a few body lengths.
@@ -57,6 +62,20 @@ import { linearToOklab, oklabToLinear } from './palette.js';
 import { createPose, stepPose, bodyDistance, podDrawPoints, toWorld, U_FRONT, U_HEAD } from './podpose.js';
 
 export const MM = 0.085 / 1.3;
+// the most of the light a shade takes (SHADES.most in src/hand.js)
+const SHADE_MOST = 0.85;
+/** How dark it is at (x, y) under the hovering hands' shades (as shadeKeep in src/shaders.js): 0 in full light, 1
+ * under the deepest shade. */
+export function darkAt(x, y, shades) {
+  let keep = 1;
+  for (const s of shades) {
+    const l = Math.hypot(x - s.x, y - s.y);
+    if (!(s.r > 0) || l >= s.r) continue;
+    const u = Math.min(1, Math.max(0, (l - 0.8 * s.r) / (0.2 * s.r)));
+    keep *= 1 - s.s * (1 - u * u * (3 - 2 * u));
+  }
+  return Math.min(1, Math.max(0, (1 - keep) / SHADE_MOST));
+}
 const lerp = (a, b, t) => a + (b - a) * t;
 const range = (r, u) => lerp(r[0], r[1], u);
 
@@ -80,6 +99,12 @@ export const POD = {
   seekSpeed: 1.6,     // its cruise toward prey, times cruise
   shadeSeek: 1.2,     // the pull toward a hovering hand's shade (wander's is 1): gentle, so it drifts in and lingers
   shadeReach: 2,      // how far beyond a shade it feels it, in the shade's radii
+  // night and dawn (dark: 0 in full light, 1 under the deepest shade, SHADE_MOST)
+  nightSense: 1.5,    // its sensing range in the dark, times its own
+  nightCatch: 2,      // its mouth's reach (its catch while cruising) in the dark, times its own
+  nightGlow: 2,       // its lights' calm glow in the dark, times its own
+  dawnFlee: 1.5,      // the push out of the returning light (wander's is 1)
+  dawnSlope: 0.05,    // ... at its full weight from this slope of the light's rise (per world unit)
   shoreLook: 3,       // L: how far ahead it looks for dry sand (plus how far a burst still carries it)
   shoreWeight: 4,     // the shore's weight
   separate: 2.5,      // L: other copepods within this push it away
@@ -207,7 +232,7 @@ export function createCopepods(env) {
 
   // The summed steering force on q (world units/s²), limited to POD.force: [fx, fy]; and the escape's way, when a
   // hand startles it
-  function steer(q, hands, dt, shades) {
+  function steer(q, hands, dt, shades, light) {
     const L = q.len, cruise = POD.cruise * L;
     const hx = Math.cos(q.heading), hy = Math.sin(q.heading);
     let fx = 0, fy = 0;
@@ -235,6 +260,13 @@ export function createCopepods(env) {
     }
     const gm = Math.hypot(gx, gy);
     if (gm > 1e-6) toward(gx, gy, cruise, POD.shadeSeek * Math.min(1, gm / 0.5));
+    // at dawn, down the slope of the light's rise: out of the returning light (the shade seeking above draws it on to
+    // whatever shade remains)
+    const lt = light?.(q.x, q.y);
+    if (lt && lt.change > 0) {
+      const dm = Math.hypot(lt.gx, lt.gy);
+      if (dm > 1e-6) toward(-lt.gx, -lt.gy, cruise, POD.dawnFlee * Math.min(1, dm / POD.dawnSlope));
+    }
     // separation from other copepods
     for (const o of pods) {
       if (o === q) continue;
@@ -301,9 +333,10 @@ export function createCopepods(env) {
     /**
      * Simulated seconds dt (0: paused). hands: [{ x, y, r, touch, fast }] in world units: each hand's palm (fast: moving
      * faster than POD.startleSpeed) and the contact of each touching the water (touch); shades: the hovering hands'
-     * shades, [{ x, y, r, s (the share of the light taken) }].
+     * shades, [{ x, y, r, s (the share of the light taken) }]; light: the light's history at a point, (x, y) =>
+     * { change, gx, gy } or null (Engine.lightAt).
      */
-    tick(dt, hands = [], shades = []) {
+    tick(dt, hands = [], shades = [], light = null) {
       if (!(dt > 0)) return;
       const born = [];
       const [W, H] = env.world();
@@ -320,6 +353,8 @@ export function createCopepods(env) {
         }
         const wet = env.wetAt(q.x, q.y);
         q.dry = wet ? 0 : q.dry + dt;
+        // how dark it is where it is (night feeding, its glow)
+        q.dark = darkAt(q.x, q.y, shades);
 
         // a startle: a hand touching the water near it, or moving fast near it; the escape's way, away from it (fired
         // below once aimed)
@@ -351,7 +386,7 @@ export function createCopepods(env) {
         }
 
         // the steering forces turn the cruising velocity; the heading follows it within the largest turn rate
-        const [fx, fy] = steer(q, hands, dt, shades);
+        const [fx, fy] = steer(q, hands, dt, shades, light);
         let cx = q.cx + fx * dt, cy = q.cy + fy * dt;
         const want = q.flee ? q.flee.a : Math.atan2(cy, cx);
         const rate = q.flee ? POD.escapeTurn : POD.turnRate;
@@ -412,7 +447,9 @@ export function createCopepods(env) {
     slots() {
       return pods.map((q) => {
         const m = mouth(q);
-        return { x: m[0], y: m[1], reach: POD.reach * q.len, sense: q.tr.sense * q.len };
+        // (in the dark it senses farther and catches more: night feeding)
+        const dk = q.dark || 0;
+        return { x: m[0], y: m[1], reach: POD.reach * q.len * (1 + (POD.nightCatch - 1) * dk), sense: q.tr.sense * q.len * (1 + (POD.nightSense - 1) * dk) };
       });
     },
   };
@@ -479,6 +516,8 @@ export function podLooks(list) {
       bright: 0.55 + 0.45 * Math.min(1, q.energy / (0.7 * (q.emax || 1))),
       // its growth (0 just laid, 1 adult: its proportions), its lights' flare and its fan's opening
       grow: q.grow ?? 1, flare: q.flare || 0, fan: q.pose.fan,
+      // its lights' calm glow: 1 in full light, POD.nightGlow in deep shade
+      glow: 1 + (POD.nightGlow - 1) * (q.dark || 0),
       // its genes as drawn: its antennae's spines (sense), its lights (flash), its fans (thrust), its oil drops and
       // interior's saturation (store)
       sense: g.sense ?? 0.5, flash: g.flash ?? 0.5, thrust: g.thrust ?? 0.5, store: g.store ?? 0.5,
@@ -512,7 +551,7 @@ export function packPodDraw(looks, clouds, N, f = new Float32Array(podDrawFloats
   for (let k = 0; k < n; k++) {
     const q = looks[k], o = PODDRAW_HEAD + POD_ONE * k, c = q.colours;
     f.set([q.x, q.y, q.len, q.reach, 0, q.bright, q.grow ?? 1, q.flare || 0, q.fx, q.fy, q.fan || 0, 0,
-      q.sense, q.flash, q.thrust, q.store, Math.round(6 * q.store), Math.round(9 + 16 * q.sense), 0, 0,
+      q.sense, q.flash, q.thrust, q.store, Math.round(6 * q.store), Math.round(9 + 16 * q.sense), q.glow ?? 1, 0,
       ...c.shell, 0, ...c.inner, 0, ...c.pigment, 0, ...c.light, 0], o);
     u[o + 4] = q.seed >>> 0;
   }

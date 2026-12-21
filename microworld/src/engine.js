@@ -1,5 +1,5 @@
 import {
-  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_RODS, SILT_SHADES, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
+  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_LIGHT, LIGHT_TAU, SILT_RODS, SILT_SHADES, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
   MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
@@ -343,6 +343,9 @@ class Engine {
     // SILT's hovering hands' shades (sim.siltShades, Post.shades: center, radius, the share of the light taken), set by
     // the page (setSiltShades); zero in Tidemote
     this.siltShades = new Float32Array(4 * SILT_SHADES);
+    // SILT's light history (_siltLight): per grid cell the light the shades leave now, that light smoothed over
+    // LIGHT_TAU s, and their difference (SILT_LIGHT, which the simulation reads); and the cells still changing
+    this.lightNow = null; this.lightPast = null; this.lightDiff = null; this.lightBox = null;
     // the viewer's hand (docs/hand.md; the page's src/hand.js sets it): Hand in simWGSL, its words as floats and
     // as ids. Zero, its ids NONE, in every headless run.
     this.hand = new Float32Array(116);
@@ -1759,6 +1762,9 @@ class Engine {
     n = Math.min(n, this.capacity);
     this.count = n;
     this.grid = this.gridFor(n, aspect);
+    // (the light's history starts afresh: _siltLight sizes it to the grid)
+    this.lightNow = null;
+    if (this.lightDiff) this.device.queue.writeBuffer(this.b.thermal, SILT_LIGHT * 4, new Float32Array(this.lightDiff.length));
     this.simTime = 0;
     this.frameNo = 0;
     this._clearSubMarks();
@@ -2438,6 +2444,7 @@ class Engine {
     if (simDt < this._listenDt) this._listenDt = simDt;
     if (simDt < this._surveyDt) this._surveyDt = simDt;
     this.frameNo++;
+    this._siltLight(simDt);
     this.ticks = Math.max(1, Math.round(simDt * 60));
     if (this.ticks > SUB_TICKS) throw new Error(`a step of ${this.ticks} ticks: at most ${SUB_TICKS}`);
     this.tick += this.ticks;
@@ -2886,6 +2893,89 @@ class Engine {
    */
   /** SILT: the hovering hands' shades (hand.shadeWords: x, y, radius, the share of the light taken; SILT_SHADES). */
   setSiltShades(words) { this.siltShades.set(words.subarray(0, 4 * SILT_SHADES)); }
+  /**
+   * SILT: the light's history, a step at a time. Per grid cell, the share of the light the hovering hands' shades leave
+   * now (as shadeKeep in simWGSL: each shade's cover 1 inside, easing to 0 over the outer fifth of its radius), that
+   * share smoothed over LIGHT_TAU s (exponentially), and their difference, which goes to the simulation (SILT_LIGHT):
+   * positive where a shade has just lifted (dawn), negative where one has just fallen. Only the cells under a shade
+   * since the field last settled are worked (lightBox); once none differs by 1e-3 and no shade is left, the field is
+   * zero again. Only the shades change this light quickly (the Tide's bands and the season change over minutes), so it
+   * is their share alone.
+   */
+  _siltLight(dt) {
+    const [gw, gh] = this.grid, n = gw * gh;
+    if (!this.lightNow || this.lightNow.length !== n) {
+      this.lightNow = new Float32Array(n).fill(1); this.lightPast = new Float32Array(n).fill(1);
+      this.lightDiff = new Float32Array(n); this.lightBox = null;
+    }
+    const sh = this.siltShades;
+    let box = this.lightBox;
+    for (let k = 0; k < SILT_SHADES; k++) {
+      const r = sh[4 * k + 2];
+      if (!(sh[4 * k + 3] > 0) || !(r > 0)) continue;
+      const x0 = Math.max(0, Math.floor(sh[4 * k] - r)), x1 = Math.min(gw - 1, Math.ceil(sh[4 * k] + r));
+      const y0 = Math.max(0, Math.floor(sh[4 * k + 1] - r)), y1 = Math.min(gh - 1, Math.ceil(sh[4 * k + 1] + r));
+      if (x1 < x0 || y1 < y0) continue;
+      box = box ? [Math.min(box[0], x0), Math.min(box[1], y0), Math.max(box[2], x1), Math.max(box[3], y1)] : [x0, y0, x1, y1];
+    }
+    if (!box || !(dt > 0)) return;
+    const now = this.lightNow, past = this.lightPast, diff = this.lightDiff, a = 1 - Math.exp(-dt / LIGHT_TAU);
+    // (the light now: full over the box, then each shade's cover over its own cells)
+    for (let y = box[1]; y <= box[3]; y++) now.fill(1, y * gw + box[0], y * gw + box[2] + 1);
+    for (let k = 0; k < SILT_SHADES; k++) {
+      const s = sh[4 * k + 3], r = sh[4 * k + 2], cx = sh[4 * k], cy = sh[4 * k + 1];
+      if (!(s > 0) || !(r > 0)) continue;
+      const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(gw - 1, Math.ceil(cx + r));
+      const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(gh - 1, Math.ceil(cy + r));
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const l = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+          if (l >= r) continue;
+          const u = Math.min(1, Math.max(0, (l - 0.8 * r) / (0.2 * r)));
+          now[y * gw + x] *= 1 - s * (1 - u * u * (3 - 2 * u));
+        }
+      }
+    }
+    let most = 0, shaded = false;
+    for (let y = box[1]; y <= box[3]; y++) {
+      for (let x = box[0]; x <= box[2]; x++) {
+        const i = y * gw + x, keep = now[i];
+        past[i] += (keep - past[i]) * a;
+        const d = keep - past[i];
+        diff[i] = d;
+        if (Math.abs(d) > most) most = Math.abs(d);
+        if (keep < 1) shaded = true;
+      }
+    }
+    // (settled, and no shade left: the field is zero, and the next shade starts a new box)
+    if (!shaded && most < 1e-3) {
+      for (let y = box[1]; y <= box[3]; y++) {
+        const i = y * gw;
+        now.fill(1, i + box[0], i + box[2] + 1); past.fill(1, i + box[0], i + box[2] + 1); diff.fill(0, i + box[0], i + box[2] + 1);
+      }
+      this.lightBox = null;
+    } else this.lightBox = box;
+    // (the rows the box covers, whole: one write)
+    const i0 = box[1] * gw, i1 = (box[3] + 1) * gw;
+    this.device.queue.writeBuffer(this.b.thermal, (SILT_LIGHT + i0) * 4, diff, i0, i1 - i0);
+  }
+  /**
+   * SILT: the light's history at world point (x, y), for the page (the copepods, the Field Lab): the share of the light
+   * the shades leave now (now), its recent change (change: + dawn, − dusk) and the slope of the dawn (its positive
+   * part, per world unit; central differences two cells wide). Null before the first step.
+   */
+  lightAt(x, y) {
+    const d = this.lightDiff;
+    if (!d) return null;
+    const [gw, gh] = this.grid;
+    const cell = (a, b) => {
+      const cx = Math.min(gw - 1, Math.max(0, Math.floor(a))), cy = Math.min(gh - 1, Math.max(0, Math.floor(b)));
+      return cy * gw + cx;
+    };
+    const dawn = (a, b) => Math.max(0, d[cell(a, b)]);
+    const i = cell(x, y);
+    return { now: this.lightNow[i], change: d[i], gx: (dawn(x + 2, y) - dawn(x - 2, y)) / 4, gy: (dawn(x, y + 2) - dawn(x, y - 2)) / 4 };
+  }
   setSiltRods(rods) {
     const a = this.siltRods;
     a.fill(0);

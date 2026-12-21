@@ -38,6 +38,9 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
   // the light field drawn over the view (setLight, the Field Lab's toggle): the hovering hands' shades, each where it
   // takes the light, faint; a 2D canvas over both the mirror and the close-up
   let light = null, l2d = null, lightDiscs = null;
+  // (and the light's recent change, the engine's light history: a grid-sized image, warm where a shade has just lifted,
+  // cool where one has just fallen)
+  let change = null, c2d = null, changeImg = null;
 
   const grid = () => eng.grid || [1, 1];
   const dpr = () => Math.min(win?.devicePixelRatio || 1, 2);
@@ -165,6 +168,7 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
     if (light.width !== w || light.height !== h) { light.width = w; light.height = h; }
     l2d.clearRect(0, 0, w, h);
     const p = ppu();
+    drawChange(w, h, p);
     for (const s of lightDiscs) {
       const x = (s.x - cam.x) * p + w / 2, y = (s.y - cam.y) * p + h / 2, r = s.r * p, a = Math.min(1, s.s / 0.85);
       if (x + r < 0 || y + r < 0 || x - r > w || y - r > h || r < 1) continue;
@@ -178,6 +182,27 @@ export function createDeskView({ device, canvasConfig, mainCanvas, eng, onPick, 
       l2d.lineWidth = Math.max(1, dpr());
       l2d.beginPath(); l2d.arc(x, y, r, 0, 2 * Math.PI); l2d.stroke();
     }
+  }
+
+  // the light's recent change (Engine.lightDiff, + dawn, − dusk; a full shade lifted or fallen is ±0.85), over the
+  // grid it lies on: warm gold where the light has just risen, cool blue where it has just fallen, as strong as the
+  // change, smoothed between cells
+  function drawChange(w, h, p) {
+    const d = eng.lightDiff, [gw, gh] = grid();
+    if (!d || !eng.lightBox || d.length !== gw * gh) return;
+    if (!change || change.width !== gw || change.height !== gh) {
+      change = doc.createElement('canvas'); change.width = gw; change.height = gh;
+      c2d = change.getContext('2d'); changeImg = c2d.createImageData(gw, gh);
+    }
+    const px = changeImg.data;
+    for (let i = 0; i < d.length; i++) {
+      const v = Math.max(-1, Math.min(1, d[i] / 0.85)), o = 4 * i;
+      if (v >= 0) { px[o] = 255; px[o + 1] = 196; px[o + 2] = 80; } else { px[o] = 110; px[o + 1] = 140; px[o + 2] = 255; }
+      px[o + 3] = Math.round(Math.min(1, Math.abs(v) * 1.5) * 150);
+    }
+    c2d.putImageData(changeImg, 0, 0);
+    l2d.imageSmoothingEnabled = true;
+    l2d.drawImage(change, (0 - cam.x) * p + w / 2, (0 - cam.y) * p + h / 2, gw * p, gh * p);
   }
 
   return {

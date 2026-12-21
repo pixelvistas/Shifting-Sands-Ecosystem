@@ -4828,7 +4828,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   function podTick(dt) {
     if (!copepods || !eng.grid || !eng.relief) return;
     if (podGen !== eng.worldGeneration) { podGen = eng.worldGeneration; copepods.reset(() => podSpot(false)); }
-    copepods.tick(dt, podHands(), podShades());
+    copepods.tick(dt, podHands(), podShades(), (x, y) => eng.lightAt(x, y));
     eng.setPods(copepods.slots());
   }
   if (SILT) {
