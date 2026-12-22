@@ -1,5 +1,5 @@
 import {
-  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_LIGHT, LIGHT_TAU, SILT_RODS, SILT_SHADES, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
+  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_LIGHT, LIGHT_TAU, SILT_RODS, SILT_SHADES, DUCK_PUSH, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
   MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
@@ -29,10 +29,15 @@ const POST_EDGE = POST_MURK + 8;
 const POST_FOCUS = POST_EDGE + 4;
 // then the display (Post.display: Engine.display, docs/hdr.md)
 export const POST_DISPLAY = POST_FOCUS + 4;
+// SILT: the hands' pushes through the duckweed's raft (_duckPush): a new one each this many s; its hole's radius, a
+// share of the rod's; how fast it closes up (s)
+const DUCK_PUSH_EVERY = 0.15, DUCK_PUSH_R = 1.15, DUCK_CLOSE = 1.0;
 // the post uniforms' floats (struct Post)
 // then SILT's hovering hands' shades (Post.shades: SILT_SHADES discs, as sim.siltShades)
 const POST_SHADES = POST_DISPLAY + 4;
-export const POST_WORDS = POST_SHADES + 4 * SILT_SHADES;
+// then SILT's duckweed in focus (Post.duckC: its age, a frond's length; Post.duckPush: the hands' pushes through it)
+const POST_DUCK = POST_SHADES + 4 * SILT_SHADES;
+export const POST_WORDS = POST_DUCK + 4 + 4 * DUCK_PUSH;
 // how much slower than the focal plane each of the murk's layers pans (MUD_DEPTH in POST_WGSL)
 const MUD_DEPTH = [0.93, 0.85, 0.76];
 
@@ -355,6 +360,8 @@ export class Engine {
     // wet), rain (0..1), the sky (light ×), how fast it is drying (0..1), the currents' strength, floating duckweed
     // (center, length, darkness; angle, seed, width) and up to four raindrops' ring waves (center, time, strength)
     this.level = 1; this.rain = 0; this.sky = 1; this.evap = 0; this.turb = 1; this.frost = 0; this.freezing = 0; this.frostNight = 0; this.mudRain = 0; this.parch = 0;
+    // (SILT: the duckweed event's age, s, for its raft's buds; and the hands' pushes through the raft, _duckPush)
+    this.duckAge = 0; this.duckPushes = [];
     this.duck = new Float32Array(8); this.drops = new Float64Array(16); // their times absolute (the GPU's are on its wrapped clock)
     this.relief = null;
     // SILT's sandbox as the floor (setSand): the latest sand frame's water height and the sorted sample of the floor
@@ -2444,6 +2451,7 @@ export class Engine {
     if (simDt < this._surveyDt) this._surveyDt = simDt;
     this.frameNo++;
     this._siltLight(simDt);
+    this._duckPush();
     this.ticks = Math.max(1, Math.round(simDt * 60));
     if (this.ticks > SUB_TICKS) throw new Error(`a step of ${this.ticks} ticks: at most ${SUB_TICKS}`);
     this.tick += this.ticks;
@@ -2904,6 +2912,26 @@ export class Engine {
    * zero again. Only the shades change this light quickly (the Tide's bands and the season change over minutes), so it
    * is their share alone.
    */
+  /**
+   * SILT: the hands' pushes through the duckweed's raft. Each hand touching the water (a Touch rod, siltRods) leaves a
+   * push where it is, a new one each DUCK_PUSH_EVERY s or once it has moved a fifth of its radius; each push opens a
+   * hole DUCK_PUSH_R of the rod's radius wide in the raft (duckRaftOver), which closes up as it fades (DUCK_CLOSE s);
+   * the DUCK_PUSH most recent are kept. None while there is no duckweed.
+   */
+  _duckPush() {
+    const P = this.duckPushes, now = this.simTime;
+    if (!(this.duck[3] > 0)) { P.length = 0; return; }
+    const R = this.siltRods;
+    for (let k = 0; k < SILT_RODS; k++) {
+      const r = R[4 * SILT_RODS + k];
+      if (!(r > 0)) continue;
+      const x = R[4 * k], y = R[4 * k + 1];
+      const last = P.findLast((q) => q.k === k);
+      if (last && now - last.t < DUCK_PUSH_EVERY && Math.hypot(x - last.x, y - last.y) < 0.2 * r) { last.t = now; last.x = x; last.y = y; last.r = r; continue; }
+      P.push({ k, x, y, r, t: now });
+    }
+    while (P.length && (P.length > DUCK_PUSH || now - P[0].t > 6 * DUCK_CLOSE)) P.shift();
+  }
   /** SILT: the light's history dropped, all of it at once (a new world): its GPU block zeroed, and _siltLight sizes it
    * to the grid again at the next step. */
   _resetLight() {
@@ -4075,6 +4103,12 @@ export class Engine {
     pd.set(this.look, POST_LOOK);
     const dsp = this.display;
     pd.set(this.siltShades, POST_SHADES);
+    // (SILT's duckweed: its age, a frond's length, and the pushes, each its center, hole radius and strength)
+    pd.fill(0, POST_DUCK, POST_WORDS);
+    if (this.duck[3] > 0) {
+      pd[POST_DUCK] = this.duckAge; pd[POST_DUCK + 1] = this.K.duckFrond ?? 0.52;
+      this.duckPushes.forEach((q, i) => pd.set([q.x, q.y, DUCK_PUSH_R * q.r, Math.exp(-Math.max(0, this.simTime - q.t) / DUCK_CLOSE)], POST_DUCK + 4 + 4 * i));
+    }
     pd[POST_DISPLAY] = dsp.peak; pd[POST_DISPLAY + 1] = dsp.p3 ? dsp.wide : 0; pd[POST_DISPLAY + 2] = dsp.p3 ? 1 : 0;
     // (a card's portrait, the close-up not live, reads its own copy: the look whole, the suspension shown, in SDR's
     // sRGB whatever the display, as a PNG holds it; the live close-up the main view's)

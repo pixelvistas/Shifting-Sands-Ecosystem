@@ -84,13 +84,38 @@ export function eventAt(ev, t, levelTo) {
     else if (u < cool + grow + hold + thaw) { out.frost = ev.max * (1 - ease((u - cool - grow - hold) / thaw)) ** 2; out.phase = 'thaw'; }
     else if (u < cool + grow + hold + thaw + 120) out.phase = 'after';
   } else if (ev.type === 'duckweed') {
-    const r = Math.min(ramp(u, 0, 40), 1 - ramp(u, ev.dur - 120, ev.dur));
+    // (SILT: an event made with the pool's size, ev.w and ev.h, keeps its raft within the bounded pool and at the end
+    // drifts it off the nearest edge, duckDrift; an older one fades out where it is, as Tidemote's did)
+    const r = ev.w ? (u < ev.dur ? ramp(u, 0, 40) : 0) : Math.min(ramp(u, 0, 40), 1 - ramp(u, ev.dur - 120, ev.dur));
     if (r > 0) {
-      out.duck = [ev.x + ev.vx * u, ev.y + ev.vy * u, ev.len, ev.dark * r, ev.angle + ev.spin * u, ev.seed, ev.width, ev.buds];
+      const [x, y] = ev.w ? duckDrift(ev, u) : [ev.x + ev.vx * u, ev.y + ev.vy * u];
+      out.duck = [x, y, ev.len, ev.dark * r, ev.angle + ev.spin * u, ev.seed, ev.width, ev.buds];
+      out.duckAge = u;
       out.phase = 'duckweed';
     }
   }
   return out;
+}
+
+// SILT: the raft's last DUCK_EXIT s, in which it drifts off the pool's nearest edge
+const DUCK_EXIT = 120;
+// where a duckweed raft's colony is u s into its event: its drift (ev.vx, ev.vy) reflected at the pool's edges, its
+// center kept half a mother frond's length inside them; and in its last DUCK_EXIT s, from where it then was, off the
+// nearest edge, slowly at first, until the whole raft (about 2.6 of its half-lengths about its center) is past it
+function duckDrift(ev, u) {
+  const reflect = (v, lo, hi) => {
+    const span = Math.max(hi - lo, 1e-6), p = 2 * span;
+    const t = (((v - lo) % p) + p) % p;
+    return lo + (t < span ? t : p - t);
+  };
+  const m = 0.5 * ev.len;
+  const at = (s) => [reflect(ev.x + ev.vx * s, m, ev.w - m), reflect(ev.y + ev.vy * s, m, ev.h - m)];
+  const leave = ev.dur - DUCK_EXIT;
+  if (u <= leave) return at(u);
+  const [x, y] = at(leave);
+  const sides = [[x, -1, 0], [ev.w - x, 1, 0], [y, 0, -1], [ev.h - y, 0, 1]].sort((a, b) => a[0] - b[0]);
+  const [d, dx, dy] = sides[0], need = d + 2.6 * ev.len, v = Math.min(1, (u - leave) / DUCK_EXIT);
+  return [x + dx * need * v * v, y + dy * need * v * v];
 }
 
 /** A drawn event of `type` starting at t (sizes relative to a world of w × h units; ranges from K). */
@@ -102,7 +127,7 @@ export function makeEvent(type, t, rng, w, h, K = DEFAULT_K) {
   if (type === 'frost') return { type, t, cool: 90, grow: pick(K.frostGrow), hold: pick(K.frostHold), thaw: pick(K.frostThaw), max: pick(K.frostMax), cold: K.frostCold, dark: K.frostDark };
   // duckweed: a mother frond (len: half its length) and one to three daughters budding from its node
   const len = pick(K.duckLen) * Math.min(w, h), a = rng() * Math.PI * 2, sp = climateMix(K.duckDrift[0], K.duckDrift[1], rng());
-  return { type, t, dur: pick(K.duckDur), x: rng() * w, y: rng() * h, len, dark: pick(K.duckDark),
+  return { type, t, dur: pick(K.duckDur), x: rng() * w, y: rng() * h, w, h, len, dark: pick(K.duckDark),
     angle: rng() * Math.PI * 2, spin: (rng() - 0.5) * 0.004, seed: rng() * 100, width: climateMix(0.55, 0.72, rng()), buds: 1 + Math.floor(rng() * 3),
     vx: Math.cos(a) * sp, vy: Math.sin(a) * sp };
 }
@@ -177,6 +202,8 @@ export function createClimate(eng, rng = Math.random) {
     eng.mudRain = t >= rainAt ? t - rainAt : 0;
     eng.parch = e.parch;
     if (e.duck) eng.duck.set(e.duck); else eng.duck.fill(0);
+    // (SILT: the raft's age, for its buds, duckRaftOver)
+    eng.duckAge = e.duckAge || 0;
     // raindrops: each a ring wave from where it fell, about one a second in full rain, four at a time at most
     if (e.rain > 0 && rng() < e.rain * 1.2 * K.rainDrops * dt) {
       const k = climate.dropSlot = ((climate.dropSlot ?? -1) + 1) % 4;

@@ -42,6 +42,9 @@ export const THERMAL_BUFFER_WORDS = SILT_LIGHT + MAX_CELLS;
 export const SILT_RODS = 8;
 // SILT: the hovering hands' shades (sim.siltShades, Post.shades; src/hand.js setShades)
 export const SILT_SHADES = 8;
+// SILT: the hands' pushes through the duckweed's raft (Post.duckPush; Engine._duckPush): each a hole the fronds are
+// pressed out of, closing up as it fades
+export const DUCK_PUSH = 8;
 // the ice's grains' spacing (world units; iceLook's ICE_GS)
 const ICE_GRAIN = 2.0;
 // The water seen in tiles (TILES × TILES of them over the world, a word a row and a bit a column): which hold ice and
@@ -508,6 +511,9 @@ export const DEFAULT_K = {
   duckDark: [0.75, 0.92],
   duckDur: [420, 720],
   duckDrift: [0.0175, 0.07],
+  // SILT: a duckweed frond's length (world units: 8 mm, at the catalogue's scale, src/silt/copepod.js MM), the raft
+  // drawn as fronds of this size (docs/lookdev/organisms/draft18_duckweed.py)
+  duckFrond: 0.52,
   // a frost's growth, hold and thaw (s), and the share of the pool its night freezes
   frostGrow: [150, 270],
   frostHold: [120, 240],
@@ -827,12 +833,13 @@ fn frondAt(p: vec2f, f: Frond, world: vec2f) -> vec3f {
   let r = length(vec2f(x, y * f.L / (f.W * (1.0 + 0.12 * clamp(x, -1.0, 1.0)))));
   return vec3f(x, y, (r - 1.0) * f.W);
 }
-// 0..1 at p: the shade of the colony's fronds, their edges soft (they float far above the focal plane)
+// 0..1 at p: the shade of the colony's fronds, their edges soft. (SILT: not across the world's wrap: SILT's pool is
+// bounded, and the raft drifts within it and at last off its edge, climate.js; world is kept for the callers.)
 fn duckShade(p: vec2f, lf: vec4f, lb: vec4f, world: vec2f) -> f32 {
   if (lf.w <= 0.0) { return 0.0; }
   var sh = 0.0;
   for (var k = 0; k <= i32(lb.w); k++) {
-    let a = frondAt(p, frondOf(lf, lb, k), world);
+    let a = frondAt(p, frondOf(lf, lb, k), world * 1.0e4);
     sh = max(sh, 1.0 - smoothstep(-1.2, 1.2, a.z));
   }
   return lf.w * sh;
@@ -12170,6 +12177,10 @@ struct Post {
   display: vec4f,
   // SILT's hovering hands' shades (sim.siltShades): center, radius, the share of the light taken (0: none)
   shades: array<vec4f, ${SILT_SHADES}>,
+  // SILT's duckweed drawn in focus (duckRaftOver): x the event's age (s), y a frond's length (world units); and the
+  // hands' pushes through it, each its center, radius and strength (1 fresh, fading as the raft closes up)
+  duckC: vec4f,
+  duckPush: array<vec4f, ${DUCK_PUSH}>,
 };
 `;
 
@@ -14497,35 +14508,6 @@ fn heatRamp(u: f32) -> vec3f {
   return mix(b, vec3f(1.0, 0.95, 0.82), smoothstep(0.75, 1.0, u));
 }
 
-// A duckweed root (Lemna's single root), from the frond's node at o trailing along dir, len long as seen from above,
-// wr its half-width: it hangs from the frond far above down through the water, so it is out of focus near its
-// start and sharp toward its tip, where it nears the focal plane; a clear cylinder, its walls bright, its cells
-// faint bands along it, its tip in a rounded sheath (the root cap's pocket). It sways, the tip most. x its light,
-// y how much it covers.
-fn duckRoot(p: vec2f, o: vec2f, dir: vec2f, len: f32, wr: f32, seed: f32, ppu: f32) -> vec2f {
-  var d = p - o;
-  d -= post.world * round(d / post.world);
-  let along = dot(d, dir) / len;
-  // (past either end the root closes within a few of its widths, however long it is: stop only beyond that)
-  let capR = (6.0 * wr + 2.0 / ppu) / (0.45 * len);
-  if (along < -capR || along > 1.0 + capR) { return vec2f(0.0); }
-  let s = clamp(along, 0.0, 1.0);
-  let perp = vec2f(-dir.y, dir.x);
-  let bend = len * (0.07 * sin(post.simTime * 0.37 + seed) * s * s + 0.05 * (vnoise(vec2f(s * 2.5 - post.simTime * 0.08, seed)) - 0.5) * s);
-  let off = dot(d, perp) - bend;
-  let focus = smoothstep(0.05, 0.8, s);
-  let blur = mix(0.6, 0.04, focus) + 0.7 / ppu;
-  // the sheath at the tip, a little wider, closing round
-  let w = wr * (1.0 + 0.2 * smoothstep(0.86, 0.95, along)) * (1.0 - 0.15 * smoothstep(0.97, 1.1, along));
-  let endD = (max(along - 1.0, 0.0) + max(-along, 0.0)) * len * 0.45;
-  let r = length(vec2f(off, endD)) / w;
-  let walls = exp(-sqr((r - 0.85) / (0.12 + blur / w)));
-  let inner = 1.0 - smoothstep(0.8, 1.0 + blur / w, r);
-  let bands = 0.5 + 0.5 * smoothstep(0.75, 0.95, abs(fract(along * len / 1.8 + 0.3 * vnoise(vec2f(off, seed))) * 2.0 - 1.0));
-  let sheath = exp(-sqr((r - 0.95) / (0.1 + blur / w))) * smoothstep(0.86, 0.95, along) * 0.6;
-  let light = (walls * (0.6 + 0.4 * vnoise(vec2f(along * len * 0.7, seed))) + inner * 0.18 * bands + sheath) * mix(0.06, 1.0, pow(max(focus, 0.0), 1.5));
-  return vec2f(light, inner * mix(0.1, 1.0, focus));
-}
 // The pool's edge (pondPost) and the ice (iceSeen) at wp, in the world's own coordinates, each only while there is
 // any: read once a pixel for both waterRoom and poolOver.
 // (mud: the dry floor's look where it was cached (the main view's, fsStoneCache), w 1; w 0 to work it out here)
@@ -15044,6 +15026,159 @@ fn landLit(l: Lit) -> vec3f {
 // loupe alike: the pool's dry floor and edge, ice, the rain's waves and duckweed. pool: poolAt(wpIn) and the ice's look
 // (ice); k: optics; behind: how little light the cells here give (they hide the floor); surf: the water's slope
 // (surfaceAt, nothing off open water).
+// SILT: duckweed (Lemna) in focus, as docs/lookdev/organisms/draft18_duckweed.py draws it (raft(), frond_sdf()): a
+// raft of fronds over the area duckShade shades, densest in the middle and ragged at its edge; each frond a rounded,
+// slightly lopsided oval with a notch at its base, in clusters of one to four joined at the notch, each cluster its
+// own green; a translucent body brighter toward its tip, a darker base, three faint veins, a glossy highlight and a
+// lit rim; each frond shading those it lies over, just outside its edge; dark water between them. Clusters lie on a
+// jittered grid in the raft's own frame (so they drift and turn with it), DUCK_SPACING frond lengths apart; during
+// the event they bud daughters at their notches now and then (sooner in the middle), so the raft thickens. A
+// touching hand pushes the fronds aside (Post.duckPush: a hole, what lay in it pressed out around it), and the raft
+// closes up as the push fades. Below DUCK_DETAIL px a frond, only its fill and rim.
+// (the reference's colours: Oklab L 0.76..0.84, C 0.19, hue 146..118 by the cluster's tone; deep, its base; rim,
+// its rim and veins: linear, each its brightest channel 1)
+const DUCK_FG_LO = vec3f(0.1199, 1.0, 0.1888);
+const DUCK_FG_MID = vec3f(0.4038, 1.0, 0.0847);
+const DUCK_FG_HI = vec3f(0.7580, 1.0, 0.0174);
+const DUCK_DEEP = vec3f(0.2039, 1.0, 0.1108);
+const DUCK_RIMC = vec3f(0.7748, 1.0, 0.2560);
+const DUCK_SPACING = 1.3;
+// seconds over which the raft's buds come (sooner in the middle), and how long a bud takes to grow
+const DUCK_GROW = 300.0;
+const DUCK_BUD = 20.0;
+// how much darker the water is between fronds, under the raft's shade
+const DUCK_GAP = 0.6;
+const DUCK_DETAIL = vec2f(9.0, 15.0);
+fn duckTanh(x: f32) -> f32 { return 1.0 - 2.0 / (exp(2.0 * clamp(x, -15.0, 15.0)) + 1.0); }
+fn duckH2(c: vec2f, k: f32) -> f32 { return duckHash(c.x * 7.13 + c.y * 31.77 + k * 3.917 + post.duckB.y); }
+fn duckFg(tone: f32) -> vec3f { return select(mix(DUCK_FG_MID, DUCK_FG_LO, -tone), mix(DUCK_FG_MID, DUCK_FG_HI, tone), tone >= 0.0); }
+// frond_sdf: q from the frond's notch, ang its heading (notch to tip), L its length, lop its lopsidedness (-1..1):
+// the signed distance to its edge (world units), U along it (0 at the notch, L at the tip) and V across
+fn duckFrond(q: vec2f, ang: f32, L: f32, lop: f32) -> vec3f {
+  let ca = cos(ang);
+  let sa = sin(ang);
+  let U = q.x * ca + q.y * sa;
+  let V = -q.x * sa + q.y * ca;
+  let a = 0.5 * L;
+  let b = 0.45 * L * (1.0 + lop * duckTanh(V / (0.2 * L)) * 0.12);
+  let e = length(vec2f((U - 0.5 * L) / a, V / b));
+  var sd = (e - 1.0) * min(a, b);
+  let notch = length(vec2f(U + 0.02 * L, V * 1.6)) - 0.10 * L;
+  sd = max(sd, -notch);
+  return vec3f(sd, U, V);
+}
+// how far wp lies outside the colony's shade (duckShade's fronds; negative inside)
+fn duckOut(wp: vec2f) -> f32 {
+  var d = 1e9;
+  for (var k = 0; k <= i32(post.duckB.w); k++) { d = min(d, frondAt(wp, frondOf(post.duck, post.duckB, k), post.world * 1.0e4).z); }
+  return d;
+}
+fn duckRaftOver(cIn: vec3f, wpIn: vec2f, ppu: f32) -> vec3f {
+  let L = post.duckC.y;
+  let sh = duckShade(wpIn, post.duck, post.duckB, post.world);
+  if (L <= 0.0) { return cIn * (1.0 - DUCK_GAP * sh); }
+  // (nothing of the raft this far out of its shade: its ragged edge and a frond's length beyond it)
+  if (duckOut(wpIn) > 1.5 + 2.0 * L) { return cIn; }
+  // a touching hand's push: a hole the fronds are pressed out of, what lay there squeezed into a ring around it
+  // (radially, s -> sqrt(s^2 + R^2), so the raft is undisturbed farther off); the hole shrinks as the push fades
+  var wp = wpIn;
+  for (var i = 0u; i < ${DUCK_PUSH}u; i++) {
+    let h = post.duckPush[i];
+    let R = h.z * h.w;
+    if (R <= 0.0) { continue; }
+    let e = wp - h.xy;
+    let dl = length(e);
+    if (dl <= R) { return cIn * (1.0 - DUCK_GAP * sh); }
+    wp = h.xy + e / dl * sqrt(dl * dl - R * R);
+  }
+  let ang = post.duckB.x;
+  let r = rot2(wp - post.duck.xy, -ang);
+  let s = DUCK_SPACING * L;
+  let cid0 = floor(r / s);
+  let detail = smoothstep(DUCK_DETAIL.x, DUCK_DETAIL.y, L * ppu);
+  let w = max(1.2 / ppu, 0.012 * L);
+  // the two uppermost fronds here (z: their order), and every frond's shadow, to lay over those under it after
+  var zA = -1.0; var zB = -1.0;
+  var inA = 0.0; var inB = 0.0;
+  var lA = vec3f(0.0); var lB = vec3f(0.0);
+  var shadows: array<vec2f, 36>;
+  var n = 0u;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let cid = cid0 + vec2f(f32(i), f32(j));
+      let pc = (cid + 0.5 + (vec2f(duckH2(cid, 1.0), duckH2(cid, 2.0)) - 0.5) * 0.4) * s;
+      // the raft: densest in the middle, ragged at its edge (how deep inside the colony's shade the cluster lies)
+      let pw = post.duck.xy + rot2(pc, ang);
+      let din = -duckOut(pw);
+      let deep = clamp(din / max(0.6 * post.duck.z * post.duckB.z, 1e-3), 0.0, 1.0);
+      let occ = smoothstep(-0.9, 0.9, din + 1.2 * (duckH2(cid, 3.0) - 0.5)) * mix(0.75, 1.0, deep);
+      if (duckH2(cid, 4.0) >= occ) { continue; }
+      // its fronds: the mother and up to three daughters (more in the middle); some from the start, the rest budding
+      // during the event
+      let kf = min(4u, 1u + u32(floor(3.0 * duckH2(cid, 5.0) + deep)));
+      let k0 = max(1u, kf - min(kf - 1u, 1u + u32(2.0 * duckH2(cid, 9.0))));
+      let base = duckH2(cid, 6.0) * 6.2831853;
+      let L0 = L * mix(0.85, 1.15, duckH2(cid, 7.0));
+      let tone = duckH2(cid, 8.0) * 2.0 - 1.0;
+      let q = r - pc;
+      for (var f = 0u; f < 4u; f++) {
+        if (f >= kf) { break; }
+        let ff = f32(f);
+        var a = base;
+        var Lf = L0;
+        var gl = 1.0;
+        var tf = tone;
+        if (f > 0u) {
+          let tb = select(DUCK_GROW * (0.1 + 0.9 * duckH2(cid, 10.0 + ff)) * (1.3 - 0.6 * deep), -1.0, f < k0);
+          let g = smoothstep(tb, tb + DUCK_BUD, post.duckC.x);
+          if (g <= 0.0) { continue; }
+          a = base + 3.14159265 + (ff - 0.5 * (f32(kf) - 1.0) - 0.5) + 0.3 * (duckH2(cid, 20.0 + ff) - 0.5);
+          Lf = L0 * mix(0.55, 0.85, duckH2(cid, 30.0 + ff)) * mix(0.3, 1.0, g);
+          gl = 0.85;
+          tf = clamp(tone + 0.6 * (duckH2(cid, 40.0 + ff) - 0.5), -1.0, 1.0);
+        }
+        let fs = duckFrond(q, a, Lf, duckH2(cid, 50.0 + ff) * 2.0 - 1.0);
+        let z = duckH2(cid, 60.0 + ff);
+        let sd = fs.x;
+        // the shadow it casts on what lies under it, just outside its edge
+        if (n < 36u) { shadows[n] = vec2f(z, select(0.0, exp(-max(sd - 2.0 * w, 0.0) / (0.08 * Lf)) * 0.6 * detail, sd > 0.0)); n++; }
+        if (sd > 3.0 * w) { continue; }
+        let inside = 0.5 * (1.0 - duckTanh(sd / w));
+        let rim = exp(-sd * sd / (2.0 * w * w));
+        let fg = duckFg(tf);
+        let t = clamp(fs.y / Lf, 0.0, 1.0);
+        // body brighter toward the tip, a darker base, three faint veins, a glossy highlight; its lit rim
+        let vw = max(0.01 * Lf, 0.6 / ppu);
+        var veins = 0.0;
+        for (var o = 0; o < 3; o++) {
+          let off = (f32(o) - 1.0) * 0.45;
+          veins += exp(-sqr(fs.z - off * Lf * t * 0.5) / (2.0 * vw * vw));
+        }
+        veins *= select(0.0, 0.06 * 0.01 * Lf / vw, t > 0.05 && t < 0.8);
+        let hl = exp(-(sqr((fs.y - 0.62 * Lf) / (0.18 * Lf)) + sqr((fs.z + 0.12 * Lf) / (0.10 * Lf)))) * 0.45;
+        let full = inside * ((0.30 + 0.25 * t) * gl * fg + 0.18 * (1.0 - t) * DUCK_DEEP + veins * DUCK_RIMC + hl * 0.9) + rim * 0.55 * DUCK_RIMC;
+        let flat = inside * 0.42 * gl * fg + rim * 0.55 * DUCK_RIMC;
+        let lt = mix(flat, full, detail);
+        if (z > zA) { zB = zA; inB = inA; lB = lA; zA = z; inA = inside; lA = lt; }
+        else if (z > zB) { zB = z; inB = inside; lB = lt; }
+      }
+    }
+  }
+  // the shadows: those of fronds above the upper one fall on it and all under it; those of fronds above the lower
+  // one (the upper one's own included) on the lower one
+  var shA = 0.0;
+  var shB = 0.0;
+  for (var m = 0u; m < n; m++) {
+    let e = shadows[m];
+    if (e.x > zA) { shA = max(shA, e.y); }
+    if (e.x > zB) { shB = max(shB, e.y); }
+  }
+  // laid as the reference lays them, in its light, then through its soft shoulder (finish: 1 - exp(-1.25 x)); the
+  // water under them hidden by their bodies, and darker between them under the raft's shade
+  let fl = (lB * (1.0 - shB) * (1.0 - 0.92 * inA) + lA) * (1.0 - shA);
+  let water = cIn * (1.0 - DUCK_GAP * sh) * (1.0 - 0.92 * inB) * (1.0 - 0.92 * inA);
+  return water + (vec3f(1.0) - exp(-1.25 * fl));
+}
 fn poolOver(cIn: vec3f, wpIn: vec2f, pool: PoolAt, ppu: f32, k: f32, behind: f32, surf: vec2f, l: Lit) -> vec3f {
   var c = cIn;
   let lit = litGain(l, 0.0);
@@ -15095,38 +15230,8 @@ fn poolOver(cIn: vec3f, wpIn: vec2f, pool: PoolAt, ppu: f32, k: f32, behind: f32
     let sl = length(surf);
     c = c * (1.0 - RIPPLE_DIM * max(-tilt, 0.0)) + RIPPLE_SHEEN * (max(tilt, 0.0) + 0.35 * sl) * (0.4 + 0.6 * behind) * lit;
   }
-  // duckweed floating on the pool, far above the focal plane: its fronds keep the lamp's light from what lies under
-  // them and pass a little of it, green, mottled by the air chambers inside them; each hangs a root down into the
-  // water, out of focus near its frond, sharp where it reaches the focal plane
-  if (!LEAN && post.duck.w > 0.0) {
-    let sh = duckShade(wp, post.duck, post.duckB, post.world);
-    // the roots trail together, with the current, swaying
-    let trail = post.duckB.y * 0.37 + 0.35 * sin(post.simTime * 0.031 + post.duckB.y);
-    var tex = 0.0;
-    var root = vec2f(0.0);
-    for (var f = 0; f <= i32(post.duckB.w); f++) {
-      let fr = frondOf(post.duck, post.duckB, f);
-      let a = frondAt(wp, fr, post.world);
-      if (a.z < 2.5) {
-        // air chambers, a blurred net; the node, where the root and buds come from, a darker spot; a midrib faintly;
-        // and round its edge the water's surface curving up onto it, a meniscus catching the lamp, blurred
-        let cells = smoothstep(0.0, 0.5, vborder(a.xy * fr.L / 2.2 + f32(f) * 7.0 + post.duckB.y).x);
-        let nd = a.xy - vec2f(-0.7, 0.0);
-        let node = exp(-dot(nd, nd) / 0.02);
-        let rib = exp(-sqr(a.y / 0.05)) * smoothstep(-0.7, -0.3, a.x) * (1.0 - smoothstep(0.4, 0.9, a.x));
-        let rim = exp(-sqr((a.z + 0.4) / 1.3));
-        tex = max(tex, (0.45 + 0.55 * cells) * (1.0 - 0.55 * node) * (1.0 - 0.25 * rib) * (1.0 - smoothstep(-1.2, 1.2, a.z)) + 0.9 * rim);
-      }
-      // (no longer than about half the world's shorter side: drawn from its node across the world's wrap, a longer
-      // root would be cut off where it lay half a world away)
-      let rl = min(post.duck.z * mix(2.2, 4.5, duckHash(post.duckB.y + f32(f) * 2.3)) * select(1.0, 0.35, f == 3), 0.42 * min(post.world.x, post.world.y));
-      let rd = rot2(vec2f(1.0, 0.0), trail + 1.4 * (duckHash(post.duckB.y + f32(f) * 4.4) - 0.5));
-      root = max(root, duckRoot(wp, fr.c - fr.ax * 0.7 * fr.L, rd, rl, 0.75, post.duckB.y + f32(f) * 3.3, ppu));
-    }
-    let blot = 0.8 + 0.4 * vnoiseT(wp, 0.08, vec2f(post.duckB.y));
-    c = c * (1.0 - 0.88 * sh) + vec3f(0.012, 0.026, 0.008) * tex * blot * post.duck.w * mix(0.6, 1.0, k);
-    c = c * (1.0 - 0.3 * root.y * post.duck.w) + vec3f(0.085, 0.10, 0.08) * root.x * (1.0 - 0.75 * sh) * post.duck.w * (0.4 + 0.6 * behind);
-  }
+  // duckweed floating on the pool: SILT draws its raft in focus, frond by frond (duckRaftOver)
+  if (!LEAN && post.duck.w > 0.0) { c = duckRaftOver(c, wp, ppu); }
   return c;
 }
 // The composite's full-screen triangle

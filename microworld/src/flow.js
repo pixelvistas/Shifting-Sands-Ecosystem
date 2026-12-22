@@ -50,8 +50,8 @@ export function duckShade(x, y, d, W, H) {
   let sh = 0;
   for (let k = 0; k <= d[7]; k++) {
     const f = frondOf(d, k);
-    let dx = x - f.c[0], dy = y - f.c[1];
-    dx -= W * Math.round(dx / W); dy -= H * Math.round(dy / H);
+    // (SILT: not across the world's wrap, as duckShade in shaders.js)
+    const dx = x - f.c[0], dy = y - f.c[1];
     const u = (dx * f.ax[0] + dy * f.ax[1]) / f.L, v = (f.ax[0] * dy - f.ax[1] * dx) / f.L;
     const r = Math.hypot(u, (v * f.L) / (f.W * (1 + 0.12 * clamp(u, -1, 1))));
     sh = Math.max(sh, 1 - smoothstep(-1.2, 1.2, (r - 1) * f.W));

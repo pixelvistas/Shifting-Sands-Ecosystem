@@ -152,6 +152,13 @@ The one animal. It cannot be grown from cells: it is a single creature drawn fro
   Four colour genes (shell, inner, pigment, light), also 0 to 1 and inherited the same way, turn each of its four colours round the Oklab hue circle from the founders' (sampled from the reference; a whole turn over 0..1, lightness and chroma kept). They carry no function. The specimen panel shows a copepod's colours as swatches, its five functional genes as bars and its generation; the census shows the population's average of each functional gene.
 - **On the sand:** 7–12 mm long as an adult; along mat edges.
 
+### Duckweed
+
+- **Reference:** `docs/lookdev/organisms/draft18_duckweed.py` (`raft()`, `frond_sdf()`; its sheet `silt_duckweed.png`).
+- **What it is:** not a species but the pool's duckweed event (Lemna floating on the water), drawn in focus. Fronds are rounded, slightly lopsided ovals with a notch at the base, in clusters of one to four joined at the notch. Each cluster has its own green (Oklab L 0.76 to 0.84, C 0.19, hue 118 to 146). Each frond has a translucent body brighter toward its tip, a darker base, three faint veins, a glossy highlight and a lit rim, and shades the fronds it lies over. The water between the fronds is dark. No roots are drawn.
+- **The raft:** it covers the area the event shades, densest in the middle and ragged at its edge. During the event the clusters bud daughters at their notches, so the raft slowly thickens. It drifts within the pool and, as the event ends, off the pool's nearest edge. A touching hand pushes the fronds aside, and the raft closes up behind it.
+- **Detail:** below about 12 px a frond, only its fill and rim.
+
 ## 5. What the simulation must produce
 
 *Superseded (2026-12-19): the simulation is Tidemote's, unchanged; what follows is the earlier design's target.*
