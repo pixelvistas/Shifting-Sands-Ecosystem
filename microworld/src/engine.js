@@ -297,7 +297,7 @@ export function makeNoiseTex(d) {
   return { tex, view: tex.createView(), sampler };
 }
 
-class Engine {
+export class Engine {
   constructor(device, format, hasTimestamps, K, late = false) {
     this.device = device;
     this.format = format;
@@ -1763,8 +1763,7 @@ class Engine {
     this.count = n;
     this.grid = this.gridFor(n, aspect);
     // (the light's history starts afresh: _siltLight sizes it to the grid)
-    this.lightNow = null;
-    if (this.lightDiff) this.device.queue.writeBuffer(this.b.thermal, SILT_LIGHT * 4, new Float32Array(this.lightDiff.length));
+    this._resetLight();
     this.simTime = 0;
     this.frameNo = 0;
     this._clearSubMarks();
@@ -2902,9 +2901,15 @@ class Engine {
    * zero again. Only the shades change this light quickly (the Tide's bands and the season change over minutes), so it
    * is their share alone.
    */
+  /** SILT: the light's history dropped, all of it at once (a new world): its GPU block zeroed, and _siltLight sizes it
+   * to the grid again at the next step. */
+  _resetLight() {
+    if (this.lightDiff && this.b?.thermal) this.device.queue.writeBuffer(this.b.thermal, SILT_LIGHT * 4, new Float32Array(this.lightDiff.length));
+    this.lightNow = null; this.lightPast = null; this.lightDiff = null; this.lightBox = null;
+  }
   _siltLight(dt) {
     const [gw, gh] = this.grid, n = gw * gh;
-    if (!this.lightNow || this.lightNow.length !== n) {
+    if (!this.lightNow || this.lightNow.length !== n || !this.lightPast || this.lightPast.length !== n || !this.lightDiff || this.lightDiff.length !== n) {
       this.lightNow = new Float32Array(n).fill(1); this.lightPast = new Float32Array(n).fill(1);
       this.lightDiff = new Float32Array(n); this.lightBox = null;
     }
@@ -2962,19 +2967,21 @@ class Engine {
   /**
    * SILT: the light's history at world point (x, y), for the page (the copepods, the Field Lab): the share of the light
    * the shades leave now (now), its recent change (change: + dawn, − dusk) and the slope of the dawn (its positive
-   * part, per world unit; central differences two cells wide). Null before the first step.
+   * part, per world unit; central differences two cells wide). Null before the first step, and from a new world until
+   * its first step: unless the history's three arrays all exist at the grid's size.
    */
   lightAt(x, y) {
-    const d = this.lightDiff;
-    if (!d) return null;
-    const [gw, gh] = this.grid;
+    const d = this.lightDiff, now = this.lightNow, past = this.lightPast;
+    const [gw, gh] = this.grid || [0, 0], n = gw * gh;
+    if (!d || !now || !past || !(n > 0) || d.length !== n || now.length !== n || past.length !== n) return null;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const cell = (a, b) => {
       const cx = Math.min(gw - 1, Math.max(0, Math.floor(a))), cy = Math.min(gh - 1, Math.max(0, Math.floor(b)));
       return cy * gw + cx;
     };
     const dawn = (a, b) => Math.max(0, d[cell(a, b)]);
     const i = cell(x, y);
-    return { now: this.lightNow[i], change: d[i], gx: (dawn(x + 2, y) - dawn(x - 2, y)) / 4, gy: (dawn(x, y + 2) - dawn(x, y - 2)) / 4 };
+    return { now: now[i], change: d[i], gx: (dawn(x + 2, y) - dawn(x - 2, y)) / 4, gy: (dawn(x, y + 2) - dawn(x, y - 2)) / 4 };
   }
   setSiltRods(rods) {
     const a = this.siltRods;

@@ -1448,3 +1448,7 @@ Dawn when a shade lifts
 - Copepods leave the returning light (`POD.dawnFlee`, `POD.dawnSlope`): where the light is rising, a copepod steers down the dawn's slope (from `Engine.lightAt`), out of the lifted area, and its shade seeking draws it on to whatever shade remains; once the field has settled, only wander and the rest remain.
 
 Not run (the testing rule): the page builds and every shader module compiles. A new test in `test/copepod.test.js` (night feeding's reach, sense and glow; turning away from a dawn) was written and not run. All strengths are first values.
+
+## 2026-12-22: fix: a new world stopped at 0:00
+
+"Cannot read properties of null": a new world dropped only the light history's `lightNow`, leaving `lightPast`, `lightDiff` and `lightBox`, so `Engine.lightAt` (which checked only `lightDiff`) read the null `lightNow` when the copepods asked for the light. Now `Engine._resetLight` drops all four together (and zeroes their GPU block), `_siltLight` sizes them again whenever any is missing or not the grid's size, and `lightAt` returns null unless all three arrays exist at the grid's size (the copepods take null as no light history). `Engine` is now exported, for the new test `test/lightreset.test.js` (a new world, on another grid, with copepods present and stepped: their lookups must not throw), which was written and not run (the testing rule).
