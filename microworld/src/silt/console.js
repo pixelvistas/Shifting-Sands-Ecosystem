@@ -27,6 +27,8 @@ export function settingText(name) {
     case 'filter.fingerMm': return [tr('silt.set.finger', 'Finger rise'), tr('silt.set.finger.help', 'The height that marks a fingertip.')];
     case 'filter.fingerTexels': return [tr('silt.set.finger-reach', 'Finger reach'), tr('silt.set.finger-reach.help', 'How far from the palm a fingertip is looked for.')];
     case 'filter.touchMm': return [tr('silt.set.touch', 'Touch below'), tr('silt.set.touch.help', 'A hand lower than this over the sand touches it.')];
+    // i18n: the Pool tab's Sand section: the size of the hand the pointer stands in for, a share of the sandbox's width
+    case 'sand.testHandSize': return [tr('silt.set.test-hand-size', 'Test hand size'), tr('silt.set.test-hand-size.help', 'The test hand’s size about its palm, a share of the sandbox’s width (0.08: about an adult hand’s shadow on a 1 m sandbox).')];
     case 'kinect.spatialFiltering': return [tr('silt.set.spatial', 'Spatial filtering'), tr('silt.set.spatial.help', 'Smooths the depth image across neighbouring pixels.')];
     case 'kinect.inpainting': return [tr('silt.set.inpaint', 'Inpaint outliers'), tr('silt.set.inpaint.help', 'Repairs depth pixels that have no reading.')];
     case 'kinect.fullFrameFiltering': return [tr('silt.set.full-frame', 'Full frame filtering'), tr('silt.set.full-frame.help', 'Filters the whole depth image, not only the sand area.')];

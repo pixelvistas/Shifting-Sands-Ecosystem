@@ -54,6 +54,8 @@ public:
 		int minHandTexels = 4;          // smaller bodies of hand texels are noise
 		float water = 0.35f;            // the water's height on the normalised scale (0..1)
 		float rateHz = 30.0f;           // frames sent per second
+		float testHandSize = 0.08f;     // the test hand's size about its palm, a share of the sandbox's width (about an
+		                                // adult hand's shadow on a 1 m sandbox)
 	};
 	Params params;
 

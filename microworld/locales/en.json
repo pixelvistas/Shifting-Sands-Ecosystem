@@ -2976,6 +2976,8 @@
   "silt.set.finger-reach.help": "How far from the palm a fingertip is looked for.",
   "silt.set.touch": "Touch below",
   "silt.set.touch.help": "A hand lower than this over the sand touches it.",
+  "silt.set.test-hand-size": "Test hand size",
+  "silt.set.test-hand-size.help": "The test hand’s size about its palm, a share of the sandbox’s width (0.08: about an adult hand’s shadow on a 1 m sandbox).",
   "silt.set.spatial": "Spatial filtering",
   "silt.set.spatial.help": "Smooths the depth image across neighbouring pixels.",
   "silt.set.inpaint": "Inpaint outliers",

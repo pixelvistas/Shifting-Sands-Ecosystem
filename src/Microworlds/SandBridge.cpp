@@ -129,7 +129,7 @@ void SandBridge::send(float minMm, float maxMm, glm::vec2 extent)
 		t.tip = t.palm = testAt;
 		t.tipMm = testTouching ? 0.0f : 80.0f;
 		t.topMm = testTouching ? 20.0f : 100.0f;
-		t.radius = 0.04f;
+		t.radius = params.testHandSize;
 		t.contact = testAt;
 		t.contactRadius = testTouching ? 0.03f : 0.0f;
 		all.push_back(t);

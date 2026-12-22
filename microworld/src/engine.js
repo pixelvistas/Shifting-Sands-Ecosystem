@@ -2482,6 +2482,9 @@ export class Engine {
     if (f[64] < 1) return false;
     for (let k = 0; k < SILT_RODS; k++) if (this.siltRods[4 * SILT_RODS + k] > 0) return false;
     for (let k = 0; k < SILT_SHADES; k++) if (this.siltShades[4 * k + 3] > 0) return false;
+    // (nor while SILT's light history is still settling: a dawn after a shade lifted, its flare and the colonial
+    // spheres' return, which the lean kernels compile out with the rest of the hand, IDLE_HAND)
+    if (this.lightBox) return false;
     for (let k = 0; k < 4; k++) {
       const age = f[7] - f[82 + 4 * k];
       if (f[83 + 4 * k] > 0 && age > -0.05 && age < this.K.dropLife + 0.05) return false;

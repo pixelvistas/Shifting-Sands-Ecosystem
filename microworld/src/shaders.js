@@ -14725,9 +14725,13 @@ fn lightPassed(wp: vec2f) -> f32 {
   return k;
 }
 // The light at wp as lifeMain gives it to producers (lightAt): the baseline and the Tide's bands (S, tideAt) by the
-// season, under the sky and any duckweed.
-fn lightPost(wp: vec2f, S: f32) -> f32 {
-  return withLamp((post.ambient + (1.0 - post.ambient) * S * post.season) * lightPassed(wp), lampAt(wp)) * shadeKeepPost(wp);
+// season, under the sky and any duckweed, and SILT's hands' shades (the maps show this).
+fn lightPost(wp: vec2f, S: f32) -> f32 { return lightSeen(wp, S) * shadeKeepPost(wp); }
+// ... the same without SILT's hands' shades: the light the scene is lit by. A hand's shade is drawn by shadeOver alone,
+// lightly (at most SHADE_DRAWN darker), so what shows under it is the producers' own dimming (lifeMain's SHADE_DIM),
+// not the scene's light taken away.
+fn lightSeen(wp: vec2f, S: f32) -> f32 {
+  return withLamp((post.ambient + (1.0 - post.ambient) * S * post.season) * lightPassed(wp), lampAt(wp));
 }
 // SILT: the share of the light at wp the hovering hands' shades leave (Post.shades, as the simulation's shadeKeep)
 fn shadeKeepPost(wp: vec2f) -> f32 {
@@ -14746,25 +14750,28 @@ fn lampAt(wp: vec2f) -> f32 { return lampOf(wp, post.lamp, post.world); }
 // everything under its disc (the dark water and murk too) dims to SHADE_SEEN of itself and cools, its edge soft, and a
 // faint pale rim just outside marks its reach. s: its share of full strength (SHADE), a quarter while it hovers.
 const SHADE_SEEN = 0.25;
-// (SILT's hands' shades: drawn as strongly as the shade tool hovering, a quarter of its full strength, at the most a
-// shade takes, SHADES.most in src/hand.js)
+// (SILT's hands' shades: drawn lightly, at most SHADE_DRAWN darker however many overlap (at the most a shade takes,
+// SHADES.most in src/hand.js), so a mat's own dimming under it, to SHADE_DIM.x, is what shows)
 const SHADE_DRAWN = 0.25;
 const SHADE_MOST = 0.85;
 fn shadeOver(c0: vec3f, wp: vec2f) -> vec3f {
   // (SILT: each hovering hand's shade drawn as the shade tool's hovering is, its strength by its share of the most a
   // shade takes)
-  var c = c0;
+  // (the shades' covers combined, capped at SHADE_DRAWN: darkening = dk (1 - SHADE_SEEN tint) <= dk; their rims added)
+  var keep = 1.0;
+  var rims = 0.0;
   for (var i = 0u; i < ${SILT_SHADES}u; i++) {
     let s = post.shades[i];
     if (s.w <= 0.0) { continue; }
     var e = wp - s.xy;
     e -= post.world * round(e / post.world);
     let v = length(e) / max(s.z, 1e-4);
-    let k = SHADE_DRAWN * s.w / SHADE_MOST;
-    let dk = k * (1.0 - smoothstep(0.8, 1.0, v));
-    let rm = exp(-sqr((v - 1.03) * 16.0)) * k;
-    c = c * mix(vec3f(1.0), vec3f(0.8, 0.9, 1.15) * SHADE_SEEN, dk) + vec3f(0.006, 0.009, 0.014) * rm;
+    let k = SHADE_DRAWN * min(s.w / SHADE_MOST, 1.0);
+    keep *= 1.0 - k * (1.0 - smoothstep(0.8, 1.0, v));
+    rims += exp(-sqr((v - 1.03) * 16.0)) * k;
   }
+  let dk = min(1.0 - keep, SHADE_DRAWN);
+  var c = c0 * mix(vec3f(1.0), vec3f(0.8, 0.9, 1.15) * SHADE_SEEN, dk) + vec3f(0.006, 0.009, 0.014) * min(rims, SHADE_DRAWN);
   let lp = post.lamp;
   if (lp.w >= 0.0) { return c; }
   var d = wp - lp.xy;
@@ -14795,7 +14802,7 @@ const LIT_RICH = 0.12;                // the living's colors this much richer in
 const LIT_KNEE = 0.7;                 // the toned view rolls off above this toward white (litShow)
 struct Lit { k: vec3f, r: f32, lamp: f32, play: f32, shadow: f32 };
 fn sceneLit(wp: vec2f, focus: f32) -> Lit {
-  return litFrom(lightPost(wp, tideAt(wp, post.world, post.simTime, post.tide, post.tidePh)), max(lampAt(wp), 0.0), focus);
+  return litFrom(lightSeen(wp, tideAt(wp, post.world, post.simTime, post.tide, post.tidePh)), max(lampAt(wp), 0.0), focus);
 }
 // (from the light l and the lamp's own light there: the main view reads them from its field, fsField)
 fn litFrom(l: f32, lamp: f32, focus: f32) -> Lit {
@@ -15174,7 +15181,7 @@ struct FieldOut { @location(0) a: vec4f, @location(1) b: vec4f, @location(2) c: 
     water = waterAt(wp - post.world * floor(wp / post.world));
     roil = shimmer(wp, water, post.ppu);
   }
-  let l = lightPost(wp, tideAt(wp, post.world, post.simTime, post.tide, post.tidePh));
+  let l = lightSeen(wp, tideAt(wp, post.world, post.simTime, post.tide, post.tidePh));
   var o: FieldOut;
   o.a = vec4f(surf.shift, roil);
   o.b = vec4f(l, max(lampAt(wp), 0.0), surf.light, dh);

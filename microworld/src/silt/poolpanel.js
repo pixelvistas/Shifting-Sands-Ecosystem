@@ -65,6 +65,7 @@ export function createPoolPanel({ console: sc, command, worldStatus, listSaves, 
       + sc.row('sand.water', { extra: `<button type="button" class="chip" data-a="waterDefault" title="${esc(tr('silt.pool.water-default.tip', 'The water just above flat sand: the sand’s median height plus 10 mm'))}">${esc(tr('silt.pool.water-default', 'Default'))}</button>` })
       + `<div class="opt"><span class="lbl">${esc(tr('silt.pool.pointer', 'Pointer'))}</span><div class="row segs">${chip('tool:', tr('silt.pool.tool.inspect', 'Inspect'), !tool)}${chip('tool:sculpt', tr('silt.pool.tool.sculpt', 'Sculpt'), tool === 'sculpt', ' data-k="sculpt"')}${chip('tool:hand', tr('silt.pool.tool.hand', 'Test hand'), tool === 'hand')}</div></div>`
       + `<p class="silt-note" data-k="toolNote"></p>`
+      + sc.row('sand.testHandSize')
       + `<div class="opt"><span class="lbl"></span><div class="row silt-btns">${btn('resetSand', tr('silt.pool.reset-sand', 'Level the test sand'), ' data-k="resetSand"')}</div></div>`;
     const filters = ['filter.smoothing', 'filter.noiseMm', 'filter.settleSeconds', 'filter.handRiseMm', 'filter.handSettleSeconds', 'filter.handMargin', 'filter.fingerMm', 'filter.fingerTexels', 'filter.touchMm'].map((n) => sc.row(n)).join('');
     return `<div class="silt-scroll">`

@@ -127,6 +127,7 @@ void SiltService::define()
 	f("filter.fingerMm", "Finger rise", "filter", &p.fingerMm, 2.0f, 30.0f, 1.0f, "mm", "The height that marks a fingertip.");
 	i("filter.fingerTexels", "Finger reach", "filter", &p.fingerTexels, 0, 40, "texels", "How far from the palm a fingertip is looked for.");
 	f("filter.touchMm", "Touch below", "filter", &p.touchMm, 5.0f, 80.0f, 1.0f, "mm", "A hand lower than this over the sand touches it.");
+	f("sand.testHandSize", "Test hand size", "sand", &p.testHandSize, 0.01f, 0.25f, 0.005f, "", "The test hand's size about its palm, a share of the sandbox's width (0.08: about an adult hand's shadow on a 1 m sandbox).");
 
 	// ---- Kinect: Magic Sand's depth filtering (saved in kinectProjectorSettings.xml)
 	auto kb = [this](std::string name, std::string label, std::function<bool()> get, std::function<void(bool)> set, std::string help) {
