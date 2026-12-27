@@ -15049,6 +15049,10 @@ const DUCK_BUD = 20.0;
 // how much darker the water is between fronds, under the raft's shade
 const DUCK_GAP = 0.6;
 const DUCK_DETAIL = vec2f(9.0, 15.0);
+// the reference's bloom (draft.py finish: 0.35 of the image blurred by about a tenth of a frond's length, added
+// back): the composite's own bloom is taken before the raft is drawn, so the raft carries its own, inside each
+// frond (DUCK_GLOW of its light) and as a halo just outside its edge
+const DUCK_GLOW = 0.35;
 fn duckTanh(x: f32) -> f32 { return 1.0 - 2.0 / (exp(2.0 * clamp(x, -15.0, 15.0)) + 1.0); }
 fn duckH2(c: vec2f, k: f32) -> f32 { return duckHash(c.x * 7.13 + c.y * 31.77 + k * 3.917 + post.duckB.y); }
 fn duckFg(tone: f32) -> vec3f { return select(mix(DUCK_FG_MID, DUCK_FG_LO, -tone), mix(DUCK_FG_MID, DUCK_FG_HI, tone), tone >= 0.0); }
@@ -15102,11 +15106,14 @@ fn duckRaftOver(cIn: vec3f, wpIn: vec2f, ppu: f32) -> vec3f {
   var inA = 0.0; var inB = 0.0;
   var lA = vec3f(0.0); var lB = vec3f(0.0);
   var shadows: array<vec2f, 36>;
+  var halo = vec3f(0.0);
   var n = 0u;
   for (var j = -1; j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let cid = cid0 + vec2f(f32(i), f32(j));
-      let pc = (cid + 0.5 + (vec2f(duckH2(cid, 1.0), duckH2(cid, 2.0)) - 0.5) * 0.4) * s;
+      // (jittered by at most 0.075 of a cell, so no frond, at most 1.15 frond lengths from its notch, reaches past
+      // the 3x3 cells searched: one two cells off is at least 0.925 of a cell, 1.2 frond lengths, away)
+      let pc = (cid + 0.5 + (vec2f(duckH2(cid, 1.0), duckH2(cid, 2.0)) - 0.5) * 0.15) * s;
       // the raft: densest in the middle, ragged at its edge (how deep inside the colony's shade the cluster lies)
       let pw = post.duck.xy + rot2(pc, ang);
       let din = -duckOut(pw);
@@ -15142,6 +15149,8 @@ fn duckRaftOver(cIn: vec3f, wpIn: vec2f, ppu: f32) -> vec3f {
         let sd = fs.x;
         // the shadow it casts on what lies under it, just outside its edge
         if (n < 36u) { shadows[n] = vec2f(z, select(0.0, exp(-max(sd - 2.0 * w, 0.0) / (0.08 * Lf)) * 0.6 * detail, sd > 0.0)); n++; }
+        // its halo: half the blurred frond's light just outside its edge, falling off over a tenth of its length
+        if (sd > 0.0) { halo = max(halo, DUCK_GLOW * 0.5 * 0.42 * gl * duckFg(tf) * exp(-sd / (0.1 * Lf)) * detail); }
         if (sd > 3.0 * w) { continue; }
         let inside = 0.5 * (1.0 - duckTanh(sd / w));
         let rim = exp(-sd * sd / (2.0 * w * w));
@@ -15175,7 +15184,7 @@ fn duckRaftOver(cIn: vec3f, wpIn: vec2f, ppu: f32) -> vec3f {
   }
   // laid as the reference lays them, in its light, then through its soft shoulder (finish: 1 - exp(-1.25 x)); the
   // water under them hidden by their bodies, and darker between them under the raft's shade
-  let fl = (lB * (1.0 - shB) * (1.0 - 0.92 * inA) + lA) * (1.0 - shA);
+  let fl = ((lB * (1.0 - shB) * (1.0 - 0.92 * inA) + lA) * (1.0 + DUCK_GLOW * 0.8) + halo * (1.0 - inA) * (1.0 - inB)) * (1.0 - shA);
   let water = cIn * (1.0 - DUCK_GAP * sh) * (1.0 - 0.92 * inB) * (1.0 - 0.92 * inA);
   return water + (vec3f(1.0) - exp(-1.25 * fl));
 }

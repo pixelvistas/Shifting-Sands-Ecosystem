@@ -1476,3 +1476,11 @@ The event (`microworld/src/climate.js`)
 - The pool is bounded, so the raft no longer wraps round the world. An event made with the pool's size (`ev.w`, `ev.h`) keeps its colony's center within the pool, its drift reflected at the edges, and in its last 120 s (`DUCK_EXIT`) drifts off the nearest edge, slowly at first, until the whole raft is past it. It is no longer faded out. `duckShade` (in the shaders and `src/flow.js`) no longer wraps. An event saved before this keeps the old fade.
 
 Not run (the testing rule): the page builds and every shader module compiles. The raft has not been seen.
+
+## 2026-12-27: duckweed checked against its reference sheet
+
+`docs/lookdev/organisms/silt_duckweed.png` arrived after the raft was written. Its fronds, clusters, notch nodes, veins, highlight, rims and black water match the port. Two differences were corrected in `duckRaftOver`:
+- Glow. The sheet's `finish()` adds back 0.35 of the image blurred by about a tenth of a frond's length, so every frond has a soft halo. The composite's own bloom is taken from the scene before the raft is drawn, so the raft had none. It now carries its own (`DUCK_GLOW` = 0.35): each frond's light is raised by 0.35 × 0.8 (the blur's share inside it), and outside its edge a halo of half its blurred light falls off over 0.1 of its length. Below the detail threshold the halo goes with the rest of the detail.
+- Clipping. A cluster's center could be jittered far enough that a frond's tip from two grid cells away fell outside the 3×3 cells searched, and was cut straight. The jitter is now at most 0.075 of a cell, so every frond (at most 1.15 frond lengths long) lies within the cells searched.
+
+Not run (the testing rule): the post shader compiles and the page builds.
