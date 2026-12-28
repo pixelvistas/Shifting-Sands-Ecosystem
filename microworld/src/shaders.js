@@ -1783,6 +1783,10 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
       let tau = select(select(SHADE_DIM.y, DAWN_FLARE.z, b0 > 1.0), DAWN_FLARE.y, want > b0 && flare > 0.0);
       let b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / tau));
       col = col / bm * clamp(b1, SHADE_DIM.x, DAWN_FLARE.x);
+      // (stored in 8 bits a channel, p.col: an eased step is mostly smaller than half a level, and rounding to the
+      // nearest level put it back each step, so a producer stopped partway, dimming under a shade or recovering after
+      // one. Each channel is rounded up with the chance of its fraction of a level, so the step is kept on average.)
+      col = floor(clamp(col, vec3f(0.0), vec3f(1.0)) * 255.0 + vec3f(rnd(&s), rnd(&s), rnd(&s))) / 255.0;
     }
   }
 

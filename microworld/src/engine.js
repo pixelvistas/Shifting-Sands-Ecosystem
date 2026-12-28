@@ -2678,6 +2678,34 @@ export class Engine {
     return { u32: new Uint32Array(copy), f32: new Float32Array(copy) };
   }
 
+  /**
+   * SILT, a development check (tools only, through the page's __tidemote.eng; no setting): every producer's colour
+   * (p.col, a genome's photo above 0.55, as lifeMain's shade dimming takes it) multiplied by f once, its gut byte kept,
+   * so a frame drawn after it shows whether the drawing keeps a producer's brightness. Returns how many were dimmed.
+   */
+  async dimProducers(f = 0.35) {
+    const { u32 } = await this.readParticles();
+    const d = this.device, gs = d.createBuffer({ size: MAXK * G_BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = d.createCommandEncoder();
+    enc.copyBufferToBuffer(this.b.genomes, 0, gs, 0, MAXK * G_BYTES);
+    d.queue.submit([enc.finish()]);
+    await gs.mapAsync(GPUMapMode.READ);
+    const g = new Float32Array(gs.getMappedRange().slice(0));
+    gs.unmap(); gs.destroy();
+    const W = P_BYTES / 4, GW = G_BYTES / 4;
+    let n = 0;
+    for (let i = 0; i < this.count; i++) {
+      const k = u32[i * W + 4];
+      if (k < FIRST_LIFE || k >= MAXK || !(g[k * GW + 38] > 0.55)) continue;
+      const c = u32[i * W + 8];
+      const ch = (s) => Math.round(((c >>> s) & 255) * f);
+      u32[i * W + 8] = (c & 0xff000000) | (ch(16) << 16) | (ch(8) << 8) | ch(0);
+      n++;
+    }
+    d.queue.writeBuffer(this.b.parts, 0, u32.buffer, 0, this.count * P_BYTES);
+    return n;
+  }
+
   /** What bodyCensus (src/bodies.js) reads of readState(), and only that: { cpu: { count }, gpu: { parts, intent, genomes } }. */
   async readBodies() {
     this._finishHalf();

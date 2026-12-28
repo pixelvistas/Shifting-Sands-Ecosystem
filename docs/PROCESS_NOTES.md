@@ -1484,3 +1484,22 @@ Not run (the testing rule): the page builds and every shader module compiles. Th
 - Clipping. A cluster's center could be jittered far enough that a frond's tip from two grid cells away fell outside the 3×3 cells searched, and was cut straight. The jitter is now at most 0.075 of a cell, so every frond (at most 1.15 frond lengths long) lies within the cells searched.
 
 Not run (the testing rule): the post shader compiles and the page builds.
+
+## 2026-12-28: shaded producers did not visibly dim — the cause was the colour's 8-bit storage, not the drawing
+
+Report: the shade reached the simulation (the Field Lab's light overlay showed it) and shaded producers lost energy, but nothing visibly dimmed. The suspicion was that a drawing tier normalised a producer's brightness away.
+
+The drawing check (one exception to the testing rule, asked for this task)
+- A development hook, `Engine.dimProducers(f)` (reached only through the page's `__tidemote.eng`; there is no setting in the interface), multiplies every producer's `p.col` by f once. The page's development hook now also carries `deskView`, so a tool can set the desktop window's camera.
+- With the world paused, one frame was rendered before and one after `dimProducers(0.35)`, headless (Electron with SwiftShader): the projector's full view, and the desktop window's close-up at a mid zoom and at the full-detail tier.
+- Every tier kept the dimming. At the full view, each producer's peak display value fell to a median of 0.69 of what it was, against about 0.62 expected for 0.35 in linear light (bloom and the background make up the rest), and the other cells did not change. At the close-up, a producer's outline fell to about 0.6 after the background was taken away; its bright centre fell less, about 0.85, because it lies high on the display's tone shoulder. The algebra agrees: in `siltColor`, `siltColonyColor`, `siltWall`, `siltSecond` and the light conservation, every term is proportional to the cell's colour, so a scale on `p.col` passes through unchanged. No drawing path discards a producer's brightness, and none was changed.
+
+The cause
+- `lifeMain` eases a producer's brightness toward its target by about 1 % of the gap each step (1 − e^(−dt/1.5 s)). `p.col` is stored in 8 bits a channel, and `pack4x8unorm` rounds to the nearest level. Near the target the step is less than half a level, so the rounding put the colour back every step, and the producer stopped partway.
+- Measured headless with a hovering hand over the producers: under the shade they fell from 0.94 to 0.68 of their lit brightness and stopped there, against a target of about 0.42 at the shade's centre. Unshaded producers dimmed by the hook stopped at 0.58 on their way back up, against a target of 1. So a shaded producer dimmed only a little, and the difference between shaded and unshaded cells was small.
+
+The fix (`microworld/src/shaders.js`, the producer brightness block in `lifeMain`)
+- The new colour is rounded stochastically before it is stored: each channel is rounded up with the chance of its fraction of a level, so the eased step is kept on average. Nothing else changes, and only producers under a shade, flaring or recovering are touched.
+- Measured again: under the hand, producers fall to 0.44 within about 4 simulated seconds (the target is about 0.42). Unshaded producers recover from 0.35 to 0.91 within 4 s, where the block hands back to the colour mixes by design.
+
+Sheet: `docs/lookdev/shade_dim_check.png`. Part 1 is the dim check at the three zooms, rendered with the fixed build (the fix touches only the simulation, so the drawing is the same in both builds; the check on the build without the fix gave the same result, as described above). Part 2 is the measured brightness under the hand and on recovery, before and after the fix. Frames taken with the shade on were left out: in those worlds the hand stayed over the producers for only about 2 simulated seconds, and the colonial sphere steered out of the shade, so they compared different cells.
