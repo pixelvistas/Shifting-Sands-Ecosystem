@@ -696,47 +696,59 @@ const SILT_GLASS = vec3f(0.86, 0.92, 1.0);
 // its size)
 const SILT_HUSK_PAD = 0.8;
 // A rigid husk broken (lens, spoked star, glass burr): two or three straight cuts across it, not quite through its
-// middle, make four to seven clean pieces; as it rots (r) each moves out from the middle and a little aside, turns a
-// little about its own middle and, late, fades out on its own. (x, y: the point in the unbroken husk; z: the piece's
-// cover there, its edges sharp, a pixel of smoothing; 0 in the gaps, so the background shows through)
-fn siltHuskPieces(w: vec2f, seed: u32, r: f32, px: f32) -> vec3f {
-  if (r < 0.02) { return vec3f(w, 1.0); }
-  let nl = select(2u, 3u, siltR(seed, 950u) < 0.7);
+// middle, make four to seven clean pieces. As it rots (r) each moves out from the middle and a little aside, and turns
+// a little about its own middle, so gaps open between them; they fade, and past half rotted all but two or three of
+// them go, the last ones faint and well apart. Each piece is drawn as its own part of the husk only, its light added
+// (siltHuskColor sums them), so where pieces overlap neither hides the other.
+struct SiltPiece { q: vec2f, keep: f32 };
+// (a lens, long and thin, is cut three times across its length, into segments; the round ones two or three times
+// through near the middle)
+fn siltHuskCuts(seed: u32, form: u32) -> u32 { return select(select(2u, 3u, siltR(seed, 950u) < 0.7), 3u, form == 3u); }
+// piece k (a pattern of sides of the cuts, one bit a cut) at w: the point in the unbroken husk, and how much of the
+// piece is there (its edges sharp, a pixel of smoothing)
+fn siltHuskPiece(w: vec2f, k: u32, seed: u32, r: f32, px: f32, form: u32) -> SiltPiece {
+  let nl = siltHuskCuts(seed, form);
+  let lens = form == 3u;
   var nrm = array<vec2f, 3>();
   var off = array<f32, 3>();
   let a0 = siltR(seed, 951u) * 3.14159265;
   for (var j = 0u; j < 3u; j++) {
-    let a = a0 + f32(j) * 3.14159265 / f32(nl) + 0.35 * (siltR(seed, 952u + j) - 0.5);
-    nrm[j] = vec2f(cos(a), sin(a));
+    var a = a0 + f32(j) * 3.14159265 / f32(nl) + 0.35 * (siltR(seed, 952u + j) - 0.5);
     off[j] = 0.12 * (siltR(seed, 956u + j) - 0.5);
-  }
-  var best = vec3f(w, 0.0);
-  let np = 1u << nl;
-  for (var k = 0u; k < np; k++) {
-    // the piece's way out: the sum of its sides' normals
-    var dir = vec2f(0.0);
-    for (var j = 0u; j < nl; j++) { dir += select(-1.0, 1.0, ((k >> j) & 1u) != 0u) * nrm[j]; }
-    dir = dir / max(length(dir), 1e-3);
-    let side = vec2f(-dir.y, dir.x);
-    let t = r * ((0.07 + 0.07 * siltR(seed, 960u + k)) * dir + 0.04 * (siltR(seed, 970u + k) - 0.5) * side);
-    let th = r * 0.4 * (siltR(seed, 980u + k) - 0.5);
-    let piv = 0.3 * dir;
-    let e = w - piv - t;
-    let cs = cos(th);
-    let sn = sin(th);
-    let q = vec2f(cs * e.x + sn * e.y, -sn * e.x + cs * e.y) + piv;
-    // inside the piece: on its side of every cut
-    var inside = 1e9;
-    for (var j = 0u; j < nl; j++) {
-      inside = min(inside, select(-1.0, 1.0, ((k >> j) & 1u) != 0u) * (dot(q, nrm[j]) - off[j]));
+    if (lens) {
+      // (across its length: the cuts' normals near its axis, the cuts spread along it)
+      a = 0.5 * (siltR(seed, 952u + j) - 0.5);
+      off[j] = 0.28 * (f32(j) - 1.0) + 0.08 * (siltR(seed, 956u + j) - 0.5);
     }
-    var keep = clamp(inside * px + 0.5, 0.0, 1.0);
-    // (all fading together, each a little at its own pace, and now and then one lost before the end)
-    keep *= 1.0 - (0.7 + 0.25 * siltR(seed, 985u + k)) * smoothstep(0.3, 0.95, r);
-    keep *= 1.0 - smoothstep(0.0, 0.08, r - (0.8 + 0.4 * siltR(seed, 990u + k)));
-    if (keep > best.z) { best = vec3f(q, keep); }
+    nrm[j] = vec2f(cos(a), sin(a));
   }
-  return best;
+  // the piece's way out: the sum of its sides' normals
+  var dir = vec2f(0.0);
+  for (var j = 0u; j < nl; j++) { dir += select(-1.0, 1.0, ((k >> j) & 1u) != 0u) * nrm[j]; }
+  dir = dir / max(length(dir), 1e-3);
+  let side = vec2f(-dir.y, dir.x);
+  let t = r * ((0.15 + 0.05 * siltR(seed, 960u + k)) * dir + 0.04 * (siltR(seed, 970u + k) - 0.5) * side);
+  let th = r * 0.35 * (siltR(seed, 980u + k) - 0.5);
+  let piv = 0.3 * dir;
+  let e = w - piv - t;
+  let cs = cos(th);
+  let sn = sin(th);
+  let q = vec2f(cs * e.x + sn * e.y, -sn * e.x + cs * e.y) + piv;
+  var inside = 1e9;
+  for (var j = 0u; j < nl; j++) {
+    inside = min(inside, select(-1.0, 1.0, ((k >> j) & 1u) != 0u) * (dot(q, nrm[j]) - off[j]));
+  }
+  var keep = clamp(inside * px + 0.5, 0.0, 1.0);
+  // fading, each at its own pace; two or three of them (by the cuts) last, the rest gone between 0.5 and 0.8
+  keep *= 1.0 - (0.65 + 0.2 * siltR(seed, 985u + k)) * smoothstep(0.25, 0.95, r);
+  let np = 1u << nl;
+  let first = u32(siltR(seed, 995u) * f32(np)) % np;
+  // (a lens's two end segments last: all of its cuts' sides alike)
+  let last = select(((k + np - first) % np) < nl, k == 0u || k == np - 1u, lens);
+  if (!last) {
+    keep *= 1.0 - smoothstep(0.0, 0.06, r - (0.5 + 0.3 * siltR(seed, 990u + k)));
+  }
+  return SiltPiece(q, keep);
 }
 // A soft husk's outline breaking (colonial sphere, twin jelly cell, ciliated sphere): cut into short arcs about its
 // middle, the gaps between them widening and more arcs lost as it rots (a: the angle at the point, px its pixels a
@@ -953,20 +965,23 @@ fn siltHuskColor(w: vec2f, form: u32, col: vec3f, px: f32, seed: u32, r: f32) ->
   }
   S *= SILT_HUSK_PAD;
   let rigid = form >= 3u && form <= 5u;
-  var q = w;
-  var cover = 1.0;
-  if (rigid) {
-    let pc = siltHuskPieces(w, seed, r, px);
-    q = pc.xy;
-    cover = pc.z;
-  }
   let lum = max(dot(col, SILT_LUMA), 1e-6);
   // (its glass keeps a tint of the colour it died with, as the husk's colour drains)
   let tint = mix(SILT_GLASS / dot(SILT_GLASS, SILT_LUMA), col / lum, 0.55);
   let glass = tint * lum;
   var rgb = vec3f(0.0);
   var alpha = 0.0;
-  if (cover > 0.0) {
+  // (unbroken, one piece: the whole husk; broken, each piece's own light added)
+  let np = select(1u, 1u << siltHuskCuts(seed, form), rigid && r >= 0.02);
+  for (var k = 0u; k < np; k++) {
+    var q = w;
+    var cover = 1.0;
+    if (np > 1u) {
+      let pc = siltHuskPiece(w, k, seed, r, px, form);
+      q = pc.q;
+      cover = pc.keep;
+    }
+    if (cover <= 0.0) { continue; }
     let v = q / S;
     let ctx = SiltCtx(SILT_STROKE / (px * S), 1.0 / (px * S), seed, SILT_LIGHT, px * S);
     var L = siltZero();
@@ -992,8 +1007,8 @@ fn siltHuskColor(w: vec2f, form: u32, col: vec3f, px: f32, seed: u32, r: f32) ->
       L.w *= mix(body, arcs, near);
     }
     let xs = lum / SILT_REF;
-    rgb = siltRgb(L, col, glass, col * 0.85, xs) * cover;
-    alpha = clamp(L.cov, 0.0, 1.0) * cover;
+    rgb += siltRgb(L, col, glass, col * 0.85, xs) * cover;
+    alpha = max(alpha, clamp(L.cov, 0.0, 1.0) * cover);
   }
   if (!rigid) {
     let sp = siltHuskSpecks(w, form, S, seed, r, px);

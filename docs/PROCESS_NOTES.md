@@ -1524,3 +1524,7 @@ The first version painted dark cracks across a husk and dropped whole sectors, s
 * No clipping: the drawing uses 0.8 of the quad (`SILT_HUSK_PAD`), and `huskSize` enlarges the quad by 1/0.8, so the world size of a fresh husk is unchanged. Nothing is drawn past the quad.
 * The sheet `docs/lookdev/organisms/husk_forms.png` was redrawn with each tile spanning the husk's whole quad and a faint frame at its edge, so any clipping would show. It was checked before pushing.
 
+### Rigid husk pieces drawn additively
+
+In the reworked rot, each point of a rigid husk was drawn from the one piece covering it most. That piece's region includes the empty space around its part of the shell, so where pieces overlapped after moving, an empty region blacked out the shell of another, as black X shapes and wedges on the lens and glass burr. Now every piece covering a point adds its own light (`siltHuskPiece`, summed in `siltHuskColor`), so overlapping pieces never hide each other. The pieces also separate further (translation 0.15 to 0.2 of the quad per unit rot). By half rotted there are gaps of background between them. Between 0.5 and 0.8 rot, all but two or three pieces (chosen by the cuts) go, and those last ones fade, so "nearly gone" shows two or three faint pieces, well apart. The lens, being long and thin, is cut three times across its length into four segments, and its two end segments are the ones that last. The cost is one drawing evaluation per piece (four to eight) for a rigid husk at close range. The sheet was redone and checked before pushing.
+
