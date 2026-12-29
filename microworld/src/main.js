@@ -1214,9 +1214,13 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       if (await eng.allocate(n)) return n;
       n = Math.floor((n * 0.75) / 4096) * 4096;
     }
-    const e = new Error(tr('err.alloc', 'Could not allocate particle memory on this GPU.'));
-    // (what the GPU said of the last try, for the error report: out of memory, or a limit)
-    e.gpu = eng.allocError;
+    // (what the GPU said of the last try, shown on the error page, logged, and in the error report: out of memory, a
+    // limit, or a bind group its pipeline's layout refuses, named by its pipeline)
+    const g = eng.allocError;
+    const why = g ? `\n\n${tr('err.alloc.gpu', 'The GPU reported ({kind}):', { kind: g.kind })}\n${g.message}` : ''; // i18n-ignore (layout)
+    const e = new Error(tr('err.alloc', 'Could not allocate particle memory on this GPU.') + why);
+    if (g) console.error(`[silt] ${g.kind}: ${g.message}`);
+    e.gpu = g;
     throw e;
   }
 

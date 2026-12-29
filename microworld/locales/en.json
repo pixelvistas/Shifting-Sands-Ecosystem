@@ -278,6 +278,7 @@
   "log.cold-snap": "A cold snap: the water falls {deg}° for {dur}",
   "flash.heat-wave": "A heat wave",
   "flash.cold-snap": "A cold snap",
+  "err.alloc.gpu": "The GPU reported ({kind}):",
   "err.alloc": "Could not allocate particle memory on this GPU.",
   "intro.compiling-n": "Compiling shaders · {done}/{total}",
   "intro.particles": "{n, plural, other {# particles}}",

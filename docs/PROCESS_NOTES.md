@@ -1542,3 +1542,17 @@ With every death leaving a catalogue dead form, the pool filled with bright husk
 * Energy, food value and rot time are unchanged for both kinds; the split is in the drawing only.
 * Check (allowed for this task): a grown world with no hands, run headless from this build and from `090d720` (before the catalogue husks), comparing the frames and counting husks with a form mark.
 
+## 2026-12-29: "Could not allocate particle memory" after the husk split (58031d2)
+
+Cause: `diedShaded` (through `huskInfo`) reads the thermal buffer (binding 18). `resolveCount`, one of the passes that call `huskInfo`, had not bound it before. Its auto layout therefore grew to 9 entries, while the engine's binding list (`cpDefs.resolveCount`) still gave 8. `createBindGroup` failed validation inside `allocate()`, and `allocDown` reported every failed try as "Could not allocate particle memory on this GPU", hiding the real message. The failure is the same on SwiftShader as on a real GPU; the earlier headless husk check never reached a running world either. The storage buffer limit was not involved: with thermal, `resolveCount` binds 8 storage buffers, under the 10 the engine requests.
+
+Fix: binding 18 added to `cpDefs.resolveCount`. Every simulation entry point's bind group was then checked against its auto layout in headless Chromium (SwiftShader, limit 10), and all match.
+
+Diagnostics:
+
+* `labelLayouts()` labels every pipeline's bind group layouts as "<pipeline label> group <n>", so validation errors name the pipeline.
+* In `allocate()` each bind group is made in its own validation scope. A failure is recorded by name with the GPU's message (`allocError.bindGroups`), logged with `console.error`, and shown on the error page below the allocation message ("The GPU reported (validation): ...").
+* Bind groups made when late pipelines land (`_cpBind`) carry the pipeline's name.
+* At startup each compute pipeline's binding list is compared with the device's `maxStorageBuffersPerShaderStage`, and in `allocate()` each bind group's storage buffers are counted against the same limit; any over it is logged as "[silt] storage buffer limit: ...".
+* Lesson: a new buffer read in a shared WGSL function changes the auto layout of every entry point that calls it, and `cpDefs` must follow.
+

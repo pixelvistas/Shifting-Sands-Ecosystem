@@ -302,8 +302,33 @@ export function makeNoiseTex(d) {
   return { tex, view: tex.createView(), sampler };
 }
 
+// SILT: every pipeline's bind group layouts labelled with the pipeline's label and their group, so a validation error
+// over a bind group (a binding the shader no longer matches, a buffer missing) names the pipeline it came from
+// ("[BindGroupLayout "resolveCount group 0"]") rather than an unlabelled internal layout
+function labelLayouts() {
+  for (const P of [globalThis.GPUComputePipeline, globalThis.GPURenderPipeline]) {
+    const proto = P?.prototype, get = proto?.getBindGroupLayout;
+    if (!get || get.siltLabelled) continue;
+    const labelled = function (i) {
+      const l = get.call(this, i);
+      try { if (!l.label) l.label = `${this.label || 'unlabelled pipeline'} group ${i}`; } catch { /* (a read-only label: left as it is) */ }
+      return l;
+    };
+    labelled.siltLabelled = true;
+    proto.getBindGroupLayout = labelled;
+  }
+}
+// SILT: the storage buffers a bind group binds (its buffer entries made without UNIFORM usage), against the device's
+// limit per shader stage: those over it are logged with the pipeline they are for (a bind group binds no more than
+// its layout, which a pipeline's auto layout fits to its shader, so this counts what the shader reads)
+function storageOver(device, desc) {
+  const n = (desc.entries || []).filter((e) => e.resource?.buffer && !(e.resource.buffer.usage & GPUBufferUsage.UNIFORM)).length;
+  const lim = device.limits.maxStorageBuffersPerShaderStage;
+  return n > lim ? `${desc.label || desc.layout?.label || 'a bind group'} binds ${n} storage buffers; this GPU allows ${lim} in a shader stage` : null;
+}
 export class Engine {
   constructor(device, format, hasTimestamps, K, late = false) {
+    labelLayouts();
     this.device = device;
     this.format = format;
     this.K = K;
@@ -693,7 +718,8 @@ export class Engine {
     const cp = (mod, entryPoint) => cPipe({ layout: 'auto', compute: { module: mod, entryPoint }, label: entryPoint });
     this.cpDefs = {
       seedMain: [0, 1, 9, 10, 11],
-      resolveCount: [0, 1, 4, 8, 9, 10, 11, 14],
+      // (18, thermal: a death's mark of shade, diedShaded through huskInfo)
+      resolveCount: [0, 1, 4, 8, 9, 10, 11, 14, 18],
       scanBlocks: [5, 6, 7],
       scanSums: [6, 7],
       scanAdd: [6, 7],
@@ -724,6 +750,15 @@ export class Engine {
     this.cpDefs.mindMainCoarse = this.cpDefs.mindMain;
     // and lifeMain's lean forms (LEAN_PIPES)
     for (const n of LEAN_PIPES) this.cpDefs[n] = this.cpDefs[n.replace(/Coarse|Lean/g, '')];
+    // SILT: each compute pipeline's storage buffers (its bindings but the uniforms, 0 the sim's and 25 a substep's)
+    // against the device's limit per shader stage, at startup: any over it is logged, by name, before it fails
+    {
+      const lim = this.device.limits.maxStorageBuffersPerShaderStage;
+      for (const [name, ids] of Object.entries(this.cpDefs)) {
+        const n = ids.filter((id) => id !== 0 && id !== 25).length;
+        if (n > lim) console.error(`[silt] storage buffer limit: ${name} binds ${n} storage buffers; this GPU allows ${lim} in a shader stage`);
+      }
+    }
     this.cp = {};
     const lateLean = [], lateFull = [];
     for (const name of Object.keys(this.cpDefs)) {
@@ -1176,7 +1211,7 @@ export class Engine {
 
   _cpBind(name) {
     const c = this.cp[name], res = this._cpRes;
-    c.bg = this.device.createBindGroup({ layout: c.pipe.getBindGroupLayout(0), entries: this.cpDefs[name].map((id) => ({ binding: id, resource: res[id] })) });
+    c.bg = this.device.createBindGroup({ label: name, layout: c.pipe.getBindGroupLayout(0), entries: this.cpDefs[name].map((id) => ({ binding: id, resource: res[id] })) });
     // (bodyTick: a bind group per substep, its index's slot)
     if (name === 'bodyTick') c.bgs = Array.from({ length: SUB_TICKS }, (_, k) => this.device.createBindGroup({ layout: c.pipe.getBindGroupLayout(0),
       entries: this.cpDefs[name].map((id) => ({ binding: id, resource: id === 25 ? { buffer: this.b.subU, offset: k * 256, size: 16 } : res[id] })) }));
@@ -1202,6 +1237,20 @@ export class Engine {
     this.count = 0;
     d.pushErrorScope('out-of-memory');
     d.pushErrorScope('validation');
+    // SILT: each bind group made here in its own validation scope, so a failure names the bind group (its pipeline's
+    // layout, labelLayouts) and says what the GPU said of it; and each checked against the storage buffer limit
+    const bgErrors = [], bgOver = [];
+    const makeBG = d.createBindGroup;
+    d.createBindGroup = (desc) => {
+      const where = desc.label || desc.layout?.label || 'unlabelled bind group';
+      const over = storageOver(d, desc);
+      if (over) bgOver.push(over);
+      d.pushErrorScope('validation');
+      const g = makeBG.call(d, desc.label ? desc : { ...desc, label: where });
+      bgErrors.push(d.popErrorScope().then((e) => (e ? `${where}: ${e.message}` : null)));
+      return g;
+    };
+    try {
     b.parts = d.createBuffer({ size: n * P_BYTES, usage: U.STORAGE | U.COPY_SRC | U.COPY_DST });
     b.sortedFull = d.createBuffer({ size: n * P_BYTES, usage: U.STORAGE });
     b.lerpEnd?.destroy();
@@ -1359,14 +1408,23 @@ export class Engine {
     this._mk = { pointBG, recBG, calcifyBG, lineBG, bufs, studioBridgeBG };
     this.tubeBG = this.studioBG = this.studioBridgeBG = null;
     this._rebindLate();
+    } finally {
+      delete d.createBindGroup;
+      if (d.createBindGroup !== makeBG) d.createBindGroup = makeBG;
+    }
     const verr = await d.popErrorScope();
     const oerr = await d.popErrorScope();
-    if (verr || oerr) {
+    const bindErrs = (await Promise.all(bgErrors)).filter(Boolean);
+    for (const o of bgOver) console.error(`[silt] storage buffer limit: ${o}`);
+    if (verr || oerr || bindErrs.length) {
       // (the first error is the one that says why: a buffer out of memory shows in the validation scope only as the
-      // bind groups made with it, "[Invalid Buffer] is invalid due to a previous error")
+      // bind groups made with it, "[Invalid Buffer] is invalid due to a previous error"; a bind group's own error is
+      // caught in its scope, by name, makeBG)
       const err = oerr || verr;
-      this.allocError = { kind: oerr ? 'out-of-memory' : 'validation', message: err.message, n };
-      console.warn(`allocate ${n}: ${this.allocError.kind}: ${err.message}`);
+      const kind = oerr ? 'out-of-memory' : 'validation';
+      const message = [err?.message, ...bindErrs].filter(Boolean).join('\n');
+      this.allocError = { kind, message, n, bindGroups: bindErrs, overLimit: bgOver };
+      console.error(`[silt] allocate ${n} particles failed: ${kind}:\n${message}`);
       for (const k of names) { b[k]?.destroy(); b[k] = null; }
       // Nothing may bind them after this: the late pipelines landing (their set: _cpBind) and _rebindLate make bind
       // groups from _cpRes and _mk outside any error scope, and each raised an uncaptured validation error over the
