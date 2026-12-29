@@ -2,6 +2,8 @@
 
 Never add Co-Authored-By or Claude-Session lines to commit messages.
 
+**Interaction rule** (all interaction effects): every effect of a hand on the pool must be visible at full view on the projector, from standing height, within its stated time, without the viewer being told where to look. Times are real seconds at speed 1x, whatever the simulation's time scale (at 1x a simulated second is a real second). The shade's times: within 1 s the mat goes dark under the hand (producers at 25 % brightness and mostly greyed, Volvox streaming out); within 5 to 10 s copepods from about a quarter of the sandbox gather under it, their lights at full strength; within 20 to 30 s the shaded mat dies back into the catalogue's dead forms, a pale field the shape of the shadow, rotting over about a minute; within 1 s of lifting the survivors flare to twice their brightness and settle over 3 s, Volvox pour back, and the dead patch regrows from its edges over the next minute.
+
 ## Testing
 
 Do not run tests, gates, benchmarks, measurements or headless simulations, and do not stop for screenshots. Make each change, make sure it builds (`SENTRY_DSN=off npm run build` in `microworld/`, then restore the tracked `dist/`), commit and push to `ss/toolkit-app-imgui193`. Shelby pulls and tests on her own machine. Tidemote's developer rules and tools, formerly `microworld/CLAUDE.md`, are kept for reference in `microworld/docs/dev-tools.md`; its coding rules (WGSL safety, i18n through `tr()` with `node tools/i18n/extract.mjs`, which is a code generator and not a test) still apply, but its test and lab commands are not run.
@@ -1555,4 +1557,16 @@ Diagnostics:
 * Bind groups made when late pipelines land (`_cpBind`) carry the pipeline's name.
 * At startup each compute pipeline's binding list is compared with the device's `maxStorageBuffersPerShaderStage`, and in `allocate()` each bind group's storage buffers are counted against the same limit; any over it is logged as "[silt] storage buffer limit: ...".
 * Lesson: a new buffer read in a shared WGSL function changes the auto layout of every entry point that calls it, and `cpDefs` must follow.
+
+## 2026-12-29: the shade's effects made obvious on the projector
+
+The interaction rule at the top of these notes now governs every effect of a hand. For the shade, each step was given a time in real seconds at speed 1x (a simulated second is a real second at 1x) and tuned to it:
+
+- **Drawing.** The drawing path was searched again for any place that normalises a producer's brightness. None exists: `spriteOfWith` multiplies the stored colour (`p.col`) by the cell's own fed brightness and the view's gain, and the catalogue drawing (`siltColor`) scales its strokes by the colour's luminance. The loss found on 2026-12-28 was the colour's 8-bit storage, fixed at the source by stochastic rounding. What remained was the tone curve's compression of dense additive splats, which a deeper dimming and the loss of saturation now overcome.
+- **Within 1 s.** `SHADE_DIM` is (0.25, 0.3 s): under a full shade a producer's drawn brightness is at 25 % within a second. Its saturation falls with its brightness to `SHADE_SAT` (25 %) of its lit saturation, about the colour's own grey, keeping its hue, so the print reads as dark and grey. Volvox flee at 1.5 (`VOLVOX_FLEE`), their full speed.
+- **Within 5 to 10 s.** A copepod within a quarter of the sandbox's larger side of a shade (`POD.shadeRange`), and not yet in its dark, turns to it at 8 rad/s and hops straight for its middle every quarter second, each hop 3 to 4.5 body lengths. In the dark its lights glow at four times their calm strength (`POD.nightGlow`).
+- **Within 20 to 30 s.** A shaded producer starves: its energy drains by a full body's worth (its division energy plus its body's) over `SHADE_STARVE` (21 s), ramped in by the shade smoothed over 10 s (`SILT_DARK`, through `shadeDark`), each cell a quarter faster or slower. It dies under shade, so it leaves the catalogue's dead form. Those husks rot 1.7 times as fast as Tidemote's, over about a minute, and are drawn at a fixed pale brightness (`huskTone`) rather than at the dimmed colour the cell died with.
+- **On lifting, within 1 s.** The dawn flare peaks at twice the lit brightness (`DAWN_FLARE.x` 2.0), rising with 0.15 s and following the dawn down with 0.3 s, so it settles with the light's history over about 3 s; it is no longer held back until the dawn passes 0.6 (`DAWN_FROM` 0). Volvox pour back as before (`VOLVOX_DAWN`). Where a shade has lifted and its smoothed field still decays, producers photosynthesise up to five times as fast (`SHADE_REGROW` 4), so the dead patch regrows from its edges over the next minute.
+
+`shadeDark` adds reads of the thermal buffer to `lifeMain` and to the photosynthesis term in the shared cell code; the binding check (each sim pipeline built with an auto layout and bound with its `cpDefs` list) passed for every pipeline.
 

@@ -1783,7 +1783,7 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
     let b0 = clamp(dot(unpack4x8unorm(p.col).rgb, SHADE_LUMA) / rl, 0.0, DAWN_FLARE.x);
     // (and at dawn, where a shade has just lifted, photosynthesis restarting: it flares above its lit brightness)
     let dawn = dawnAt(p.pos);
-    let flare = (DAWN_FLARE.x - 1.0) * clamp((dawn - DAWN_FROM) / (1.0 - DAWN_FROM), 0.0, 1.0);
+    let flare = (DAWN_FLARE.x - 1.0) * clamp((dawn - DAWN_FROM) / (1.0 - DAWN_FROM), 0.0, 1.0) * select(1.0, 0.0, shadeKeep(p.pos) < 0.95);
     let want = 1.0 - (1.0 - SHADE_DIM.x) * (1.0 - shadeKeep(p.pos)) / SHADE_MOST_SIM + flare;
     // (under a shade, flaring, still well below its lit brightness, or above it after a dawn's flare: near it, or a
     // producer brighter than its role's colour where no dawn is, the mixes above keep it as before)
@@ -1791,7 +1791,19 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
       let bm = max(dot(col, SHADE_LUMA) / rl, 0.05);
       let tau = select(select(SHADE_DIM.y, DAWN_FLARE.z, b0 > 1.0), DAWN_FLARE.y, want > b0 && flare > 0.0);
       let b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / tau));
-      col = col / bm * clamp(b1, SHADE_DIM.x, DAWN_FLARE.x);
+      // (its saturation with its brightness: SHADE_SAT of its role's at the least, its role's from its lit brightness
+      // up; the hue its own, the chroma set against its role colour's, so it greys and recovers without drifting)
+      let rc = roleColor(*g, role) / rl;
+      let rg = dot(rc, SHADE_LUMA);
+      let rChroma = max(length(rc - vec3f(rg)), 1e-3);
+      let base = col / bm;
+      let bg = dot(base, SHADE_LUMA);
+      let ch = base - vec3f(bg);
+      let cl = length(ch);
+      let satW = mix(SHADE_SAT, 1.0, clamp((b1 - SHADE_DIM.x) / (1.0 - SHADE_DIM.x), 0.0, 1.0));
+      let dir = select(rc - vec3f(rg), ch, cl > 0.2 * rChroma) / max(select(rChroma, cl, cl > 0.2 * rChroma), 1e-3);
+      let tone = vec3f(bg) + dir * rChroma * satW;
+      col = max(tone, vec3f(0.0)) * clamp(b1, SHADE_DIM.x, DAWN_FLARE.x);
       // (stored in 8 bits a channel, p.col: an eased step is mostly smaller than half a level, and rounding to the
       // nearest level put it back each step, so a producer stopped partway, dimming under a shade or recovering after
       // one. Each channel is rounded up with the chance of its fraction of a level, so the step is kept on average.)
@@ -1807,7 +1819,9 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
     // Allee effect: a producer thrives among its own kind; a lone one grows slowly, so grazed-bare water stays bare a while
     * (1.0 - ${f(K.allee)} + ${f(K.allee)} * min(${F('kinN')} / 3.0, 1.0))
     // no light reaches a stranded cell's chloroplasts through a drying film
-    * select(1.0, 0.0, stranded);
+    * select(1.0, 0.0, stranded)
+    // SILT: where a shade has lifted, regrowth (SHADE_REGROW), while the shade's smoothed field decays
+    * select(1.0, 1.0 + SHADE_REGROW * clamp(shadeDark(p.pos) / 0.4, 0.0, 1.0), !IDLE_HAND && shadeKeep(p.pos) > 0.95);
   let bonds = select(0.0, 1.0, n1 != NONE) + select(0.0, 1.0, n2 != NONE);
   // cells packed among their own kind sicken (species-specific disease, Janzen-Connell); a body's bond partners do not count
   let kinCost = 1.0 + ${f(K.kinCrowd)} * max(0.0, ${F('kinN')} - bonds - ${f(K.kinFree)});
@@ -2186,19 +2200,28 @@ fn shadeSlope(d: vec2f, r: f32) -> vec2f {
   return -d / max(l, 1e-6) * (6.0 * u * (1.0 - u) / max(0.2 * r, 1e-6));
 }
 // how hard a colonial sphere swims out of a shade, against a swimmer's own swimming (1: as hard)
-const VOLVOX_FLEE = 1.0;
+const VOLVOX_FLEE = 1.5;
 // how strongly an eater is drawn to a producer weakened by shade (the dimmer, the more), against its appetite
 const SHADE_LURE = 0.6;
-// a shaded producer's drawn brightness at the least, and how fast it follows its photosynthesis (s); luminance
-const SHADE_DIM = vec2f(0.35, 1.5);
+// a shaded producer's drawn brightness at the least, and how fast it follows its photosynthesis (s, real at 1x): under a
+// full shade it is at 25 % within a second (the interaction rule, docs/PROCESS_NOTES.md); luminance
+const SHADE_DIM = vec2f(0.25, 0.3);
+// ... and its saturation at that least (a share of its lit saturation), easing with its brightness: a dark, greyed print
+const SHADE_SAT = 0.25;
+// how long (s) a shaded producer at full energy starves in, under a full shade held (SILT_DARK's 10 s smoothing ramps it
+// in, so a mat dies back between about 20 and 30 s, varied per cell by a quarter either way)
+const SHADE_STARVE = 21.0;
+// where a shade has lifted (SILT_DARK still above 0, no shade now) producers photosynthesise up to 1 + SHADE_REGROW
+// times as fast while the field decays (some 20 s), so the dead patch grows back from its edges
+const SHADE_REGROW = 4.0;
 // the most of the light a shade takes (SHADES.most in src/hand.js)
 const SHADE_MOST_SIM = 0.85;
 // dawn (lightChange): a producer's drawn brightness overshoots to DAWN_FLARE.x of its lit brightness where a shade has
-// just lifted, rising with a time constant of DAWN_FLARE.y s and settling back with DAWN_FLARE.z s; the overshoot is
-// drawn while the dawn (dawnAt) is above DAWN_FROM, in proportion to how far above, so it fades as the light's history
-// catches up (a full dawn falls to DAWN_FROM in about 1.5 s at LIGHT_TAU 3 s)
-const DAWN_FLARE = vec3f(1.4, 0.15, 0.5);
-const DAWN_FROM = 0.6;
+// just lifted, rising with a time constant of DAWN_FLARE.y s and following the dawn down with DAWN_FLARE.z s; the
+// overshoot is in proportion to the dawn (dawnAt) above DAWN_FROM, so it settles as the light's history catches up
+// (over about 3 s, LIGHT_TAU)
+const DAWN_FLARE = vec3f(2.0, 0.15, 0.3);
+const DAWN_FROM = 0.0;
 // how hard a colonial sphere swims up the dawn's slope, against a swimmer's own swimming, and the slope (per world
 // unit) at which it swims at that full pull
 const VOLVOX_DAWN = vec2f(0.8, 0.05);
@@ -2949,11 +2972,13 @@ fn huskForm(kind: u32) -> u32 {
 }
 // (only a cell that died under shade: the light at pos, smoothed over SHADE_TAU s, below half of full light; every
 // other death leaves Tidemote's husk, form 0)
-fn diedShaded(pos: vec2f) -> bool {
-  if (IDLE_HAND) { return false; }
+// (the hands' shade at pos smoothed over SHADE_TAU s: 0 in full light, up to SHADE_MOST_SIM under a full shade held)
+fn shadeDark(pos: vec2f) -> f32 {
+  if (IDLE_HAND) { return 0.0; }
   let c = clamp(vec2i(floor(pos)), vec2i(0), vec2i(sim.grid) - vec2i(1));
-  return thermal[${SILT_DARK}u + u32(c.y) * sim.grid.x + u32(c.x)] > 0.5;
+  return thermal[${SILT_DARK}u + u32(c.y) * sim.grid.x + u32(c.x)];
 }
+fn diedShaded(pos: vec2f) -> bool { return shadeDark(pos) > 0.5; }
 fn huskInfo(info: u32, kind: u32, pos: vec2f) -> u32 {
   return (info & ~HUSK_FORM) | (select(0u, huskForm(kind), diedShaded(pos)) << 6u);
 }
@@ -3454,7 +3479,8 @@ fn matterMain(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocati
   } else if (p.kind == HUSK) {
     // rot is faster in warm water, and a carcass pile steams; a husk gives off no more than it holds,
     // or hot water would rot husks into heat from nothing and run away
-    let rot = min(${f(K.decay)} * pow(${f(K.rotQ10)}, warm) * select(1.0, ${f(K.dryRot)}, dryHere) * sim.dt, max(p.energy, 0.0));
+    // (SILT: a death under shade's husk, a catalogue dead form, rots in about a minute, 1.7 times as fast)
+    let rot = min(${f(K.decay)} * pow(${f(K.rotQ10)}, warm) * select(1.0, ${f(K.dryRot)}, dryHere) * select(1.0, 1.7, huskFormOf(p.info) != 0u) * sim.dt, max(p.energy, 0.0));
     p.energy -= rot;
     if (((sim.frame + p.id) & 7u) == 0u) { depositHeat(p.pos, rot * 8.0 * ${f(K.rotHeat)}); }
     if (p.energy < ${f(K.huskMin)}) {
@@ -4315,6 +4341,15 @@ fn lifeMain(@builtin(global_invocation_id) gid: vec3u) {
   if ((sortedFull[i].info & 15u) == CYST) { cystStep(i); return; }
 ${cellWGSL(K, false, 'act')}
   var E = p.energy + shareE + (photoGain - upkeep) * sim.dt;
+  // SILT: a producer under a shade held starves: its energy drains as the shade smoothed over SHADE_TAU s grows (0 to
+  // full by about 9 s), a full body's worth over about SHADE_STARVE s, each cell a quarter faster or slower
+  if (!IDLE_HAND && g.photo > 0.55) {
+    let dk = clamp(shadeDark(pos) / 0.5, 0.0, 1.0) * clamp((1.0 - shadeKeep(pos)) / SHADE_MOST_SIM * 2.0, 0.0, 1.0);
+    if (dk > 0.0) {
+      let pace = 0.75 + 0.5 * f32(pcgHash(p.id ^ 0x2c1b3c6du) & 1023u) / 1023.0;
+      E -= (g.reproE + bodyCost) / SHADE_STARVE * dk * pace * sim.dt;
+    }
+  }
   let dg = ledgerGuild(*g);
   if (DIAG && torn > 0u) { diagAdd(dg, 24u, torn); }
   // all the energy a cell spends warms its water (every eighth frame, eight frames' worth)
@@ -7228,7 +7263,11 @@ fn siltCol() -> vec3f { return vec3f(0.30, 0.34, 0.46) * view.matterGain; }
 fn huskRot(p: Particle) -> f32 {
   return 1.0 - clamp((p.energy - ${f(DEFAULT_K.huskMin)}) / ${f(DEFAULT_K.bodyE - DEFAULT_K.huskMin)}, 0.0, 1.0);
 }
-fn huskTone(h: vec3f, r: f32) -> vec3f {
+fn huskTone(h0: vec3f, r: f32) -> vec3f {
+  // (the colour it died with, at a pale brightness whatever its dimming then: a death under shade comes at a quarter of
+  // its lit brightness and greyed, and its dead form must read pale against the darkened mat)
+  let l0 = max(dot(h0, vec3f(0.2126, 0.7152, 0.0722)), 0.02);
+  let h = min(h0 * (0.55 / l0), vec3f(1.0));
   let l = max(dot(h, vec3f(0.2126, 0.7152, 0.0722)), 0.04);
   let pale = vec3f(0.62, 0.56, 0.47) * (l / 0.5617);
   return mix(h, pale, 0.25 + 0.65 * r) * (1.0 - 0.6 * r) * view.matterGain * 1.1;

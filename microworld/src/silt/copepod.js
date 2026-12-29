@@ -99,10 +99,18 @@ export const POD = {
   seekSpeed: 1.6,     // its cruise toward prey, times cruise
   shadeSeek: 1.2,     // the pull toward a hovering hand's shade (wander's is 1): gentle, so it drifts in and lingers
   shadeReach: 2,      // how far beyond a shade it feels it, in the shade's radii
+  // the rush into shade (the interaction rule, docs/PROCESS_NOTES.md: lights gather under a hand within 5 to 10 s):
+  // within shadeRange of the sandbox's larger side of a shade, one not yet in its dark hops straight for its middle
+  shadeRange: 0.25,   // a share of the sandbox's larger side
+  rushDark: 0.6,      // ... until it is this dark where it is (dark: 0 in full light, 1 under the deepest shade)
+  rushRest: 0.25,     // s between its hops while it rushes
+  rushHop: [3, 4.5],  // a rushing hop's distance, in lengths (times its thrust's reach)
+  rushTurn: 8,        // rad/s: how fast its heading turns toward the shade
+  rushAimed: 0.5,     // rad: it hops once its heading is this near the shade's way
   // night and dawn (dark: 0 in full light, 1 under the deepest shade, SHADE_MOST)
   nightSense: 1.5,    // its sensing range in the dark, times its own
   nightCatch: 2,      // its mouth's reach (its catch while cruising) in the dark, times its own
-  nightGlow: 2,       // its lights' calm glow in the dark, times its own
+  nightGlow: 4,       // its lights' calm glow in the dark, times its own: at full strength, bright points under a hand
   dawnFlee: 1.5,      // the push out of the returning light (wander's is 1)
   dawnSlope: 0.05,    // ... at its full weight from this slope of the light's rise (per world unit)
   shoreLook: 3,       // L: how far ahead it looks for dry sand (plus how far a burst still carries it)
@@ -251,6 +259,18 @@ export function createCopepods(env) {
     if (q.sense) toward(q.sense[0], q.sense[1], cruise * POD.seekSpeed, POD.seek);
     // toward the hovering hands' shade: up the slope of a smooth darkness about each (a Gaussian a shade's radius wide,
     // times the share of the light it takes), so it is felt a little beyond the edge and fades to nothing in the middle
+    // (the rush: the nearest shade within shadeRange whose dark it is not yet in; tick hops it there)
+    q.rush = null;
+    if ((q.dark || 0) < POD.rushDark) {
+      const [W, H] = env.world(), reach = POD.shadeRange * Math.max(W, H);
+      let best = Infinity;
+      for (const s of shades) {
+        if (!(s.s > 0.3) || !(s.r > 0)) continue;
+        const d = Math.hypot(s.x - q.x, s.y - q.y);
+        if (d < reach + s.r && d < best) { best = d; q.rush = { x: s.x, y: s.y, a: Math.atan2(s.y - q.y, s.x - q.x) }; }
+      }
+    }
+    if (q.rush) toward(q.rush.x - q.x, q.rush.y - q.y, POD.cruiseMax * L, 4);
     let gx = 0, gy = 0;
     for (const s of shades) {
       const dx = s.x - q.x, dy = s.y - q.y, d2 = dx * dx + dy * dy, R = s.r;
@@ -388,8 +408,8 @@ export function createCopepods(env) {
         // the steering forces turn the cruising velocity; the heading follows it within the largest turn rate
         const [fx, fy] = steer(q, hands, dt, shades, light);
         let cx = q.cx + fx * dt, cy = q.cy + fy * dt;
-        const want = q.flee ? q.flee.a : Math.atan2(cy, cx);
-        const rate = q.flee ? POD.escapeTurn : POD.turnRate;
+        const want = q.flee ? q.flee.a : q.rush ? q.rush.a : Math.atan2(cy, cx);
+        const rate = q.flee ? POD.escapeTurn : q.rush ? POD.rushTurn : POD.turnRate;
         const da = angleTo(q.heading, want), maxD = rate * dt;
         q.heading += Math.max(-maxD, Math.min(maxD, da));
         const speed = Math.min(POD.cruiseMax * L, Math.max(POD.cruiseMin * L, Math.hypot(cx, cy)));
@@ -403,9 +423,11 @@ export function createCopepods(env) {
           q.flee = null;
           q.t = 0;
         }
-        // a hop, along the heading as it is, when due (and only where it lands in water)
-        if (wet && !q.flee && q.burst * q.tau < 0.2 * L && q.t >= q.rest) {
-          const d = hopLength(q, range(POD.hop, rng()) * q.tr.reach * L);
+        // a hop, along the heading as it is, when due (and only where it lands in water); rushing into a shade, often and
+        // long, once aimed at it
+        const rushing = q.rush && Math.abs(angleTo(q.heading, q.rush.a)) < POD.rushAimed;
+        if (wet && !q.flee && q.burst * q.tau < 0.2 * L && (rushing ? q.t >= POD.rushRest : !q.rush && q.t >= q.rest)) {
+          const d = hopLength(q, range(rushing ? POD.rushHop : POD.hop, rng()) * q.tr.reach * L);
           q.t = 0;
           q.rest = range(POD.rest, rng()) * (q.energy > 0.7 * q.emax ? 2 : 1);
           if (d > 0) {
