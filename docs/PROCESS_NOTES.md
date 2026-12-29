@@ -1572,3 +1572,10 @@ The interaction rule at the top of these notes now governs every effect of a han
 
 `shadeDark` adds reads of the thermal buffer to `lifeMain` and to the photosynthesis term in the shared cell code; the binding check (each sim pipeline built with an auto layout and bound with its `cpDefs` list) passed for every pipeline.
 
+
+### Not finished (verification stopped at Shelby's request)
+
+- `docs/lookdev/shade_sequence.png` was not made.
+- The copepods' staying in a shade (the last commit) was compiled but never seen running.
+- The 30 s die-back, the pale field of dead forms, their minute-long rot, the dawn flare and the Volvox return were not observed headless. At 10 s no producers were left under the test hand's core (fled or starved), so whether a pale field forms there in a grown world is unknown.
+- Regrowth over a minute after lifting (`SHADE_REGROW`) was not observed.
