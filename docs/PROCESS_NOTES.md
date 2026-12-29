@@ -1532,3 +1532,13 @@ In the reworked rot, each point of a rigid husk was drawn from the one piece cov
 
 The glass burr's pieces ended in straight lines across its soft rim glow and spines. A piece's edge now carries its signed distance in pixels (`SiltPiece.edge`). For the glass burr, the edge is feathered over two pixels, except where the point lies on the hard skeleton (`siltHuskBurrCore`: the rim's line and the rays, within about 1.5 px), where it stays sharp at one pixel. The other rigid husks keep sharp breaks. The sheet was approved with this change, and pushed with it.
 
+## 2026-12-29: husks split by cause of death
+
+With every death leaving a catalogue dead form, the pool filled with bright husks. Now only deaths under shade do.
+
+* Shade measure: a new grid field, `SILT_DARK` (after `SILT_LIGHT` in the thermal buffer, never saved). It holds the hovering hands' shade (1 minus the light they leave) smoothed over `SHADE_TAU` = 10 s, kept by `Engine._siltLight` beside the 3 s light history and written with it. It is zeroed when the field settles and on a new world. Only the hands' shades count; the duckweed's shade and the slow light of the Tide and season do not.
+* Mark: `huskInfo(info, kind, pos)` sets `HUSK_FORM` (bits 6 to 8) to the organism plus one only if `diedShaded(pos)`, that is, the smoothed shade at the cell's grid cell exceeds 0.5 (light below half of full). Otherwise it clears the bits. In lean steps (no hands, `IDLE_HAND`) no death is shaded.
+* Drawing: form 0 is Tidemote's husk, restored exactly as it was before the catalogue husks: `huskLight` (the folded membrane), the original `huskCol`, size 0.62, and the original colours when eaten or going to silt, in `matterColor`, `spriteOfWith` and `ghostFinish`. Forms 1 to 6 are drawn by `siltHuskColor` as approved (`husk_forms.png`).
+* Energy, food value and rot time are unchanged for both kinds; the split is in the drawing only.
+* Check (allowed for this task): a grown world with no hands, run headless from this build and from `090d720` (before the catalogue husks), comparing the frames and counting husks with a form mark.
+

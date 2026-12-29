@@ -37,7 +37,12 @@ export const SAND_RISE = SAND_FINE + SAND_FINE_HEAD + SAND_FINE_MAX;
 // negative where one has just fallen
 export const SILT_LIGHT = SAND_RISE + MAX_CELLS;
 export const LIGHT_TAU = 3;
-export const THERMAL_BUFFER_WORDS = SILT_LIGHT + MAX_CELLS;
+// then, a word a grid cell, the shade the hovering hands' shades cast there smoothed over SHADE_TAU s (1 - the light,
+// so 0 in full light; Engine._siltLight, never saved): a cell dying where it exceeds SHADE_DEATH died under shade,
+// and leaves its catalogue organism's dead form (HUSK_FORM)
+export const SILT_DARK = SILT_LIGHT + MAX_CELLS;
+export const SHADE_TAU = 10;
+export const THERMAL_BUFFER_WORDS = SILT_DARK + MAX_CELLS;
 // SILT: the hands touching the sand, each a Touch rod (sim.siltRods, src/hand.js's rods)
 export const SILT_RODS = 8;
 // SILT: the hovering hands' shades (sim.siltShades, Post.shades; src/hand.js setShades)
@@ -2942,7 +2947,16 @@ fn huskForm(kind: u32) -> u32 {
   let thread = g.calcify > 0.3 && tight <= 0.5 && !sheathOf(g);
   return siltOrgOfG(kind, thread) + 1u;
 }
-fn huskInfo(info: u32, kind: u32) -> u32 { return (info & ~HUSK_FORM) | (huskForm(kind) << 6u); }
+// (only a cell that died under shade: the light at pos, smoothed over SHADE_TAU s, below half of full light; every
+// other death leaves Tidemote's husk, form 0)
+fn diedShaded(pos: vec2f) -> bool {
+  if (IDLE_HAND) { return false; }
+  let c = clamp(vec2i(floor(pos)), vec2i(0), vec2i(sim.grid) - vec2i(1));
+  return thermal[${SILT_DARK}u + u32(c.y) * sim.grid.x + u32(c.x)] > 0.5;
+}
+fn huskInfo(info: u32, kind: u32, pos: vec2f) -> u32 {
+  return (info & ~HUSK_FORM) | (select(0u, huskForm(kind), diedShaded(pos)) << 6u);
+}
 fn podPrey(p: Particle) -> bool {
   if (p.kind < FIRST_LIFE) { return false; }
   let o = siltOrgOfG(p.kind, false);
@@ -2982,7 +2996,7 @@ fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoca
       atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(genomes[p.kind]) + 3u], 1u);
       splCause(p.kind, 3u);
       noteSelf(EV_NEEDLE, p.kind, p.id, p.pos);
-      p.energy = ${bodyOf(K, 'genomes[p.kind]')} * ${f(K.carcassKeep)}; p.info = huskInfo(p.info, p.kind); p.kind = HUSK; p.age = 0.0; p.vel *= 0.2;
+      p.energy = ${bodyOf(K, 'genomes[p.kind]')} * ${f(K.carcassKeep)}; p.info = huskInfo(p.info, p.kind, p.pos); p.kind = HUSK; p.age = 0.0; p.vel *= 0.2;
       p.info = (p.info & 0xffff7ff0u) | 3u;
       atomicAdd(&ledger[META_ENERGY + 61u], 1u);
       parts[i] = p;
@@ -3042,7 +3056,7 @@ fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoca
           atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(genomes[p.kind]) + 3u], 1u);
           splCause(p.kind, 3u);
           noteBy(EV_KILL, p, by);
-          p.energy = ${bodyOf(K, 'genomes[p.kind]')} * ${f(K.carcassKeep)}; p.info = huskInfo(p.info, p.kind); p.kind = HUSK; p.age = 0.0; p.vel *= 0.2;
+          p.energy = ${bodyOf(K, 'genomes[p.kind]')} * ${f(K.carcassKeep)}; p.info = huskInfo(p.info, p.kind, p.pos); p.kind = HUSK; p.age = 0.0; p.vel *= 0.2;
           p.info = (p.info & 0xffff7ff0u) | 3u;
           atomicAdd(&ledger[META_ENERGY + 61u], 1u);
         } else {
@@ -3061,7 +3075,7 @@ fn resolveCount(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invoca
           if (p.energy <= 0.0) {
             atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(genomes[p.kind]) + 3u], 1u);
             splCause(p.kind, 3u);
-            p.energy = ${bodyOf(K, 'genomes[p.kind]')}; p.info = huskInfo(p.info, p.kind); p.kind = HUSK; p.age = 0.0;
+            p.energy = ${bodyOf(K, 'genomes[p.kind]')}; p.info = huskInfo(p.info, p.kind, p.pos); p.kind = HUSK; p.age = 0.0;
             p.info = (p.info & 0xffff7ff0u) | 3u | LITTER;
             atomicAdd(&ledger[META_ENERGY + 60u], 1u);
           }
@@ -4268,7 +4282,7 @@ fn cystStep(i: u32) {
   if (p.energy <= 0.0) {
     splCause(p.kind, select(1u, 5u, dry));
     noteSelf(select(select(EV_STARVED, EV_DRIED, dry), EV_FROZE, inIce(p.pos) || (dry && sim.pond.x >= 1.0)), p.kind, p.id, p.pos);
-    p.info = huskInfo(p.info, p.kind); p.kind = HUSK; p.energy = ${bodyOf(K, 'g')}; p.age = 0.0;
+    p.info = huskInfo(p.info, p.kind, p.pos); p.kind = HUSK; p.energy = ${bodyOf(K, 'g')}; p.age = 0.0;
     p.info = (p.info & 0xffff7fc0u) | 1u${litterOf('g')};
     atomicAdd(&ledger[5], 1u);
     atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(g) + 1u], 1u);
@@ -4504,7 +4518,7 @@ ${cellWGSL(K, false, 'act')}
   var kind = p.kind;
   if (E <= 0.0) {
     kind = HUSK; E = bodyCost; age = 0.0; vel *= 0.3;
-    info = (huskInfo(info, p.kind) & 0xffff7fc0u) | 1u${litterOf('g')};
+    info = (huskInfo(info, p.kind, pos) & 0xffff7fc0u) | 1u${litterOf('g')};
     atomicAdd(&ledger[5], 1u);
     atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(*g) + 1u], 1u);
     splCause(p.kind, select(1u, 5u, stranded));
@@ -4512,7 +4526,7 @@ ${cellWGSL(K, false, 'act')}
     noteSelf(select(select(EV_STARVED, EV_DRIED, stranded), EV_FROZE, th.torpid || inIce(pos) || (stranded && sim.pond.x >= 1.0)), p.kind, p.id, pos);
   } else if (age > g.lifespan) {
     kind = HUSK; E = bodyCost + ${f(K.huskFrac)} * E; age = 0.0; vel *= 0.3;
-    info = (huskInfo(info, p.kind) & 0xffff7fc0u) | 2u${litterOf('g')};
+    info = (huskInfo(info, p.kind, pos) & 0xffff7fc0u) | 2u${litterOf('g')};
     atomicAdd(&ledger[6], 1u);
     atomicAdd(&ledger[META_DEATH + 4u * ledgerGuild(*g) + 2u], 1u);
     splCause(p.kind, 2u);
@@ -4520,7 +4534,7 @@ ${cellWGSL(K, false, 'act')}
   } else if (th.x > 0.8 && rnd(&s) < ${f(K.scald)} * smoothstep(0.8, 1.4, th.x) * sim.dt) {
     // scalded: far above its optimum, a cell's proteins come apart
     kind = HUSK; E = bodyCost; age = 0.0; vel *= 0.3;
-    info = (huskInfo(info, p.kind) & 0xffff7fc0u) | 10u${litterOf('g')};
+    info = (huskInfo(info, p.kind, pos) & 0xffff7fc0u) | 10u${litterOf('g')};
     atomicAdd(&ledger[META_DEATH + 20u + dg], 1u);
     splCause(p.kind, 4u);
     noteSelf(EV_SCALDED, p.kind, p.id, pos);
@@ -7219,15 +7233,27 @@ fn huskTone(h: vec3f, r: f32) -> vec3f {
   let pale = vec3f(0.62, 0.56, 0.47) * (l / 0.5617);
   return mix(h, pale, 0.25 + 0.65 * r) * (1.0 - 0.6 * r) * view.matterGain * 1.1;
 }
-fn huskCol(p: Particle) -> vec3f { return huskTone(unpack4x8unorm(p.col).rgb, huskRot(p)); }
-// a husk's size by its dead form: the glass shells and skeletons keep their size, the soft bodies shrink (its quad
+// (Tidemote's husk, form 0: its cell's colour browned, as bright as the energy it holds; a catalogue dead form, the
+// mark of a death under shade: huskTone)
+fn huskCol(p: Particle) -> vec3f {
+  let h = unpack4x8unorm(p.col).rgb;
+  if (huskFormOf(p.info) == 0u) { return mix(h * 0.6, vec3f(0.42, 0.28, 0.16), 0.55) * (0.25 + p.energy * 0.6) * view.matterGain * 1.4; }
+  return huskTone(h, huskRot(p));
+}
+// a husk eaten or gone to silt, its colour as it goes (Tidemote's: browned, at 0.55)
+fn huskGoneCol(p: Particle) -> vec3f {
+  let h = unpack4x8unorm(p.col).rgb;
+  if (huskFormOf(p.info) == 0u) { return mix(h * 0.6, vec3f(0.42, 0.28, 0.16), 0.55) * 0.55 * view.matterGain * 1.4; }
+  return huskTone(h, 0.85);
+}
+// a husk's size by its dead form (Tidemote's husk, form 0, 0.62): the glass shells and skeletons keep their size, the soft bodies shrink (its quad
 // 1 / SILT_HUSK_PAD larger than the form, so drifting fragments stay inside it)
 fn huskSize(info: u32) -> f32 {
   switch (huskFormOf(info)) {
     case 3u, 4u, 5u: { return 0.95 * ${f(1 / 0.8)}; }
     case 6u: { return 0.85 * ${f(1 / 0.8)}; }
     case 1u, 2u: { return 0.75 * ${f(1 / 0.8)}; }
-    default: { return 0.62 * ${f(1 / 0.8)}; }
+    default: { return 0.62; }
   }
 }
 fn spriteOfWith(p: Particle, ii: u32, st: Sway, hasSt: bool) -> Sprite {
@@ -7332,7 +7358,7 @@ fn spriteOfWith(p: Particle, ii: u32, st: Sway, hasSt: bool) -> Sprite {
     let t = p.age / (EATEN_T * cellTempo(p.id));
     shape = 12u;
     size = mix(huskSize(p.info), 0.32, t);
-    col = mix(huskTone(unpack4x8unorm(p.col).rgb, 0.85), siltCol(), t);
+    col = mix(select(huskGoneCol(p), huskCol(p), huskFormOf(p.info) == 0u), siltCol(), t);
   } else if (ct < CRUMBLE_T) {
     // its shards (crumbleColor) in the grain's colors, going to silt's; seen from afar, the grain shrinking into silt
     let u = ct / CRUMBLE_T;
@@ -7345,7 +7371,7 @@ fn spriteOfWith(p: Particle, ii: u32, st: Sway, hasSt: bool) -> Sprite {
     let ex = eatenOf(p).x;
     size = huskSize(p.info) * (1.0 - smoothstep(0.0, 1.0, ex));
     shape = 12u;
-    col = huskTone(unpack4x8unorm(p.col).rgb, 0.85);
+    col = huskGoneCol(p);
   } else if (k == SILT) {
     size = 0.4;
     // seen from afar, grains smaller than a pixel are drawn a pixel wide, so silt covers more than it should and
@@ -8449,9 +8475,14 @@ fn ghostFinish(cIn: vec4f, i: PO, p: Particle) -> vec4f {
     husk = vec4f(hcol * hfar, hfar * SPRITE_COVER);
   } else {
     let hlod = detailLOD(min(hpx, view.pointSize));
-    // (SILT: its organism's dead form, as the husk will be drawn, siltHuskColor)
-    let hc = siltHuskColor(localPoint(huv, hdir), huskFormOf(p.info), hcol, hpx, u32(hseed * 16777215.0), huskRot(p));
-    husk = vec4f(mix(hcol * spriteFalloff(huv, 12u), hc.rgb, hlod), hlod * hc.a);
+    if (huskFormOf(p.info) == 0u) {
+      let hf = huskLight(localPoint(huv, hdir), hseed, max(0.003, 0.75 / hpx), hdir);
+      husk = vec4f(hcol * mix(spriteFalloff(huv, 12u), max(0.0, hf.x), hlod), hlod * hf.y);
+    } else {
+      // (SILT, a death under shade: its organism's dead form, as the husk will be drawn, siltHuskColor)
+      let hc = siltHuskColor(localPoint(huv, hdir), huskFormOf(p.info), hcol, hpx, u32(hseed * 16777215.0), huskRot(p));
+      husk = vec4f(mix(hcol * spriteFalloff(huv, 12u), hc.rgb, hlod), hlod * hc.a);
+    }
   }
   return mix(c, husk, w);
 }
@@ -9413,6 +9444,34 @@ fn cellColor(i: PO, p: Particle, kind: u32, far: f32) -> vec4f {
     return vec4f(mix(i.col * far, finalRgb, lod), mix(far * SPRITE_COVER, cover, lod));
   }
 }
+// A husk: a folded membrane, with missing arcs and torn ends, that retains the dead particle's color.
+// The torn rim is a tube of membrane, crisp and lit across its section from the upper left; inside it
+// the collapsed skin is a faint film whose wrinkles catch the light. Its light and coverage at v (its
+// own frame, facing dir).
+fn huskLight(v: vec2f, seed: f32, aa: f32, dir: vec2f) -> vec2f {
+  let a = atan2z(v.y, v.x) + seed * TAU;
+  let fold = length(v * vec2f(0.86, 1.55));
+  let wall = 0.64 + 0.10 * sin(a * 3.0 + seed * 21.0) + 0.06 * sin(a * 7.0);
+  let breaks = smoothstep(-0.85, -0.55, sin(a * 3.0 + seed * 37.0));
+  let lightV = localPoint(TO_LIGHT, dir);
+  let w = 0.075;
+  let t = (fold - wall) / w;
+  let tube = 1.0 - smoothstep(0.8, 1.0 + aa / w, abs(t));
+  let outward = normalize(v * vec2f(0.74, 2.4) + vec2f(1e-5));
+  let n = normalize(vec3f(outward * t, sqrt(max(1.0 - t * t, 0.05))));
+  let toLight = normalize(vec3f(lightV, 0.7));
+  let nDotL = max(dot(n, toLight), 0.0);
+  let rimDiff = exp(-sqr((abs(t) - 0.72) / 0.24)) * breaks * (0.28 + 0.85 * nDotL * nDotL);
+  let membrane = tube * breaks * (0.30 + 0.88 * nDotL) + 0.42 * rimDiff;
+  let wave = v.x * 9.0 + seed * 5.0 + 1.5 * sin(v.y * 6.0 + seed * 3.0);
+  let slope = cos(wave) * normalize(vec2f(1.0, cos(v.y * 6.0 + seed * 3.0)));
+  let inFilm = 1.0 - smoothstep(wall - 0.14, wall - 0.04, fold);
+  let crinkle = sin(v.x * 23.0 + v.y * 17.0 + seed * 19.0) * cos(v.y * 29.0 - v.x * 13.0 + seed * 31.0);
+  let residue = pow(max(dfValNoise(v * 9.5 + vec2f(seed * 17.0, seed * 23.0), u32(seed * 65535.0)), 0.0), 4.0) * 0.45;
+  let film = inFilm * (0.13 + 0.16 * dot(slope, lightV) + 0.07 * crinkle + residue);
+  return vec2f(max(membrane + film, 0.0) * spriteMean(12u) / 0.30,
+    clamp(tube * breaks + 0.96 * inFilm, 0.0, 1.0));
+}
 // How far into the light wp lies as the composite shows it (sceneLit's r, without the duckweed's shade): 0 in the open
 // water's light, 1 in a summer band, more under the lamp; 0 in views shown unlit (the close-up, the stone cache).
 fn sunAt(wp: vec2f) -> f32 {
@@ -9456,11 +9515,17 @@ fn matterColor(i: PO, p: Particle, far: f32) -> vec4f {
     let edge = polygonRadius(a, sides, 0.08) * select(1.0, 1.0 + 0.12 * sin(a * 2.0 + seed * 9.0) + 0.06 * sin(a * 5.0 + seed * 17.0), p.kind == SILT);
     let body = 1.0 - smoothstep(edge - aa, edge + aa, r);
     if ((i.shape & 255u) == 12u) {
-      // (SILT: the dead form of its organism, siltHuskColor; dung, its cause 11, a pellet drawn as the unknown form)
+      // (SILT: a death under shade, its organism's dead form, siltHuskColor; any other husk, and dung, Tidemote's)
       let form = select(huskFormOf(p.info), 0u, (p.info & 15u) == 11u);
-      let rot = select(huskRot(p), 0.85, p.kind == SILT);
-      let hc = siltHuskColor(v, form, i.col, i.geom.x, u32(seed * 16777215.0), rot);
-      return vec4f(mix(i.col * far, hc.rgb, lod), mix(far * SPRITE_COVER, hc.a, lod));
+      if (form == 0u) {
+        let husk = huskLight(v, seed, aa, i.geom.zw);
+        f = husk.x;
+        cover = husk.y;
+      } else {
+        let rot = select(huskRot(p), 0.85, p.kind == SILT);
+        let hc = siltHuskColor(v, form, i.col, i.geom.x, u32(seed * 16777215.0), rot);
+        return vec4f(mix(i.col * far, hc.rgb, lod), mix(far * SPRITE_COVER, hc.a, lod));
+      }
     } else {
       // one lit face and a faint grain, so grains read as solid chips rather than sectors
       var facets = 0.70 + 0.16 * (v.x - v.y) + 0.06 * sin(v.x * 17.0 + v.y * 11.0 + seed * 23.0);
