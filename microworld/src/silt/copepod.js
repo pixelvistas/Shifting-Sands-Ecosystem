@@ -107,6 +107,12 @@ export const POD = {
   rushHop: [3, 4.5],  // a rushing hop's distance, in lengths (times its thrust's reach)
   rushTurn: 8,        // rad/s: how fast its heading turns toward the shade
   rushAimed: 0.5,     // rad: it hops once its heading is this near the shade's way
+  // once in a shade it stays while the hand does: steered back from its edge, hopping only where it lands well inside,
+  // and hunting only the prey inside it
+  stayFrom: 0.45,     // the shade's radii from its middle where the pull back begins ...
+  stayFull: 0.8,      // ... and where it is at its full weight
+  stayWeight: 4,      // its weight (wander's is 1)
+  stayHop: 0.75,      // a hop lands within this many of the shade's radii of its middle
   // night and dawn (dark: 0 in full light, 1 under the deepest shade, SHADE_MOST)
   nightSense: 1.5,    // its sensing range in the dark, times its own
   nightCatch: 2,      // its mouth's reach (its catch while cruising) in the dark, times its own
@@ -255,8 +261,21 @@ export function createCopepods(env) {
     q.wander += (rng() - 0.5) * 2 * POD.wanderJitter * Math.sqrt(dt);
     const wa = q.heading + q.wander;
     toward(hx * POD.wanderDist * L + Math.cos(wa) * POD.wanderR * L, hy * POD.wanderDist * L + Math.sin(wa) * POD.wanderR * L, cruise, 1);
-    // seek the prey it senses
-    if (q.sense) toward(q.sense[0], q.sense[1], cruise * POD.seekSpeed, POD.seek);
+    // the shade it is in (the deepest whose disc holds it), which it stays in
+    q.inShade = null;
+    for (const s of shades) {
+      if (!(s.s > 0.3) || !(s.r > 0)) continue;
+      const d = Math.hypot(q.x - s.x, q.y - s.y);
+      if (d < s.r && (!q.inShade || s.s > q.inShade.s)) q.inShade = s;
+    }
+    const inside = (x, y) => !q.inShade || Math.hypot(x - q.inShade.x, y - q.inShade.y) < POD.stayHop * q.inShade.r;
+    // seek the prey it senses (in a shade, only the prey inside it)
+    if (q.sense && inside(q.x + q.sense[0], q.y + q.sense[1])) toward(q.sense[0], q.sense[1], cruise * POD.seekSpeed, POD.seek);
+    if (q.inShade) {
+      const s = q.inShade, dx = s.x - q.x, dy = s.y - q.y, d = Math.hypot(dx, dy) / s.r;
+      const u = Math.min(1, Math.max(0, (d - POD.stayFrom) / (POD.stayFull - POD.stayFrom)));
+      if (u > 0) toward(dx, dy, cruise, POD.stayWeight * u * u * (3 - 2 * u));
+    }
     // toward the hovering hands' shade: up the slope of a smooth darkness about each (a Gaussian a shade's radius wide,
     // times the share of the light it takes), so it is felt a little beyond the edge and fades to nothing in the middle
     // (the rush: the nearest shade within shadeRange whose dark it is not yet in; tick hops it there)
@@ -427,7 +446,9 @@ export function createCopepods(env) {
         // long, once aimed at it
         const rushing = q.rush && Math.abs(angleTo(q.heading, q.rush.a)) < POD.rushAimed;
         if (wet && !q.flee && q.burst * q.tau < 0.2 * L && (rushing ? q.t >= POD.rushRest : !q.rush && q.t >= q.rest)) {
-          const d = hopLength(q, range(rushing ? POD.rushHop : POD.hop, rng()) * q.tr.reach * L);
+          let d = hopLength(q, range(rushing ? POD.rushHop : POD.hop, rng()) * q.tr.reach * L);
+          // (in a shade: no hop that would carry it out; it waits for a heading that keeps it in)
+          if (q.inShade && !rushing && !(Math.hypot(q.x + hx * d - q.inShade.x, q.y + hy * d - q.inShade.y) < POD.stayHop * q.inShade.r)) d = 0;
           q.t = 0;
           q.rest = range(POD.rest, rng()) * (q.energy > 0.7 * q.emax ? 2 : 1);
           if (d > 0) {
