@@ -700,7 +700,9 @@ const SILT_HUSK_PAD = 0.8;
 // a little about its own middle, so gaps open between them; they fade, and past half rotted all but two or three of
 // them go, the last ones faint and well apart. Each piece is drawn as its own part of the husk only, its light added
 // (siltHuskColor sums them), so where pieces overlap neither hides the other.
-struct SiltPiece { q: vec2f, keep: f32 };
+// (q: the point in the unbroken husk; keep: the piece's fading there; edge: the point's distance inside the piece's
+// edges, in pixels, negative outside)
+struct SiltPiece { q: vec2f, keep: f32, edge: f32 };
 // (a lens, long and thin, is cut three times across its length, into segments; the round ones two or three times
 // through near the middle)
 fn siltHuskCuts(seed: u32, form: u32) -> u32 { return select(select(2u, 3u, siltR(seed, 950u) < 0.7), 3u, form == 3u); }
@@ -738,7 +740,7 @@ fn siltHuskPiece(w: vec2f, k: u32, seed: u32, r: f32, px: f32, form: u32) -> Sil
   for (var j = 0u; j < nl; j++) {
     inside = min(inside, select(-1.0, 1.0, ((k >> j) & 1u) != 0u) * (dot(q, nrm[j]) - off[j]));
   }
-  var keep = clamp(inside * px + 0.5, 0.0, 1.0);
+  var keep = 1.0;
   // fading, each at its own pace; two or three of them (by the cuts) last, the rest gone between 0.5 and 0.8
   keep *= 1.0 - (0.65 + 0.2 * siltR(seed, 985u + k)) * smoothstep(0.25, 0.95, r);
   let np = 1u << nl;
@@ -748,7 +750,22 @@ fn siltHuskPiece(w: vec2f, k: u32, seed: u32, r: f32, px: f32, form: u32) -> Sil
   if (!last) {
     keep *= 1.0 - smoothstep(0.0, 0.06, r - (0.5 + 0.3 * siltR(seed, 990u + k)));
   }
-  return SiltPiece(q, keep);
+  return SiltPiece(q, keep, inside * px);
+}
+// How much a point of a glass burr's husk (v in its drawing's units, a pixel pv of them) lies on its hard skeleton, its
+// rim's line or a ray, rather than in the soft glow about the rim or on a spine: there a break stays sharp, elsewhere it
+// is feathered
+fn siltHuskBurrCore(v: vec2f, pv: f32) -> f32 {
+  let d = length(v) + 1e-6;
+  let ang = atan2(v.y, v.x);
+  let w = max(1.5 * pv, 0.012);
+  var core = exp(-sqr2(d - siltBurrEdge(ang)) / (2.0 * w * w));
+  if (d < 0.65) {
+    let a = TAU * round(siltWrap(ang - 0.2) / (TAU / 8.0)) / 8.0 + 0.2;
+    let sp = siltSeg(v, vec2f(0.0), 0.6 * vec2f(cos(a), sin(a)));
+    core = max(core, exp(-sp.x * sp.x / (2.0 * w * w)));
+  }
+  return core;
 }
 // A soft husk's outline breaking (colonial sphere, twin jelly cell, ciliated sphere): cut into short arcs about its
 // middle, the gaps between them widening and more arcs lost as it rots (a: the angle at the point, px its pixels a
@@ -979,7 +996,13 @@ fn siltHuskColor(w: vec2f, form: u32, col: vec3f, px: f32, seed: u32, r: f32) ->
     if (np > 1u) {
       let pc = siltHuskPiece(w, k, seed, r, px, form);
       q = pc.q;
-      cover = pc.keep;
+      // (a break sharp, a pixel; a glass burr's feathered over two where it crosses the glow and spines)
+      var edge = clamp(pc.edge + 0.5, 0.0, 1.0);
+      if (form == 5u) {
+        let soft = smoothstep(-1.0, 1.0, pc.edge);
+        edge = mix(soft, edge, siltHuskBurrCore(q / S, 1.0 / (px * S)));
+      }
+      cover = pc.keep * edge;
     }
     if (cover <= 0.0) { continue; }
     let v = q / S;
