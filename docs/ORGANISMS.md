@@ -169,7 +169,12 @@ A cell that dies leaves a husk drawn as the dead form of the organism it was, in
 * Twin jelly cell: the envelope deflated and creased, flattened across the pair, its two cells shrunken into dim lumps of granules.
 * Ciliated sphere: a faint, slightly slack ring with its cilia gone.
 
-The form is recorded at death in the husk's `info` (bits 6 to 8, `HUSK_FORM`: the organism plus one; 0 for dung, spawned husks and older saves, drawn as the collapsed sphere). The simulation reckons it from the genome as the drawing does, except that it cannot repeat the drawing's hashed choice among bond kinds, so an occasional spoked star leaves a glass burr's skeleton or the other way round; both are bare glass. A husk starts at the colour the cell died with, drained a quarter of the way toward a pale grey-brown of the same brightness; as it rots (its energy falling from a full body's toward `huskMin`) it drains further, dims, and breaks into irregular fragments that drift apart and vanish one by one. Rot timing and the husk's role as food are Tidemote's, unchanged.
+The form is recorded at death in the husk's `info` (bits 6 to 8, `HUSK_FORM`: the organism plus one; 0 for dung, spawned husks and older saves, drawn as the collapsed sphere). The simulation reckons it from the genome as the drawing does, except that it cannot repeat the drawing's hashed choice among bond kinds, so an occasional spoked star leaves a glass burr's skeleton or the other way round; both are bare glass. A husk starts at the colour the cell died with, drained a quarter of the way toward a pale grey-brown of the same brightness; as it rots (its energy falling from a full body's toward `huskMin`) it drains further and dims, and it comes apart by its kind:
+
+* Rigid husks (lens, spoked star, glass burr) break along two or three straight cuts into four to seven clean, sharp-edged pieces. As it rots, each piece moves a little out from the middle and aside, turns slightly, and fades at its own pace, with the background visible in the gaps; now and then one is lost before the end.
+* Soft husks (colonial sphere, twin jelly cell, ciliated sphere) thin out: the body fades first, the outline breaks into short arcs with widening gaps, and the husk crumbles into fine specks that drift outward and fade.
+
+A husk's drawing takes 0.8 of its quad and the quad is enlarged by as much, so a fresh husk keeps its size and drifting pieces and specks always stay inside the quad. Nothing is painted over a husk. Rot timing and the husk's role as food are Tidemote's, unchanged.
 
 ## 5. What the simulation must produce
 

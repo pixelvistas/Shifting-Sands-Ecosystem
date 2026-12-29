@@ -1515,3 +1515,12 @@ Tidemote's husk drawing (the folded membrane, `huskLight`) was replaced by a dea
 * Used in `matterColor` (shape 12) and in `ghostFinish`, so a dying cell fades into the same form the husk keeps. Rot timing and food role are unchanged.
 * Sheet: `docs/lookdev/organisms/husk_forms.png` (alive, fresh, half rotted, nearly gone), rendered headless by `microworld/tools/silt/husks.mjs`, as the request allowed for this task.
 
+### Husk rot reworked (the same day)
+
+The first version painted dark cracks across a husk and dropped whole sectors, so the "nearly gone" husks looked clipped by straight edges. Now (`src/silt/organisms.js`):
+
+* Rigid husks (`siltHuskPieces`): two or three straight cuts, offset a little from the middle, make four to seven pieces. Each piece is drawn by moving the point back through its piece's translation (out from the middle, a little aside) and rotation (about the piece's middle), so pieces separate with real gaps and sharp, one-pixel edges. They fade together, each at its own pace, and occasionally one drops out late.
+* Soft husks: the body (fill, granules, creases) fades first. The outline alone breaks into 26 arcs (`siltHuskArcs`), weighted by nearness to the form's outline (`siltHuskOutline`), so inner creases are not cut radially. Fine specks (`siltHuskSpecks`, from a jittered grid within the outline, brighter at the rim) drift outward and fade.
+* No clipping: the drawing uses 0.8 of the quad (`SILT_HUSK_PAD`), and `huskSize` enlarges the quad by 1/0.8, so the world size of a fresh husk is unchanged. Nothing is drawn past the quad.
+* The sheet `docs/lookdev/organisms/husk_forms.png` was redrawn with each tile spanning the husk's whole quad and a faint frame at its edge, so any clipping would show. It was checked before pushing.
+

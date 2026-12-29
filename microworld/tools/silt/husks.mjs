@@ -1,6 +1,6 @@
 // SILT's husks beside the organisms they were (docs/ORGANISMS.md, Husks): each catalogue cell's organism alive, then
 // its dead form (siltHuskColor, src/silt/organisms.js) fresh, half rotted and nearly gone, each in its founder's
-// colour on black, no bloom, in headless Chromium's WebGPU (SwiftShader where there is no GPU):
+// colour on black, no bloom, each tile its husk's whole quad (a faint frame at its edge), in headless Chromium's WebGPU (SwiftShader where there is no GPU):
 //   node tools/silt/husks.mjs [--out docs/lookdev/organisms/husk_forms.png] [--size 240]
 // The colonial sphere alive is drawn here from its parts (siltSphereHalf front and back, its wall and three daughters),
 // as siltColonyColor draws a body's drawer. Needs Playwright (NODE_PATH to a global install is enough).
@@ -48,8 +48,10 @@ fn alive(w: vec2f, px: f32) -> vec3f {
     case 6u: { S = 0.78; }
     default: {}
   }
-  let v = w / S;
-  let c = SiltCtx(SILT_STROKE / (px * S), 1.0 / (px * S), d.seed, SILT_LIGHT, px * S);
+  // (alive at the size its husk is drawn: its unit SILT_HUSK_PAD of the quad's)
+  let Sp = S * SILT_HUSK_PAD;
+  let v = w / Sp;
+  let c = SiltCtx(SILT_STROKE / (px * Sp), 1.0 / (px * Sp), d.seed, SILT_LIGHT, px * Sp);
   let col = d.col.rgb;
   let xs = dot(col, SILT_LUMA) / SILT_REF;
   if (d.form == 1u) {
@@ -81,13 +83,16 @@ fn alive(w: vec2f, px: f32) -> vec3f {
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= d.n || id.y >= d.n) { return; }
-  let half = 1.2;
+  // (the husk's whole quad, radius 1, and a little past it, its edge marked faintly: anything clipped would show)
+  let half = 1.06;
   let h = 2.0 * half / f32(d.n);
   let w = vec2f(-half + (f32(id.x) + 0.5) * h, -half + (f32(id.y) + 0.5) * h);
   let px = 1.0 / h;
   var rgb = vec3f(0.0);
   if (d.rot < 0.0) { rgb = alive(w, px); }
   else { rgb = siltHuskColor(w, d.form, d.husk.rgb, px, d.seed, d.rot).rgb; }
+  let e = abs(max(abs(w.x), abs(w.y)) - 1.0);
+  rgb += vec3f(0.05) * (1.0 - smoothstep(0.0, 1.5 / px, e));
   img[id.y * d.n + id.x] = vec4f(rgb, 1.0);
 }
 `;

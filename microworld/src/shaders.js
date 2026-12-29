@@ -7220,13 +7220,14 @@ fn huskTone(h: vec3f, r: f32) -> vec3f {
   return mix(h, pale, 0.25 + 0.65 * r) * (1.0 - 0.6 * r) * view.matterGain * 1.1;
 }
 fn huskCol(p: Particle) -> vec3f { return huskTone(unpack4x8unorm(p.col).rgb, huskRot(p)); }
-// a husk's size by its dead form: the glass shells and skeletons keep their size, the soft bodies shrink
+// a husk's size by its dead form: the glass shells and skeletons keep their size, the soft bodies shrink (its quad
+// 1 / SILT_HUSK_PAD larger than the form, so drifting fragments stay inside it)
 fn huskSize(info: u32) -> f32 {
   switch (huskFormOf(info)) {
-    case 3u, 4u, 5u: { return 0.95; }
-    case 6u: { return 0.85; }
-    case 1u, 2u: { return 0.75; }
-    default: { return 0.62; }
+    case 3u, 4u, 5u: { return 0.95 * ${f(1 / 0.8)}; }
+    case 6u: { return 0.85 * ${f(1 / 0.8)}; }
+    case 1u, 2u: { return 0.75 * ${f(1 / 0.8)}; }
+    default: { return 0.62 * ${f(1 / 0.8)}; }
   }
 }
 fn spriteOfWith(p: Particle, ii: u32, st: Sway, hasSt: bool) -> Sprite {
