@@ -1,5 +1,5 @@
 import {
-  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_LIGHT, LIGHT_TAU, SILT_DARK, SHADE_TAU, SILT_RODS, SILT_SHADES, DUCK_PUSH, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
+  simWGSL, senseWords, SIM_CLOCK, EDGE_SWAY_W, CULL_WGSL, CULL_SEGS, PICK_WGSL, LISTEN_WGSL, SURVEY_WGSL, SURVEY_WORDS, SURVEY_MAX_TILES, INBOND_WGSL, LISTEN_CAP, LISTEN_HEAD, LISTEN_REC, WATCH_WGSL, WATCH_MAX, DRAW_WGSL, LERP_WGSL, POST_WGSL, GLASS_WGSL, SEA_WGSL, ICE_SHOW_WGSL, ICE_SHOWN, ICE_SHOWN_ANY, ICE_WORDS, SAND_FINE, SAND_FINE_HEAD, SAND_FINE_MAX, SAND_RISE, SILT_LIGHT, LIGHT_TAU, SILT_DARK, SHADE_TAU, SILT_LIFT, LIFT_FOR, SILT_RODS, SILT_SHADES, DUCK_PUSH, THERMAL_BUFFER_WORDS, SHIFT_W, SHIFT_H, MICRO_WGSL, MICRO_SPECKS, FLAGELLA_WGSL, FLAG_SLOTS, FLAG_BYTES, FLAG_MAX_DRAW, EVENT_WGSL, EVFX_MAX, EVFX_BYTES, DEFAULT_K,
   MAXK, FIRST_LIFE, MAX_CELLS, THERMAL_WORDS, TILES, HEAT_WG, META_SLOT, META_POP, META_DEATH, META_ENERGY, META_DIAG, META_CLAIM, SPL_WORDS, SPL_RANGE, SPL_RANGE_SAMPLES, HAND_WORDS, NOTE_WORDS, NOTE_WGSL, NOTE_HEAD, NOTE_REC, PIPE_MAX, PIPE_TAKE, PIPE_TAKE_W, PIPE_SP, PIPE_IDS, H_TAKEN, H_CUTS, H_RIDE, H_PODS, POD_MAX, POD_FIX, RIDE_MAX, H_IN, H_SP, H_CELLS, H_IDS, H_LINKS, H_OUT, P_BYTES, PICK_WORDS, G_BYTES, LITE_BYTES, LOUPE_FIELD, JELLY_FROM, FOCUS_MAX, BOND_SP_AT, MIND_BYTES, SWAY_BYTES, QUAD_HEAD, POINT_REC_MAX, POINT_REC_BYTES, TUBE_N, TUBE_K, STUDIO_N,
 } from './shaders.js';
 import {
@@ -376,7 +376,7 @@ export class Engine {
     // SILT's light history (_siltLight): per grid cell the light the shades leave now, that light smoothed over
     // LIGHT_TAU s, and their difference (SILT_LIGHT, which the simulation reads); the shade smoothed over SHADE_TAU s
     // (SILT_DARK: a death where it passes a half dies under shade); and the cells still changing
-    this.lightNow = null; this.lightPast = null; this.lightDiff = null; this.lightBox = null; this.lightDark = null;
+    this.lightNow = null; this.lightPast = null; this.lightDiff = null; this.lightBox = null; this.lightDark = null; this.lightLift = null;
     // the viewer's hand (docs/hand.md; the page's src/hand.js sets it): Hand in simWGSL, its words as floats and
     // as ids. Zero, its ids NONE, in every headless run.
     this.hand = new Float32Array(116);
@@ -3025,15 +3025,16 @@ export class Engine {
     if (this.lightDiff && this.b?.thermal) {
       this.device.queue.writeBuffer(this.b.thermal, SILT_LIGHT * 4, new Float32Array(this.lightDiff.length));
       this.device.queue.writeBuffer(this.b.thermal, SILT_DARK * 4, new Float32Array(this.lightDiff.length));
+      this.device.queue.writeBuffer(this.b.thermal, SILT_LIFT * 4, new Float32Array(this.lightDiff.length));
     }
-    this.lightNow = null; this.lightPast = null; this.lightDiff = null; this.lightBox = null; this.lightDark = null;
+    this.lightNow = null; this.lightPast = null; this.lightDiff = null; this.lightBox = null; this.lightDark = null; this.lightLift = null;
   }
   _siltLight(dt) {
     const [gw, gh] = this.grid, n = gw * gh;
     if (!this.lightNow || this.lightNow.length !== n || !this.lightPast || this.lightPast.length !== n || !this.lightDiff || this.lightDiff.length !== n
-      || !this.lightDark || this.lightDark.length !== n) {
+      || !this.lightDark || this.lightDark.length !== n || !this.lightLift || this.lightLift.length !== n) {
       this.lightNow = new Float32Array(n).fill(1); this.lightPast = new Float32Array(n).fill(1);
-      this.lightDiff = new Float32Array(n); this.lightDark = new Float32Array(n); this.lightBox = null;
+      this.lightDiff = new Float32Array(n); this.lightDark = new Float32Array(n); this.lightLift = new Float32Array(n); this.lightBox = null;
     }
     const sh = this.siltShades;
     let box = this.lightBox;
@@ -3047,7 +3048,7 @@ export class Engine {
     }
     if (!box || !(dt > 0)) return;
     const now = this.lightNow, past = this.lightPast, diff = this.lightDiff, a = 1 - Math.exp(-dt / LIGHT_TAU);
-    const dark = this.lightDark, ad = 1 - Math.exp(-dt / SHADE_TAU);
+    const dark = this.lightDark, ad = 1 - Math.exp(-dt / SHADE_TAU), lift = this.lightLift;
     // (the light now: full over the box, then each shade's cover over its own cells)
     for (let y = box[1]; y <= box[3]; y++) now.fill(1, y * gw + box[0], y * gw + box[2] + 1);
     for (let k = 0; k < SILT_SHADES; k++) {
@@ -3075,6 +3076,11 @@ export class Engine {
         if (Math.abs(d) > most) most = Math.abs(d);
         if (dark[i] > most) most = dark[i];
         if (keep < 1) shaded = true;
+        // (the dawn's clock: -1 while shaded, then 1 + the seconds since, until LIFT_FOR s)
+        if (keep < 0.95) lift[i] = -1;
+        else if (lift[i] === -1) lift[i] = 1;
+        else if (lift[i] >= 1) lift[i] = lift[i] + dt > 1 + LIFT_FOR ? 0 : lift[i] + dt;
+        if (lift[i] !== 0) most = Math.max(most, 1);
       }
     }
     // (settled, and no shade left: the field is zero, and the next shade starts a new box)
@@ -3082,7 +3088,7 @@ export class Engine {
       for (let y = box[1]; y <= box[3]; y++) {
         const i = y * gw;
         now.fill(1, i + box[0], i + box[2] + 1); past.fill(1, i + box[0], i + box[2] + 1); diff.fill(0, i + box[0], i + box[2] + 1);
-        dark.fill(0, i + box[0], i + box[2] + 1);
+        dark.fill(0, i + box[0], i + box[2] + 1); lift.fill(0, i + box[0], i + box[2] + 1);
       }
       this.lightBox = null;
     } else this.lightBox = box;
@@ -3090,6 +3096,7 @@ export class Engine {
     const i0 = box[1] * gw, i1 = (box[3] + 1) * gw;
     this.device.queue.writeBuffer(this.b.thermal, (SILT_LIGHT + i0) * 4, diff, i0, i1 - i0);
     this.device.queue.writeBuffer(this.b.thermal, (SILT_DARK + i0) * 4, dark, i0, i1 - i0);
+    this.device.queue.writeBuffer(this.b.thermal, (SILT_LIFT + i0) * 4, lift, i0, i1 - i0);
   }
   /**
    * SILT: the light's history at world point (x, y), for the page (the copepods, the Field Lab): the share of the light

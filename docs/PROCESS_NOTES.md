@@ -2,7 +2,7 @@
 
 Never add Co-Authored-By or Claude-Session lines to commit messages.
 
-**Interaction rule** (all interaction effects): every effect of a hand on the pool must be visible at full view on the projector, from standing height, within its stated time, without the viewer being told where to look. Times are real seconds at speed 1x, whatever the simulation's time scale (at 1x a simulated second is a real second). The shade's times: within 1 s the mat goes dark under the hand (producers at 25 % brightness and mostly greyed, Volvox streaming out); within 5 to 10 s copepods from about a quarter of the sandbox gather under it, their lights at full strength; within 20 to 30 s the shaded mat dies back into the catalogue's dead forms, a pale field the shape of the shadow, rotting over about a minute; within 1 s of lifting the survivors flare to twice their brightness and settle over 3 s, Volvox pour back, and the dead patch regrows from its edges over the next minute.
+**Interaction rule** (all interaction effects): every effect of a hand on the pool must be visible at full view on the projector, from standing height, within its stated time, without the viewer being told where to look. Times are real seconds at speed 1x, whatever the simulation's time scale (at 1x a simulated second is a real second). The shade's times: within 1 s the mat goes dark under the hand (producers at 25 % brightness and mostly greyed, Volvox streaming out); within 5 to 10 s copepods from about a quarter of the sandbox gather under it, their lights at full strength; within 20 to 30 s the shaded mat dies back into the catalogue's dead forms, a pale field the shape of the shadow, rotting over about a minute; after lifting the survivors build to twice their brightness over 5 to 10 s, each cell at its own pace, and settle over 3 s; as soon as it lifts Volvox pour back, and the dead patch regrows from its edges over the next minute.
 
 ## Testing
 
@@ -1579,3 +1579,10 @@ The interaction rule at the top of these notes now governs every effect of a han
 - The copepods' staying in a shade (the last commit) was compiled but never seen running.
 - The 30 s die-back, the pale field of dead forms, their minute-long rot, the dawn flare and the Volvox return were not observed headless. At 10 s no producers were left under the test hand's core (fled or starved), so whether a pale field forms there in a grown world is unknown.
 - Regrowth over a minute after lifting (`SHADE_REGROW`) was not observed.
+
+## 2026-12-29: the dawn flare builds gradually
+
+When a shade lifts, the surviving producers' flare now builds over 5 to 10 s instead of within a second. The dawn signal (`SILT_LIGHT`) fades with `LIGHT_TAU` (3 s), too soon to time that, so a new grid field gives the flare its clock: `SILT_LIFT`, after `SILT_DARK` in the thermal buffer (`THERMAL_BUFFER_WORDS` grows by a grid), kept by `Engine._siltLight` beside the light's history and zeroed with it. It holds -1 while a cell is shaded, then 1 plus the seconds since its shade lifted, for `LIFT_FOR` (20 s); 0 elsewhere. The light's box stays open while any of it runs.
+
+In `lifeMain` a producer where its shade has lifted climbs steadily from its dimmed brightness to its peak, reaching it at its own time between 5 and 10 s (`DAWN_RISE`, hashed from its id, so a patch lights up unevenly), then settles back to its lit brightness over 3 s (`DAWN_SETTLE`). The peak is twice its lit brightness after a deep shade. A shorter or lighter shade gives a smaller overshoot: in proportion to its smoothed darkness when it lifted (`SILT_DARK` undone by its 10 s decay since), full at 0.4 (`DAWN_DEEP`). The Volvox's return is unchanged: it follows the dawn's slope (`dawnSlope`), at once.
+

@@ -42,7 +42,11 @@ export const LIGHT_TAU = 3;
 // and leaves its catalogue organism's dead form (HUSK_FORM)
 export const SILT_DARK = SILT_LIGHT + MAX_CELLS;
 export const SHADE_TAU = 10;
-export const THERMAL_BUFFER_WORDS = SILT_DARK + MAX_CELLS;
+// then, a word a grid cell, how long ago its shade lifted (Engine._siltLight, never saved): 0 where none has (or it is
+// past LIFT_FOR s), -1 while shaded, 1 + the seconds since the shade lifted after (the producers' dawn flare's clock)
+export const SILT_LIFT = SILT_DARK + MAX_CELLS;
+export const LIFT_FOR = 20;
+export const THERMAL_BUFFER_WORDS = SILT_LIFT + MAX_CELLS;
 // SILT: the hands touching the sand, each a Touch rod (sim.siltRods, src/hand.js's rods)
 export const SILT_RODS = 8;
 // SILT: the hovering hands' shades (sim.siltShades, Post.shades; src/hand.js setShades)
@@ -1781,16 +1785,32 @@ ${scan ? `  if (wsum > 0.0) { col = mix(col, csum / wsum, ${f(K.colorMix)}); }` 
   if (!IDLE_HAND && g.photo > 0.55) {
     let rl = max(dot(roleColor(*g, role), SHADE_LUMA), 1e-3);
     let b0 = clamp(dot(unpack4x8unorm(p.col).rgb, SHADE_LUMA) / rl, 0.0, DAWN_FLARE.x);
-    // (and at dawn, where a shade has just lifted, photosynthesis restarting: it flares above its lit brightness)
-    let dawn = dawnAt(p.pos);
-    let flare = (DAWN_FLARE.x - 1.0) * clamp((dawn - DAWN_FROM) / (1.0 - DAWN_FROM), 0.0, 1.0) * select(1.0, 0.0, shadeKeep(p.pos) < 0.95);
-    let want = 1.0 - (1.0 - SHADE_DIM.x) * (1.0 - shadeKeep(p.pos)) / SHADE_MOST_SIM + flare;
+    // (and at dawn, where a shade has lifted, photosynthesis restarting: it climbs to a flare above its lit brightness
+    // by its own time, then settles; DAWN_RISE, DAWN_SETTLE)
+    let keepHere = shadeKeep(p.pos);
+    let since = select(-1.0, liftAge(p.pos), keepHere >= 0.95);
+    let rise = mix(DAWN_RISE.x, DAWN_RISE.y, f32(pcgHash(p.id ^ 0x5bd1e995u) & 1023u) / 1023.0);
+    // (how deep the shade was when it lifted: its smoothed darkness then, which has decayed since with SHADE_TAU)
+    let deep = clamp(shadeDark(p.pos) * exp(max(since, 0.0) / ${f(SHADE_TAU)}) / DAWN_DEEP, 0.0, 1.0);
+    let peak = 1.0 + (DAWN_FLARE.x - 1.0) * deep;
+    let flaring = since >= 0.0 && since < rise + DAWN_SETTLE && deep > 0.02;
+    var want = 1.0 - (1.0 - SHADE_DIM.x) * (1.0 - keepHere) / SHADE_MOST_SIM;
+    var b1 = b0;
+    if (flaring && since < rise) {
+      // climbing: steadily, from wherever it is, to reach the peak at its time
+      b1 = b0 + (peak - b0) * min(sim.dt / max(rise - since, sim.dt), 1.0);
+      want = peak;
+    } else if (flaring) {
+      want = 1.0 + (peak - 1.0) * (1.0 - smoothstep(rise, rise + DAWN_SETTLE, since));
+    }
     // (under a shade, flaring, still well below its lit brightness, or above it after a dawn's flare: near it, or a
     // producer brighter than its role's colour where no dawn is, the mixes above keep it as before)
-    if (want < 0.995 || flare > 0.0 || b0 < 0.9 || (b0 > 1.02 && dawn > 0.02)) {
+    if (want < 0.995 || flaring || b0 < 0.9 || (b0 > 1.02 && since >= 0.0)) {
       let bm = max(dot(col, SHADE_LUMA) / rl, 0.05);
-      let tau = select(select(SHADE_DIM.y, DAWN_FLARE.z, b0 > 1.0), DAWN_FLARE.y, want > b0 && flare > 0.0);
-      let b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / tau));
+      if (!(flaring && since < rise)) {
+        let tau = select(select(SHADE_DIM.y, DAWN_FLARE.z, b0 > want), DAWN_FLARE.y, flaring);
+        b1 = b0 + (want - b0) * (1.0 - exp(-sim.dt / tau));
+      }
       // (its saturation with its brightness: SHADE_SAT of its role's at the least, its role's from its lit brightness
       // up; the hue its own, the chroma set against its role colour's, so it greys and recovers without drifting)
       let rc = roleColor(*g, role) / rl;
@@ -2216,12 +2236,15 @@ const SHADE_STARVE = 21.0;
 const SHADE_REGROW = 4.0;
 // the most of the light a shade takes (SHADES.most in src/hand.js)
 const SHADE_MOST_SIM = 0.85;
-// dawn (lightChange): a producer's drawn brightness overshoots to DAWN_FLARE.x of its lit brightness where a shade has
-// just lifted, rising with a time constant of DAWN_FLARE.y s and following the dawn down with DAWN_FLARE.z s; the
-// overshoot is in proportion to the dawn (dawnAt) above DAWN_FROM, so it settles as the light's history catches up
-// (over about 3 s, LIGHT_TAU)
+// dawn: where a shade has lifted (SILT_LIFT's clock), a producer's drawn brightness climbs steadily from wherever it is
+// to a peak of DAWN_FLARE.x of its lit brightness, reached after DAWN_RISE s (each cell its own time between the two,
+// so a patch lights up unevenly), then settles back to its lit brightness over DAWN_SETTLE s; the peak's overshoot in
+// proportion to how deep the shade was before it lifted (its smoothed darkness then, to full at DAWN_DEEP). It follows
+// that curve with a time constant of DAWN_FLARE.y s, and comes down from any brightness above it with DAWN_FLARE.z s.
 const DAWN_FLARE = vec3f(2.0, 0.15, 0.3);
-const DAWN_FROM = 0.0;
+const DAWN_RISE = vec2f(5.0, 10.0);
+const DAWN_SETTLE = 3.0;
+const DAWN_DEEP = 0.4;
 // how hard a colonial sphere swims up the dawn's slope, against a swimmer's own swimming, and the slope (per world
 // unit) at which it swims at that full pull
 const VOLVOX_DAWN = vec2f(0.8, 0.05);
@@ -2979,6 +3002,13 @@ fn shadeDark(pos: vec2f) -> f32 {
   return thermal[${SILT_DARK}u + u32(c.y) * sim.grid.x + u32(c.x)];
 }
 fn diedShaded(pos: vec2f) -> bool { return shadeDark(pos) > 0.5; }
+// (the seconds since the shade at pos lifted, or -1: none lifted within LIFT_FOR s, or still shaded)
+fn liftAge(pos: vec2f) -> f32 {
+  if (IDLE_HAND) { return -1.0; }
+  let c = clamp(vec2i(floor(pos)), vec2i(0), vec2i(sim.grid) - vec2i(1));
+  let v = thermal[${SILT_LIFT}u + u32(c.y) * sim.grid.x + u32(c.x)];
+  return select(-1.0, v - 1.0, v >= 1.0);
+}
 fn huskInfo(info: u32, kind: u32, pos: vec2f) -> u32 {
   return (info & ~HUSK_FORM) | (select(0u, huskForm(kind), diedShaded(pos)) << 6u);
 }
