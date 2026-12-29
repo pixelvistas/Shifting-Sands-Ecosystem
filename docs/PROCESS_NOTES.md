@@ -1503,3 +1503,15 @@ The fix (`microworld/src/shaders.js`, the producer brightness block in `lifeMain
 - Measured again: under the hand, producers fall to 0.44 within about 4 simulated seconds (the target is about 0.42). Unshaded producers recover from 0.35 to 0.91 within 4 s, where the block hands back to the colour mixes by design.
 
 Sheet: `docs/lookdev/shade_dim_check.png`. Part 1 is the dim check at the three zooms, rendered with the fixed build (the fix touches only the simulation, so the drawing is the same in both builds; the check on the build without the fix gave the same result, as described above). Part 2 is the measured brightness under the hand and on recovery, before and after the fix. Frames taken with the shade on were left out: in those worlds the hand stayed over the producers for only about 2 simulated seconds, and the colonial sphere steered out of the shade, so they compared different cells.
+
+## 2026-12-29: husks as the catalogue's dead forms
+
+Tidemote's husk drawing (the folded membrane, `huskLight`) was replaced by a dead version of each catalogue organism (`docs/ORGANISMS.md`, Husks).
+
+* Simulation (`src/shaders.js`): every death that makes a husk (starved, old, scalded, dried, killed, grazed, needled) records the organism in `info` bits 6 to 8 (`HUSK_FORM`, `huskInfo`, `huskForm`). Those bits held a living eater's search image, which a dead cell no longer needs. Dung clears them. `huskForm` uses `siltOrgOfG` with a thread estimate (a calcifier, loosely bonded, without jelly), as the simulation cannot run the drawing's hashed bond-kind choice.
+* Drawing (`src/silt/organisms.js`): `siltHuskColor` and one function per form (`siltHuskLens`, `siltHuskStar`, `siltHuskBurr`, `siltHuskColony`, `siltHuskTwin`, `siltHuskCiliate`). The lens and star reuse the living drawings with the fill and glow taken out; the others are drawn afresh in the same strokes. Rot breaks the husk into the cells of seven jittered sites, which drift outward and drop out one by one (`siltHuskFrag`).
+* Colour (`huskTone`, `huskRot`): the death colour, drained toward a pale grey-brown as it rots, and dimmed. The glass parts keep a tint of that colour.
+* Size by form (`huskSize`): glass shells keep their size (0.95 of the cell), soft bodies shrink (0.75), dung stays a pellet.
+* Used in `matterColor` (shape 12) and in `ghostFinish`, so a dying cell fades into the same form the husk keeps. Rot timing and food role are unchanged.
+* Sheet: `docs/lookdev/organisms/husk_forms.png` (alive, fresh, half rotted, nearly gone), rendered headless by `microworld/tools/silt/husks.mjs`, as the request allowed for this task.
+

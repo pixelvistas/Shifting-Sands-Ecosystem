@@ -159,6 +159,18 @@ The one animal. It cannot be grown from cells: it is a single creature drawn fro
 - **The raft:** it covers the area the event shades, densest in the middle and ragged at its edge. During the event the clusters bud daughters at their notches, so the raft slowly thickens. It drifts within the pool and, as the event ends, off the pool's nearest edge. A touching hand pushes the fronds aside, and the raft closes up behind it.
 - **Detail:** below about 12 px a frond, only its fill and rim.
 
+### Husks
+
+A cell that dies leaves a husk drawn as the dead form of the organism it was, in the catalogue's strokes (`siltHuskColor`, `src/silt/organisms.js`; sheet: `lookdev/organisms/husk_forms.png`, rendered by `microworld/tools/silt/husks.mjs`):
+
+* Lens: the empty glass shell. Its wall, raphe and fine striae remain; the interior colour is gone.
+* Spoked star and glass burr: the bare glass skeleton (spokes, web and centre ring; rim, spines and rays), with no glow and no fill.
+* Colonial sphere: the sphere collapsed into a smaller wrinkled outline, creased across, a few of its cells left and no daughter colonies.
+* Twin jelly cell: the envelope deflated and creased, flattened across the pair, its two cells shrunken into dim lumps of granules.
+* Ciliated sphere: a faint, slightly slack ring with its cilia gone.
+
+The form is recorded at death in the husk's `info` (bits 6 to 8, `HUSK_FORM`: the organism plus one; 0 for dung, spawned husks and older saves, drawn as the collapsed sphere). The simulation reckons it from the genome as the drawing does, except that it cannot repeat the drawing's hashed choice among bond kinds, so an occasional spoked star leaves a glass burr's skeleton or the other way round; both are bare glass. A husk starts at the colour the cell died with, drained a quarter of the way toward a pale grey-brown of the same brightness; as it rots (its energy falling from a full body's toward `huskMin`) it drains further, dims, and breaks into irregular fragments that drift apart and vanish one by one. Rot timing and the husk's role as food are Tidemote's, unchanged.
+
 ## 5. What the simulation must produce
 
 *Superseded (2026-12-19): the simulation is Tidemote's, unchanged; what follows is the earlier design's target.*

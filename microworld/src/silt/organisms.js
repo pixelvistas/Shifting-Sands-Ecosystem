@@ -683,6 +683,226 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   let cv = clamp(mix(covRing, L.cov, full), 0.0, 1.0);
   return vec4f(mix(i.col * far, rgb, lod), mix(far * SPRITE_COVER, cv, lod));
 }
+// SILT: a husk drawn as the dead form of the organism its cell was (docs/ORGANISMS.md, Husks), in the catalogue's
+// strokes: the lens an empty glass shell (its wall, raphe and striae, no interior), the spoked star and the glass burr a
+// bare glass skeleton (spokes, web, rim, spines and rays, no glow or fill), the colonial sphere collapsed and wrinkled
+// (no daughters), the twin jelly cell's envelope deflated and creased about two shrunken cells, the ciliated sphere a
+// faint ring with no cilia. form: SILT_ORG + 1 (0: unknown, drawn as a collapsed sphere); w the point in the husk's
+// own frame (1: its quad's radius); px its pixels a unit; r how far it has rotted (0..1): it fades, and breaks into
+// angular fragments that drift apart, the last of them gone.
+const SILT_GLASS = vec3f(0.86, 0.92, 1.0);
+fn siltHuskFrag(w: vec2f, seed: u32, r: f32, px: f32) -> vec3f {
+  // (x, y: the point moved back by its fragment's drift; z: how much of the fragment is there, 0 in a crack). The
+  // fragments: the cells of seven jittered sites (a Voronoi), each drifting out from the middle as it rots, its cracks
+  // wider, and going one by one past half rotted.
+  if (r < 0.04) { return vec3f(w, 1.0); }
+  var site = array<vec2f, 7>();
+  for (var k = 0u; k < 7u; k++) {
+    let a = TAU * (f32(k) + 0.6 * siltR(seed, 900u + k)) / 6.0;
+    site[k] = select((0.35 + 0.35 * siltR(seed, 910u + k)) * vec2f(cos(a), sin(a)), 0.12 * (siltR2(seed, 940u) - 0.5), k == 6u);
+  }
+  var best = vec3f(w, 0.0);
+  for (var k = 0u; k < 7u; k++) {
+    let drift = r * (0.08 + 0.1 * siltR(seed, 920u + k)) * normalize(site[k] + vec2f(1e-3, 0.0));
+    let q = w - drift;
+    // q's nearest site and its gap to the next nearest (the crack's distance)
+    var d1 = 1e9;
+    var d2 = 1e9;
+    var nk = 0u;
+    for (var j = 0u; j < 7u; j++) {
+      let dd = length(q - site[j]);
+      if (dd < d1) { d2 = d1; d1 = dd; nk = j; } else if (dd < d2) { d2 = dd; }
+    }
+    if (nk != k) { continue; }
+    let crack = max(0.008 * r + 0.03 * r * r, 0.6 / px);
+    var keep = smoothstep(crack, crack + 1.0 / px, 0.5 * (d2 - d1));
+    keep *= 1.0 - smoothstep(0.0, 0.12, r - (0.5 + 0.45 * siltR(seed, 930u + k)));
+    if (keep > best.z) { best = vec3f(q, keep); }
+  }
+  return best;
+}
+fn siltHuskLens(v: vec2f, c: SiltCtx) -> SiltL {
+  var L = siltLens(v, c);
+  // (the valve's fine striae stay as glass, faint; its colour gone; the nodule and raphe dimmer)
+  L.w += 0.25 * L.p;
+  L.p = 0.0;
+  L.x *= 0.6;
+  L.xw *= 0.8;
+  L.cov *= 0.25;
+  return L;
+}
+fn siltHuskStar(v: vec2f, c: SiltCtx) -> SiltL {
+  var L = siltStar(v, c);
+  // (no glowing centre; its beads and web glass)
+  L.w += 0.6 * L.p;
+  L.p = 0.0;
+  L.x = vec3f(0.0);
+  L.cov *= 0.2;
+  return L;
+}
+fn siltHuskBurr(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let d = length(v) + 1e-6;
+  if (d > 1.15) { return o; }
+  let fl = c.fl;
+  let ang = atan2(v.y, v.x);
+  let edge = siltBurrEdge(ang);
+  let rw = max(0.025, fl);
+  o.w += exp(-sqr2(d - edge) / (2.0 * rw * rw)) * (0.025 / rw) * 0.55;
+  o.cov = 0.15 * (0.5 * (1.0 - siltTanh((d - edge) / max(0.03, fl))));
+  let ssig = max(0.012, fl);
+  let k0 = i32(floor(siltWrap(ang) / TAU * 70.0 + 70.0));
+  for (var j = -1; j <= 1; j++) {
+    let k = u32((k0 + j + 140) % 70);
+    let a = TAU * (f32(k) + siltR(c.seed, 500u + k)) / 70.0;
+    let e = siltBurrEdge(a);
+    let L = 0.15 + 0.17 * siltR(c.seed, 600u + k);
+    let u = vec2f(cos(a), sin(a));
+    let sp = siltSeg(v, e * u, (e + L) * u);
+    o.w += siltLine(sp.x, ssig, 0.16 * (1.0 - sp.y), fl, siltStep(ssig, c.px));
+  }
+  if (d < 0.65) {
+    let r0 = i32(round(siltWrap(ang - 0.2) / (TAU / 8.0)));
+    for (var j = -1; j <= 1; j++) {
+      let a = TAU * f32(r0 + j) / 8.0 + 0.2;
+      let sp = siltSeg(v, vec2f(0.0), 0.6 * vec2f(cos(a), sin(a)));
+      o.w += siltLine(sp.x, 0.01, 0.2 * (1.0 - sp.y), fl, siltStep(0.01, c.px));
+    }
+  }
+  return o;
+}
+fn siltHuskCiliate(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let d = length(v) + 1e-6;
+  if (d > 1.1) { return o; }
+  let fl = c.fl;
+  let lit = 0.15 + 0.85 * sqr2(clamp(dot(v, c.lt) / d, 0.0, 1.0));
+  let w = max(0.012, fl);
+  // (its pellicle, a little slack: the ring wavers)
+  let rr = 0.96 + 0.025 * sin(atan2(v.y, v.x) * 5.0 + siltR(c.seed, 1u) * TAU);
+  o.w += exp(-sqr2(d - rr) / (2.0 * w * w)) * (0.012 / w) * (0.2 + 0.6 * lit);
+  let inside = 0.5 * (1.0 - siltTanh((d - rr) / max(0.01, fl)));
+  o.x += inside * 0.003 * vec3f(0.75, 0.9, 1.0);
+  o.cov = 0.2 * inside;
+  return o;
+}
+// a collapsed sphere: a smaller wrinkled outline, creases across it, a few of its cells left, dim (no daughters)
+fn siltHuskColony(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let d = length(v) + 1e-6;
+  if (d > 1.1) { return o; }
+  let fl = c.fl;
+  let a = atan2(v.y, v.x);
+  let s1 = siltR(c.seed, 1u) * TAU;
+  let s2 = siltR(c.seed, 2u) * TAU;
+  let R = 0.82 * (1.0 + 0.10 * sin(3.0 * a + s1) + 0.06 * sin(5.0 * a + s2) + 0.03 * sin(11.0 * a + s1));
+  let hw = max(0.012, fl);
+  o.w += exp(-sqr2(d - R) / (2.0 * hw * hw)) * (0.012 / hw) * 0.9;
+  let inside = 0.5 * (1.0 - siltTanh((d - R) / max(0.02, fl)));
+  o.cov = 0.4 * inside;
+  // creases: four curved folds across it
+  for (var k = 0u; k < 4u; k++) {
+    let ca = siltR(c.seed, 10u + k) * 3.14159265;
+    let u = vec2f(cos(ca), sin(ca));
+    let nrm = vec2f(-u.y, u.x);
+    let off = (siltR(c.seed, 20u + k) - 0.5) * 0.9 * R;
+    let t = dot(v, u);
+    let dd = dot(v, nrm) - off - 0.12 * sin(t * 4.0 + f32(k) * 1.7);
+    let fw = max(0.01, fl);
+    o.w += exp(-dd * dd / (2.0 * fw * fw)) * (0.01 / fw) * 0.35 * inside * (1.0 - smoothstep(0.5, 0.95, abs(t) / R));
+  }
+  // a few of its somatic cells, dim specks
+  let h = 0.09;
+  let base = vec2i(floor(v / h));
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let cc = base + vec2i(x, y);
+      let cs = siltCell(cc) ^ c.seed;
+      if (siltR(cs, 3u) > 0.45) { continue; }
+      let pc = (vec2f(cc) + siltR2(cs, 5u)) * h;
+      if (length(pc) > 0.9 * R) { continue; }
+      let dv = v - pc;
+      o.p += siltSplat(dot(dv, dv), 0.012, 0.35, fl);
+    }
+  }
+  return o;
+}
+// the twin's envelope deflated and creased, its two cells shrunken
+fn siltHuskTwin(v: vec2f, c: SiltCtx) -> SiltL {
+  var o = siltZero();
+  let fl = c.fl;
+  // (flattened across, its edge wavering)
+  let q = vec2f(v.x, v.y * 1.25);
+  let sdf = siltTwinSD(q) + 0.05 * sin(atan2(v.y, v.x) * 7.0 + siltR(c.seed, 1u) * TAU) + 0.08;
+  if (sdf > 0.3) { return o; }
+  let w = max(0.02, fl);
+  let inside = 0.5 * (1.0 - siltTanh(sdf / w));
+  o.w += exp(-sdf * sdf / (2.0 * w * w)) * 0.55 * (0.02 / w) + inside * 0.03;
+  o.cov = 0.4 * inside;
+  // creases along the pair
+  for (var k = 0u; k < 3u; k++) {
+    let yk = (f32(k) - 1.0) * 0.32 + 0.08 * (siltR(c.seed, 10u + k) - 0.5);
+    let dd = v.y - yk - 0.06 * sin(v.x * 5.0 + f32(k) * 2.1 + siltR(c.seed, 20u) * TAU);
+    let fw = max(0.012, fl);
+    o.w += exp(-dd * dd / (2.0 * fw * fw)) * (0.012 / fw) * 0.3 * inside * (1.0 - smoothstep(0.6, 1.2, abs(v.x)));
+  }
+  // its two cells, shrunken: small dim lumps of granules
+  let side = select(-1.0, 1.0, v.x >= 0.0);
+  let gc = v - vec2f(side * 0.42, 0.0);
+  let lr = 0.42;
+  let lump = 0.5 * (1.0 - siltTanh((length(gc) - lr) / max(0.04, fl)));
+  let hh = 0.06;
+  let base = vec2i(floor(gc / hh));
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let cc = base + vec2i(x, y);
+      let cs = siltCell(cc) ^ (c.seed + select(0u, 0x5bd1e995u, side > 0.0));
+      if (siltR(cs, 71u) > 0.6) { continue; }
+      let pc = (vec2f(cc) + siltR2(cs, 73u)) * hh;
+      if (length(pc) > lr) { continue; }
+      let dv = gc - pc;
+      let sp = siltSplat(dot(dv, dv), 0.01, 0.35 + 0.5 * pow(siltR(cs, 75u), 4.0), fl);
+      if (side > 0.0) { o.s += sp; } else { o.p += sp; }
+    }
+  }
+  o.p += 0.06 * lump;
+  return o;
+}
+// a husk's light as colours: its own colour for what is left of its body, a pale cool glass for its walls and
+// skeleton (dimmed with the husk), the absolute tints at its brightness
+fn siltHuskColor(w0: vec2f, form: u32, col: vec3f, px: f32, seed: u32, r: f32) -> vec4f {
+  let fr = siltHuskFrag(w0, seed, r, px);
+  if (fr.z <= 0.0) { return vec4f(0.0); }
+  // its drawing's unit in the quad's radii
+  var S = 0.72;
+  switch (form) {
+    case 2u: { S = 0.6; }    // twin: its envelope to about 1.4 S
+    case 3u: { S = 0.85; }   // lens: its half-length
+    case 4u: { S = 0.85; }   // spoked star
+    case 5u: { S = 0.75; }   // glass burr: its spines to 1.15 S
+    case 6u: { S = 0.78; }   // ciliated sphere
+    default: {}
+  }
+  let v = fr.xy / S;
+  let ctx = SiltCtx(SILT_STROKE / (px * S), 1.0 / (px * S), seed, SILT_LIGHT, px * S);
+  var L = siltZero();
+  switch (form) {
+    case 2u: { L = siltHuskTwin(v, ctx); }
+    case 3u: { L = siltHuskLens(v, ctx); }
+    case 4u: { L = siltHuskStar(v, ctx); }
+    case 5u: { L = siltHuskBurr(v, ctx); }
+    case 6u: { L = siltHuskCiliate(v, ctx); }
+    default: { L = siltHuskColony(v, ctx); }
+  }
+  let lum = max(dot(col, SILT_LUMA), 1e-6);
+  // (its glass keeps a tint of the colour it died with, as the husk's colour drains)
+  let tint = mix(SILT_GLASS / dot(SILT_GLASS, SILT_LUMA), col / lum, 0.55);
+  let glass = tint * lum;
+  let xs = lum / SILT_REF;
+  let rgb = siltRgb(L, col, glass, col * 0.85, xs);
+  return vec4f(rgb * fr.z, clamp(L.cov, 0.0, 1.0) * fr.z);
+}
+
 `;
 
 // What a catalogue cell's record carries for its body, from pointCell (DRAW_WGSL) to siltColor: a twin's partner (its
