@@ -14855,9 +14855,10 @@ fn lampAt(wp: vec2f) -> f32 { return lampOf(wp, post.lamp, post.world); }
 // everything under its disc (the dark water and murk too) dims to SHADE_SEEN of itself and cools, its edge soft, and a
 // faint pale rim just outside marks its reach. s: its share of full strength (SHADE), a quarter while it hovers.
 const SHADE_SEEN = 0.25;
-// (SILT's hands' shades: drawn lightly, at most SHADE_DRAWN darker however many overlap (at the most a shade takes,
-// SHADES.most in src/hand.js), so a mat's own dimming under it, to SHADE_DIM.x, is what shows)
-const SHADE_DRAWN = 0.25;
+// (SILT's hands' shades: at most SHADE_DRAWN darker however many overlap (at the most a shade takes, SHADES.most in
+// src/hand.js): enough that the eaters and the water under a hand read clearly darker as well, for a mat is as much
+// eaters as producers, so its producers' own dimming, to SHADE_DIM.x, prints the hand's shape the more clearly)
+const SHADE_DRAWN = 0.7;
 const SHADE_MOST = 0.85;
 fn shadeOver(c0: vec3f, wp: vec2f) -> vec3f {
   // (SILT: each hovering hand's shade drawn as the shade tool's hovering is, its strength by its share of the most a
