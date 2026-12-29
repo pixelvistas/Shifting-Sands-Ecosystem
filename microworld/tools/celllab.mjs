@@ -2,8 +2,8 @@
 // specimen panel and in short clips, so a change to how cells are drawn (cellColor, cellOutline, pointColor, vsPoint in
 // DRAW_WGSL) is judged frame against frame. The first run grows a world at Max and saves it (--world); every run loads
 // it into the page as now built (rebuild with npm run build between runs; --html photographs an older build).
-//   TIDEMOTE_VK=1 ~/.local/bin/capped node tools/celllab.mjs --out runs/cells/NAME [--world runs/cells/world.bin] [--n 65536]
-//     [--mature 150] [--zoom 150,400,800,1500] [--spots 10] [--clip 3] [--only REGEX] [--html dist/tidemote.html]
+//   SILT_VK=1 ~/.local/bin/capped node tools/celllab.mjs --out runs/cells/NAME [--world runs/cells/world.bin] [--n 65536]
+//     [--mature 150] [--zoom 150,400,800,1500] [--spots 10] [--clip 3] [--only REGEX] [--html dist/silt.html]
 //   node tools/celllab.mjs --compare runs/cells/A runs/cells/B --out runs/cells/A-vs-B
 // Spots are living cells chosen once per world, to cover what the renderer draws differently (a tissue mat, a filament,
 // a bud on its mother, a cyst, husks about a cell, a producer, an animal, a fast swimmer, a crowd of kinds, more body
@@ -17,7 +17,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { cliArgs } from './lib/args.mjs';
 
-const v = { out: 'runs/cells/x', world: 'runs/cells/world.bin', n: 65536, mature: 150, zoom: '150,400,800,1500', spots: 10, clip: 3, w: 1280, h: 800, html: 'dist/tidemote.html', ...cliArgs() };
+const v = { out: 'runs/cells/x', world: 'runs/cells/world.bin', n: 65536, mature: 150, zoom: '150,400,800,1500', spots: 10, clip: 3, w: 1280, h: 800, html: 'dist/silt.html', ...cliArgs() };
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: ['ignore', 'ignore', 'inherit'] });
 const label = ['-background', '#111', '-fill', '#ddd', '-font', 'DejaVu-Sans', '-pointsize', '15'];
 fs.mkdirSync(v.out, { recursive: true });
@@ -70,7 +70,7 @@ await loadBinWorld(page, worldUrl);
 await page.evaluate(async (url) => { globalThis.__clWorld = await (await fetch(url)).arrayBuffer(); }, worldUrl);
 const settle = async () => {
   await page.evaluate(async () => {
-    const T = globalThis.__tidemote;
+    const T = globalThis.__silt;
     T.loadWorld(globalThis.__unpackWorld(globalThis.__clWorld));
     const t0 = T.eng.simTime;
     T.setSpeed(1);
@@ -150,7 +150,7 @@ else {
 
 // each spot's cell now (it moved a little in the tenth of a second), by id
 const locate = (s) => page.evaluate(async (s) => {
-  const T = globalThis.__tidemote, res = await T.eng.requestPick([s.x, s.y], 4, 0xffffffff, { maxOut: 20000, raw: true });
+  const T = globalThis.__silt, res = await T.eng.requestPick([s.x, s.y], 4, 0xffffffff, { maxOut: 20000, raw: true });
   const { u32, f32, count } = res.raw;
   for (let i = 0; i < count; i++) if (u32[i * 12 + 7] === s.id) {
     return { x: f32[i * 12], y: f32[i * 12 + 1] };
@@ -168,9 +168,9 @@ for (const s of spots) {
   for (const z of zooms) { await aim(page, [at.x, at.y], fit(z)); await page.waitForTimeout(700); await shot(`${s.name}_z${z}.png`); }
 }
 // the look off, at one mid zoom
-await page.evaluate(() => globalThis.__tidemote.look.off());
+await page.evaluate(() => globalThis.__silt.look.off());
 for (const s of log) { const at = await locate(s); if (at) { await aim(page, [at.x, at.y], fit(mid)); await page.waitForTimeout(700); await shot(`${s.name}_z${mid}_off.png`); } }
-await page.evaluate(() => globalThis.__tidemote.look.set({ grain: 0 }, 1));
+await page.evaluate(() => globalThis.__silt.look.set({ grain: 0 }, 1));
 
 // select the cell under the view's middle (a click, as a viewer picks one), the pointer then put out of the way
 const select = async (s, z) => {
@@ -181,7 +181,7 @@ const select = async (s, z) => {
   await page.mouse.click(v.w / 2, v.h / 2);
   await page.mouse.move(v.w - 2, 2);
   await page.waitForTimeout(300);
-  const id = await page.evaluate(() => globalThis.__tidemote.ride.sel()?.id);
+  const id = await page.evaluate(() => globalThis.__silt.ride.sel()?.id);
   if (id !== s.id) console.log(`${s.name}: the click selected ${id}, not ${s.id}`);
   return true;
 };
@@ -190,16 +190,16 @@ for (const s of log) {
   if (!(await select(s, zooms.at(-1)))) continue;
   await page.waitForTimeout(1500);
   await page.locator('#specimen').screenshot({ path: path.join(v.out, `${s.name}_specimen.png`) });
-  await page.evaluate(() => { document.body.classList.add('cl-big'); globalThis.__tidemote.state.specCells = 0.8; });
+  await page.evaluate(() => { document.body.classList.add('cl-big'); globalThis.__silt.state.specCells = 0.8; });
   await page.waitForTimeout(1500);
   await page.locator('#specimen').screenshot({ path: path.join(v.out, `${s.name}_specimen_big.png`) });
-  await page.evaluate(() => { document.body.classList.remove('cl-big'); globalThis.__tidemote.state.specCells = 3; });
+  await page.evaluate(() => { document.body.classList.remove('cl-big'); globalThis.__silt.state.specCells = 3; });
 }
-await page.evaluate(() => globalThis.__tidemote.deselect());
+await page.evaluate(() => globalThis.__silt.deselect());
 
 // the species' names: the registry fills from a census, a second or so of the world run on (the clips load it afresh)
 const names = await page.evaluate(async (kinds) => {
-  const T = globalThis.__tidemote, t0 = performance.now();
+  const T = globalThis.__silt, t0 = performance.now();
   T.setSpeed(1);
   while (T.life().alive === 0 && performance.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 100));
   T.setSpeed(0);
@@ -215,7 +215,7 @@ if (frames > 0) for (const s of log) for (const z of zooms.slice(-2)) {
   await settle();
   if (!(await select(s, z))) continue;
   // (followed by the tool, not the page: the page's follow keeps the cell to the side the panel leaves open)
-  const follow = () => page.evaluate(() => { const T = globalThis.__tidemote, d = T.ride.sel()?.disp; if (d) { T.cam.x = d[0]; T.cam.y = d[1]; } });
+  const follow = () => page.evaluate(() => { const T = globalThis.__silt, d = T.ride.sel()?.disp; if (d) { T.cam.x = d[0]; T.cam.y = d[1]; } });
   await page.evaluate(() => document.body.classList.add('cl-nospec'));
   await page.waitForTimeout(500);
   const dir = path.join(v.out, `${s.name}_z${z}_frames`);
@@ -225,14 +225,14 @@ if (frames > 0) for (const s of log) for (const z of zooms.slice(-2)) {
     await page.waitForTimeout(120);
     await page.screenshot({ path: path.join(dir, `f${String(k).padStart(3, '0')}.png`) });
     await page.evaluate(async () => {
-      const T = globalThis.__tidemote, t0 = T.eng.simTime;
+      const T = globalThis.__silt, t0 = T.eng.simTime;
       T.setSpeed(1);
       while (T.eng.simTime < t0 + 1 / 15 - 1e-4) await new Promise((r) => requestAnimationFrame(r));
       T.setSpeed(0);
     });
     await page.waitForTimeout(100);
   }
-  await page.evaluate(() => { document.body.classList.remove('cl-nospec'); globalThis.__tidemote.deselect(); });
+  await page.evaluate(() => { document.body.classList.remove('cl-nospec'); globalThis.__silt.deselect(); });
   clips.push([dir, path.join(v.out, `${s.name}_z${z}`)]);
   console.log(`clip ${s.name} z${z}`);
 }

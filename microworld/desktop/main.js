@@ -1,5 +1,5 @@
-// Tidemote's desktop shell: the built page (dist/tidemote.html, staged as page/index.html) in its own
-// window. The page is served from app://tidemote/ rather than file://, so it has an origin of its own
+// SILT's desktop shell: the built page (dist/silt.html, staged as page/index.html) in its own
+// window. The page is served from app://silt/ rather than file://, so it has an origin of its own
 // for localStorage (settings), kept in Electron's userData directory. Saved worlds are files there
 // (worlds.js). The page reaches them through preload.cjs. (SILT: Steam, the Workshop, achievements and films are not
 // part of this build; SILT's docs/PROCESS_NOTES.md, microworld step 3.)
@@ -16,7 +16,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { worlds } from './worlds.js';
 import { gamescope, list as listFiles, read as readFile_ } from './files.js';
 import { startErrors, setReportsChoice, reportsInfo } from './errors.js';
+import { moveFolder, readOldOrigin, serveOld, legacyHandlers } from './legacy.js';
 
+// (the data kept before the rename, moved to SILT's folder before anything reads it; legacy.js)
+moveFolder();
 // (before anything else can fail, and before child processes start, so their crashes are caught)
 startErrors();
 
@@ -57,7 +60,7 @@ app.on('will-quit', (e) => {
   try { child.stdin.end(); } catch { child.kill(); }
 });
 const PAGE_DIR = join(HERE, 'page');
-const ORIGIN = 'app://tidemote';
+const ORIGIN = 'app://silt';
 
 // Chromium keeps the page's compiled WebGPU pipelines in userData/DawnWebGPUCache, so a launch after the
 // first finds them (the world starts in about 0.5 s rather than 4). But once one version's set is in it,
@@ -75,7 +78,7 @@ const ORIGIN = 'app://tidemote';
       rmSync(join(app.getPath('userData'), 'DawnWebGPUCache'), { recursive: true, force: true });
       mkdirSync(app.getPath('userData'), { recursive: true });
       writeFileSync(stamp, page);
-    } catch (e) { console.warn('[tidemote] shader cache:', e.message); }
+    } catch (e) { console.warn('[silt] shader cache:', e.message); }
   }
 }
 
@@ -102,7 +105,9 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const serve = (req) => {
-  const { pathname } = new URL(req.url);
+  const { host, pathname } = new URL(req.url);
+  // (the origin the page had before the rename: only the page that reads its storage, once; legacy.js)
+  if (host !== new URL(ORIGIN).host) return serveOld(pathname);
   const file = join(PAGE_DIR, pathname === '/' ? 'index.html' : decodeURIComponent(pathname));
   if (!file.startsWith(PAGE_DIR)) return new Response('not found', { status: 404 }); // i18n-ignore (an HTTP body)
   return net.fetch(pathToFileURL(file).toString());
@@ -137,7 +142,7 @@ const open = () => {
   const win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 640, minHeight: 400, fullscreen: full,
     ...(at ? { x: at.x + 40, y: at.y + 40 } : {}),
-    show: false, backgroundColor: '#06090a', title: 'Tidemote', // i18n-ignore (the product's name; the page's title follows)
+    show: false, backgroundColor: '#06090a', title: 'SILT', // i18n-ignore (the product's name; the page's title follows)
     // the taskbar's and title bar's on Windows and Linux (macOS's dock takes the bundle's .icns)
     icon: join(HERE, 'icon', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, preload: join(HERE, 'preload.cjs') },
@@ -160,7 +165,7 @@ const open = () => {
     e.preventDefault();
     if (/^https?:/.test(url)) shell.openExternal(url);
   });
-  // Full screen is the window's alone (F11 here, the page's button and F key through tidemoteDesktop.fullscreen,
+  // Full screen is the window's alone (F11 here, the page's button and F key through siltDesktop.fullscreen,
   // never requestFullscreen, which F11 would bypass); the page hears each change to show it.
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
@@ -198,8 +203,8 @@ let siltStarted = false;
 // The pages that keep their world as their window closes (preload.cjs onClosing), and the app quitting (nothing waits then)
 const listening = new WeakSet();
 let quitting = false;
-// (TIDEMOTE_CLOSE_WAIT_MS: longer for the launch check on CI's software GPU, where keeping a world takes about 40 s)
-const CLOSE_WAIT_MS = +process.env.TIDEMOTE_CLOSE_WAIT_MS || 30000;
+// (SILT_CLOSE_WAIT_MS: longer for the launch check on CI's software GPU, where keeping a world takes about 40 s)
+const CLOSE_WAIT_MS = +process.env.SILT_CLOSE_WAIT_MS || 30000;
 ipcMain.on('closing:listen', (e) => { if (e.senderFrame?.url.startsWith(ORIGIN)) listening.add(e.sender); });
 
 // Only the page itself may call the shell.
@@ -224,6 +229,7 @@ handle('app:quit', () => { quitting = true; app.quit(); });
 // error reports (errors.js): the page's choice, kept for the next launch and applied now; what its reports share
 handle('reports:set', setReportsChoice);
 handle('reports:info', reportsInfo);
+legacyHandlers(fromPage);
 handle('worlds:list', worlds.list);
 handle('worlds:put', worlds.put);
 handle('worlds:get', worlds.get);
@@ -231,9 +237,11 @@ handle('worlds:remove', worlds.remove);
 
 app.whenReady().then(async () => {
   protocol.handle('app', serve);
+  const closeOld = await readOldOrigin();
   siltStarted = startSilt();
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   open();
+  closeOld();
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

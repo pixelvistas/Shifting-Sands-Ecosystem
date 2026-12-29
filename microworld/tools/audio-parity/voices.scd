@@ -1,4 +1,4 @@
-// Tidemote soundtrack — synth voices (loaded by tidemote_soundtrack.scd)
+// SILT soundtrack — synth voices (loaded by silt_soundtrack.scd)
 // Every voice: out (dry bus), revBus, dlyBus. Amps are calibrated so amp = 1
 // gives roughly equal loudness across voices.
 ~defs = [

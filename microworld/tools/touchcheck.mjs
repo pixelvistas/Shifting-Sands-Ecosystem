@@ -1,15 +1,15 @@
 // Do the contacts vsPoint draws each cell flattened against (contactGather's touch) match the cells it truly presses on,
 // on the frames its grid cell does not search (the alternating checkerboard)? Several frames in a row at speed 1, each
 // cell's contacts as drawn against a brute-force search on the CPU over the same positions, by the grid cell's turn.
-//   tools/gpu-node.sh tools/touchcheck.mjs [--n 32768] [--mature 60] [--zoom 150] [--html dist/tidemote.html] [--contacts 0|1]
+//   tools/gpu-node.sh tools/touchcheck.mjs [--n 32768] [--mature 60] [--zoom 150] [--html dist/silt.html] [--contacts 0|1]
 import { cliArgs, openPage } from './pagelab.mjs';
 import { SWAY_BYTES } from '../src/shaders.js';
 
 const SW = SWAY_BYTES / 4;
-const v = { n: 32768, mature: 60, zoom: 150, html: 'dist/tidemote.html', frames: 8, speed: 1, contacts: '', ...cliArgs() };
+const v = { n: 32768, mature: 60, zoom: 150, html: 'dist/silt.html', frames: 8, speed: 1, contacts: '', ...cliArgs() };
 const { page, close } = await openPage({ ...v, tmp: 'touch-' });
 const out = await page.evaluate(async ({ zoom, frames, speed, contacts, SW }) => {
-  const T = globalThis.__tidemote, e = T.eng, d = e.device, cam = T.cam;
+  const T = globalThis.__silt, e = T.eng, d = e.device, cam = T.cam;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const L = T.life();
   let top = null;

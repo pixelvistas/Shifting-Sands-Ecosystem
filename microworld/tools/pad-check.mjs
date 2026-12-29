@@ -5,14 +5,14 @@
 // left with focus moving by the d-pad and tabs by the bumpers, the Controls opened from the menu, the d-pad's time, a Deck's
 // glyphs, and a pad unplugged mid-pan letting go.
 //   npm run build && tools/gpu-node.sh tools/pad-check.mjs [--size 1280x800]
-//   (on Linux without a display: TIDEMOTE_VK=1 tools/capped.sh node tools/pad-check.mjs)
+//   (on Linux without a display: SILT_VK=1 tools/capped.sh node tools/pad-check.mjs)
 import { openPage, BTN } from './lib/inputpage.mjs';
 
 const at = process.argv.indexOf('--size');
 const [w, h] = at > 0 ? process.argv[at + 1].split('x').map(Number) : [1366, 768];
 const { page, check, done, T, pad, frames } = await openPage({ size: { width: w, height: h }, intro: true });
 const tag = `${w}×${h}`;
-const S = () => T(() => { const t = __tidemote, s = t.state, i = t.input; return { glyphs: i.mode.glyphs, pointer: i.mode.pointer, family: i.mode.family, ctx: i.padCtx(),
+const S = () => T(() => { const t = __silt, s = t.state, i = t.input; return { glyphs: i.mode.glyphs, pointer: i.mode.pointer, family: i.mode.family, ctx: i.padCtx(),
   live: document.body.classList.contains('live'), aim: !document.getElementById('aim').hidden, rose: i.rose.shown, x: t.cam.x, y: t.cam.y, zoomT: t.cam.zoomTarget,
   tool: t.hand.tool, held: !!t.hand.held, map: s.map, paused: s.paused, speed: s.speed, auto: t.director.active, ride: t.ride.state.on, sel: !!t.ride.sel(),
   u: Math.hypot(...t.ride.state.th.u), focus: document.activeElement?.closest('[data-nav-root]')?.id || null, active: document.activeElement?.id || document.activeElement?.dataset?.g || document.activeElement?.tagName, ...i.open() }; });
@@ -28,16 +28,16 @@ b = await S();
 check(`${tag} A on Begin begins the world`, b.live);
 check(`${tag} the hints and pointer follow the pad`, b.glyphs === 'pad' && b.pointer === 'pad' && b.family === 'xbox', JSON.stringify(b));
 await page.waitForTimeout(3000);
-await T(() => __tidemote.setSpeed(1));
+await T(() => __silt.setSpeed(1));
 b = await S(); check(`${tag} the reticle (or the loupe in hand) sits at the view's middle`, b.aim || b.tool === 'loupe', JSON.stringify({ aim: b.aim, tool: b.tool }));
 // the stick pans; the loupe, only the default tool, is put down for Pan (as a finger pans), and the reticle, wherever a
 // finger or the mouse left it, comes back to the middle
-const mid = await T(() => __tidemote.input.aim());
-await T(() => Object.assign(__tidemote.input.aimPt, { x: 120, y: 160, set: true }));
+const mid = await T(() => __silt.input.aim());
+await T(() => Object.assign(__silt.input.aimPt, { x: 120, y: 160, set: true }));
 let a = await S(); await pad.stick(1, 0); await page.waitForTimeout(500); await pad.stick(0, 0); b = await S();
 check(`${tag} the left stick pans`, b.x !== a.x, `${a.x.toFixed(2)} → ${b.x.toFixed(2)}`);
 check(`${tag} the stick puts the default loupe down: the reticle shows`, b.tool === 'none' && b.aim, JSON.stringify({ aim: b.aim, tool: b.tool }));
-const aimAt = await T(() => __tidemote.input.aim());
+const aimAt = await T(() => __silt.input.aim());
 check(`${tag} panning, the reticle comes back to the middle`, Math.hypot(aimAt[0] - mid[0], aimAt[1] - mid[1]) < 6, `${aimAt.map(Math.round)} vs ${mid.map(Math.round)}`);
 // the loupe chosen stays in hand under the stick
 await pad.press(BTN.LB); b = await S(); check(`${tag} LB tapped takes the loupe up`, b.tool === 'loupe', b.tool);
@@ -52,15 +52,15 @@ check(`${tag} LT zooms out`, b.zoomT < a.zoomT, `${a.zoomT.toFixed(2)} → ${b.z
 await pad.press(BTN.R3); b = await S(); check(`${tag} R3 resets the zoom`, b.zoomT === 1, String(b.zoomT));
 
 // A selects what is under the reticle
-const cell = await T(() => { const sps = [...__tidemote.life().reg.values()].filter((x) => x.alive && x.pop > 0).sort((p, q) => q.pop - p.pop); return sps[0]?.serial; });
-await T((s) => __tidemote.findMember(s), cell); await page.waitForTimeout(2500);
+const cell = await T(() => { const sps = [...__silt.life().reg.values()].filter((x) => x.alive && x.pop > 0).sort((p, q) => q.pop - p.pop); return sps[0]?.serial; });
+await T((s) => __silt.findMember(s), cell); await page.waitForTimeout(2500);
 await pad.press(BTN.W); // (found members are ridden: X gets off)
 b = await S(); check(`${tag} X gets off a ride`, !b.ride && b.sel, JSON.stringify({ ride: b.ride, sel: b.sel }));
 // (the world held still while the reticle is put on the cell, so it is still there when A is pressed)
-await T(() => { const t = __tidemote; t.state.paused = true; const s = t.ride.sel(); t.deselect(); return s && t.input.lookAt(s.disp[0], s.disp[1]); });
+await T(() => { const t = __silt; t.state.paused = true; const s = t.ride.sel(); t.deselect(); return s && t.input.lookAt(s.disp[0], s.disp[1]); });
 await frames(4);
 await pad.press(BTN.S); await page.waitForTimeout(800);
-await T(() => { __tidemote.state.paused = false; });
+await T(() => { __silt.state.paused = false; });
 b = await S(); check(`${tag} A selects the cell under the reticle`, b.sel && b.spec, JSON.stringify({ sel: b.sel, spec: b.spec }));
 
 // X rides; the stick steers; A hops; B gets off
@@ -127,7 +127,7 @@ if (b.lab) {
 
 // the cabinet: A on a card opens it, B closes it back to the Lab
 {
-  const kept = await T(async (s) => { const t = __tidemote; await t.saveCard(s, true); if (!t.lab.isOpen()) t.lab.toggle(); t.lab.open('cabinet'); return t.cabinet.cards.length; }, cell);
+  const kept = await T(async (s) => { const t = __silt; await t.saveCard(s, true); if (!t.lab.isOpen()) t.lab.toggle(); t.lab.open('cabinet'); return t.cabinet.cards.length; }, cell);
   await page.waitForTimeout(400);
   const mc = await T(() => { const el = document.querySelector('#lab .minicard'); el?.focus(); return !!el; });
   check(`${tag} the cabinet shows the card kept`, kept > 0 && mc, JSON.stringify({ kept, mc }));
@@ -137,7 +137,7 @@ if (b.lab) {
     await pad.press(BTN.E); await page.waitForTimeout(200); b = await S();
     check(`${tag} B closes the card, back in the Lab`, !b.card && b.lab, JSON.stringify({ card: b.card, lab: b.lab, focus: b.focus }));
   }
-  await T(() => { if (__tidemote.lab.isOpen()) __tidemote.lab.toggle(); document.activeElement?.blur(); });
+  await T(() => { if (__silt.lab.isOpen()) __silt.lab.toggle(); document.activeElement?.blur(); });
 }
 
 // View held is still the Lab (never the Controls), however slow the press
@@ -156,7 +156,7 @@ check(`${tag} its controller column draws the pad's buttons`, col.gl > 15 && col
 await pad.press(BTN.E); b = await S(); check(`${tag} B closes it, back to the menu`, !b.help && b.menu, JSON.stringify({ help: b.help, menu: b.menu }));
 if (b.menu) { await pad.press(BTN.E); b = await S(); }
 if (b.settings) { await pad.press(BTN.E); b = await S(); }
-if (b.lab !== lab0) await T(() => { __tidemote.lab.toggle(); document.activeElement?.blur(); });
+if (b.lab !== lab0) await T(() => { __silt.lab.toggle(); document.activeElement?.blur(); });
 
 // the d-pad's time and the auto camera (out of any panel the steps above left focus in: B leaves it)
 if ((await S()).ctx === 'panel') await pad.press(BTN.E);
@@ -164,7 +164,7 @@ a = await S(); await pad.press(BTN.DOWN); b = await S(); check(`${tag} d-pad ↓
 await pad.press(BTN.DOWN);
 await pad.press(BTN.RIGHT); b = await S(); check(`${tag} d-pad → goes faster`, b.speed > 1, String(b.speed));
 await pad.press(BTN.LEFT); await pad.press(BTN.LEFT); b = await S(); check(`${tag} d-pad ← goes slower`, b.speed < 1, String(b.speed));
-await T(() => __tidemote.setSpeed(1));
+await T(() => __silt.setSpeed(1));
 await pad.press(BTN.UP); b = await S(); check(`${tag} d-pad ↑ starts the auto camera`, b.auto);
 await pad.stick(-1, 0); await page.waitForTimeout(200); await pad.stick(0, 0); b = await S(); check(`${tag} the stick takes the camera back`, !b.auto);
 
@@ -182,7 +182,7 @@ b = await S(); check(`${tag} a key brings the keys' names back`, b.glyphs === 'k
 // a Deck's pad: its glyphs
 await pad.plug('Steam Deck (Vendor: 28de Product: 1205)');
 await pad.press(BTN.R3);
-await T(() => __tidemote.input.act('help'));
+await T(() => __silt.input.act('help'));
 const deck = await T(() => [...document.querySelectorAll('#help-keys .gl')].map((g) => g.textContent).join(' '));
 b = await S(); check(`${tag} a Steam Deck's pad draws the Deck's names`, b.family === 'deck' && /L1/.test(deck) && /R2/.test(deck), deck.slice(0, 80));
 await pad.press(BTN.E);

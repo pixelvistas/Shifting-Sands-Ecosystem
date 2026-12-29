@@ -1,15 +1,18 @@
 // The cabinet (docs/hand.md): every species card saved, in every world, kept in this browser beside the saved worlds,
 // and the genome a card carries so a species can leave its world: a versioned payload (TMG2, the genome's format
 // and length, the species' name and home water, whether its world was touched, the words, its body, a checksum) in
-// the card's PNG (a text chunk) and in its QR code (a link that opens Tidemote with the card). Pure but the store.
+// the card's PNG (a text chunk) and in its QR code (a link that opens SILT with the card). Pure but the store.
 import { G_WORDS } from './shaders.js';
 import { BODY_MAX } from './studio.js';
 import { SAVE_VERSION } from './worlds.js';
 import { tr } from './i18n.js';
+import { legacyMoved, LEGACY } from './legacy.js';
 
 // a card's link: its payload as digits, which a QR code holds in numeric mode (3.3 bits a digit, against 8 for a
 // base64 character in byte mode; qr.js), for a code of fewer, bigger modules a phone reads from further off.
-const CARD_URL = 'https://tidemote.com/#c=';
+// (SILT: the page's own address, never a site of SILT's; in the desktop app, its app:// page)
+const pageAddress = () => { try { const l = globalThis.location; return l && l.origin && l.origin !== 'null' ? `${l.origin}${l.pathname}` : ''; } catch { return ''; } };
+const CARD_URL_OF = () => `${pageAddress()}#c=`;
 // the genome's format: a card from a world whose genomes differ (another major, another length) is refused
 const FORMAT = +SAVE_VERSION.split('.')[0];
 const MAGIC = [0x54, 0x4d, 0x47, 0x32]; // TMG2
@@ -66,8 +69,8 @@ export function encodeCard({ words, name, home, touched = false, body = null }) 
 /** bytes -> { words, name, home, touched, body }, or throws with why it is refused. */
 export function decodeCard(b) {
   // i18n: why a species card (a PNG dropped on the page, or a link) was refused
-  if (b.length < 12 || MAGIC.some((m, i) => b[i] !== m)) throw new Error(tr('cabinet.error.not-card', 'This is not a Tidemote species card.'));
-  if (b[4] !== FORMAT || b[5] !== G_WORDS) throw new Error(b[4] > FORMAT ? tr('cabinet.error.newer', 'This card is from a newer Tidemote.') : tr('cabinet.error.older', 'This card is from an older Tidemote. The genomes from the older version cannot be read.'));
+  if (b.length < 12 || MAGIC.some((m, i) => b[i] !== m)) throw new Error(tr('cabinet.error.not-card', 'This is not a SILT species card.'));
+  if (b[4] !== FORMAT || b[5] !== G_WORDS) throw new Error(b[4] > FORMAT ? tr('cabinet.error.newer', 'This card is from a newer SILT.') : tr('cabinet.error.older', 'This card is from an older SILT. The genomes from the older version cannot be read.'));
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), dec = new TextDecoder();
   let o = 8 + b[7];
   const name = dec.decode(b.subarray(8, o));
@@ -103,7 +106,7 @@ function fromDigits(s) {
   return out;
 }
 /** A card's link (its QR code), and the payload read back from one (the page's #c=...), or null. */
-export const cardLink = (bytes) => CARD_URL + toDigits(bytes);
+export const cardLink = (bytes) => CARD_URL_OF() + toDigits(bytes);
 export const cardFromHash = (hash) => { const m = /#c=(\d+)/.exec(hash || ''); return m ? fromDigits(m[1]) : null; };
 
 // ---- a PNG's text chunk (tEXt), where a card's PNG keeps its payload
@@ -135,9 +138,9 @@ export function pngText(png, key) {
   }
   return null;
 }
-const PNG_KEY = 'tidemote-card';
+const PNG_KEY = 'silt-card';
 /** A card's payload from its PNG, or null. */
-export const cardFromPng = (png) => { const v = pngText(png, PNG_KEY); return v ? unb64(v) : null; };
+export const cardFromPng = (png) => { const v = pngText(png, PNG_KEY) || pngText(png, LEGACY.cardKey); return v ? unb64(v) : null; };
 // a card's PNG (bytes) with its payload (card bytes) in it
 export const cardIntoPng = (png, bytes) => pngWithText(png, PNG_KEY, b64(bytes));
 
@@ -155,12 +158,12 @@ export function filterCards(cards, { q = '', from = 'any', world = null, test = 
 /** The cabinet kept in this browser (IndexedDB): list(), put(card), remove(id). */
 export function createCabinetStore() {
   let db = null;
-  const open = () => (db ??= new Promise((res, rej) => {
-    const r = indexedDB.open('tidemote-cabinet', 1);
+  const open = () => (db ??= legacyMoved.then(() => new Promise((res, rej) => {
+    const r = indexedDB.open('silt-cabinet', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('cards', { keyPath: 'id' });
     r.onsuccess = () => res(r.result);
     r.onerror = () => { db = null; rej(r.error); };
-  }));
+  })));
   const tx = async (mode, fn) => {
     const t = (await open()).transaction(['cards'], mode), out = fn(t.objectStore('cards'));
     return new Promise((res, rej) => { t.oncomplete = () => res(out?.result); t.onerror = t.onabort = () => rej(t.error || new Error(tr('cabinet.error.store', 'The browser could not save the card (storage may be full or blocked).'))); });

@@ -15,18 +15,18 @@ export const SIZES = { phone: { viewport: { width: 390, height: 844 }, deviceSca
 export async function openPage({ size, html, n = 16384, init = null, initArg = null }) {
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(html).pipe(res); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const prof = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'tidemote-film-'));
+  const prof = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'silt-film-'));
   const ctx = await chromium.launchPersistentContext(prof, { ...launchOptions({ args: ['--enable-unsafe-webgpu'] }), ...SIZES[size], acceptDownloads: true });
   await ctx.addInitScript((mc) => {
     window.__MC_MAX = mc;
-    if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('tidemote.sound', JSON.stringify({ on: false })); }
+    if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('silt.sound', JSON.stringify({ on: false })); }
   }, n);
   if (init) await ctx.addInitScript(init, initArg);
   if (vk) await ctx.addInitScript(retryAdapter);
   const page = ctx.pages()[0] || await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250, timeout: 180000 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250, timeout: 180000 });
   if (vk) await page.keyboard.press('Shift'); // headless, the intro waits for a key
   await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250, timeout: 120000 });
   return { page, prof, errs, close: async () => { await ctx.close(); server.close(); fs.rmSync(prof, { recursive: true, force: true }); } };

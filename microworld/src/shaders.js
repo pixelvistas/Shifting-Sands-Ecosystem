@@ -1,4 +1,4 @@
-// WGSL for the Tidemote biosphere.
+// WGSL for the SILT biosphere.
 // Kinds: 0 silt, 1 (unused: once glint), 2 husk, 3 stone, 4 framboid, 5..1023 living genomes.
 // Each living genome has up to three cell roles with their own signatures.
 
@@ -617,7 +617,7 @@ export const EDGE_SWAY_W = [0.7, 0.45, 1.3];
 // passes that only show or hear the world (COMMON) with the defaults, as they read the heat (shownThermal).
 const commonWGSL = (K) => /* wgsl */ `
 // SILT: every species is drawn as one of the catalogue's organisms at every level of detail (src/silt/organisms.js):
-// none of Tidemote's appendages between cells (bridges, pads, strands, jelly hulls) is drawn, only a spoked star's
+// none of SILT's appendages between cells (bridges, pads, strands, jelly hulls) is drawn, only a spoked star's
 // glass threads
 const SILT_ORGS = true;
 // SILT: no species grows as a tree (the filament is not in the catalogue, docs/ORGANISMS.md): the tree bit of a
@@ -1966,10 +1966,10 @@ struct Sim {
   edgePh: vec4f,
   // x: how many times the clock has wrapped (modulo 2^32; beatFold)
   wraps: vec4u,
-  // SILT's copepods: each one's mouth (xy), its reach (z; 0: none) and how far it senses prey (w); zero in Tidemote
+  // SILT's copepods: each one's mouth (xy), its reach (z; 0: none) and how far it senses prey (w); zero in SILT
   pods: array<vec4f, ${POD_MAX}>,
   // SILT's hands touching the sand: each one's Touch rod, its center and where it was when the world last stepped, and
-  // its radius (siltRodR, four a word; 0: none); zero in Tidemote
+  // its radius (siltRodR, four a word; 0: none); zero in SILT
   siltRods: array<vec4f, ${SILT_RODS}>,
   siltRodR: array<vec4f, ${SILT_RODS / 4}>,
   // SILT's hovering hands' shades: each one's center, radius and the share of the light it takes (0: none)
@@ -2994,7 +2994,7 @@ fn huskForm(kind: u32) -> u32 {
   return siltOrgOfG(kind, thread) + 1u;
 }
 // (only a cell that died under shade: the light at pos, smoothed over SHADE_TAU s, below half of full light; every
-// other death leaves Tidemote's husk, form 0)
+// other death leaves SILT's husk, form 0)
 // (the hands' shade at pos smoothed over SHADE_TAU s: 0 in full light, up to SHADE_MOST_SIM under a full shade held)
 fn shadeDark(pos: vec2f) -> f32 {
   if (IDLE_HAND) { return 0.0; }
@@ -7302,20 +7302,20 @@ fn huskTone(h0: vec3f, r: f32) -> vec3f {
   let pale = vec3f(0.62, 0.56, 0.47) * (l / 0.5617);
   return mix(h, pale, 0.25 + 0.65 * r) * (1.0 - 0.6 * r) * view.matterGain * 1.1;
 }
-// (Tidemote's husk, form 0: its cell's colour browned, as bright as the energy it holds; a catalogue dead form, the
+// (SILT's husk, form 0: its cell's colour browned, as bright as the energy it holds; a catalogue dead form, the
 // mark of a death under shade: huskTone)
 fn huskCol(p: Particle) -> vec3f {
   let h = unpack4x8unorm(p.col).rgb;
   if (huskFormOf(p.info) == 0u) { return mix(h * 0.6, vec3f(0.42, 0.28, 0.16), 0.55) * (0.25 + p.energy * 0.6) * view.matterGain * 1.4; }
   return huskTone(h, huskRot(p));
 }
-// a husk eaten or gone to silt, its colour as it goes (Tidemote's: browned, at 0.55)
+// a husk eaten or gone to silt, its colour as it goes (SILT's: browned, at 0.55)
 fn huskGoneCol(p: Particle) -> vec3f {
   let h = unpack4x8unorm(p.col).rgb;
   if (huskFormOf(p.info) == 0u) { return mix(h * 0.6, vec3f(0.42, 0.28, 0.16), 0.55) * 0.55 * view.matterGain * 1.4; }
   return huskTone(h, 0.85);
 }
-// a husk's size by its dead form (Tidemote's husk, form 0, 0.62): the glass shells and skeletons keep their size, the soft bodies shrink (its quad
+// a husk's size by its dead form (SILT's husk, form 0, 0.62): the glass shells and skeletons keep their size, the soft bodies shrink (its quad
 // 1 / SILT_HUSK_PAD larger than the form, so drifting fragments stay inside it)
 fn huskSize(info: u32) -> f32 {
   switch (huskFormOf(info)) {
@@ -9592,7 +9592,7 @@ fn matterColor(i: PO, p: Particle, far: f32) -> vec4f {
     let edge = polygonRadius(a, sides, 0.08) * select(1.0, 1.0 + 0.12 * sin(a * 2.0 + seed * 9.0) + 0.06 * sin(a * 5.0 + seed * 17.0), p.kind == SILT);
     let body = 1.0 - smoothstep(edge - aa, edge + aa, r);
     if ((i.shape & 255u) == 12u) {
-      // (SILT: a death under shade, its organism's dead form, siltHuskColor; any other husk, and dung, Tidemote's)
+      // (SILT: a death under shade, its organism's dead form, siltHuskColor; any other husk, and dung, SILT's)
       let form = select(huskFormOf(p.info), 0u, (p.info & 15u) == 11u);
       if (form == 0u) {
         let husk = huskLight(v, seed, aa, i.geom.zw);
@@ -9644,7 +9644,7 @@ fn matterColor(i: PO, p: Particle, far: f32) -> vec4f {
 }
 
 // ---- Bonds (docs/look.md, Bonds). Each species' bonds are drawn as one of eight kinds, after what holds real colonies
-// together (the micrographs and what to aim for in each: ~/.cache/tidemote-refs/bonds/README.md). In darkfield whatever
+// together (the micrographs and what to aim for in each: ~/.cache/silt-refs/bonds/README.md). In darkfield whatever
 // joins two cells is flush with them (a shared wall) or far fainter than they are, and colorless (glass glows a cool
 // blue-white); only the streaming net glows in the cells' own color. A visual choice alone: the bonds' physics is the
 // same whatever they are drawn as. Each kind keeps its own functions (bondFarX for the far line, bondAnchorX for where

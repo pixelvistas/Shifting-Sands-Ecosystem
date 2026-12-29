@@ -13,7 +13,7 @@ import { openPage, aim } from './pagelab.mjs';
 import { loadBinWorld, unpackWorld } from './lib/world.mjs';
 import { P_BYTES, FIRST_LIFE, CYST, DEFAULT_K } from '../src/shaders.js';
 import { readGenome, growPlan, sheathOf, pierceOf } from '../src/genome.js';
-const v = { world: 'runs/perf/worlds/jelly1m.bin', n: 1048576, out: 'runs/jelly/film/needle', zoom: 250, secs: 14, html: 'dist/tidemote.html',
+const v = { world: 'runs/perf/worlds/jelly1m.bin', n: 1048576, out: 'runs/jelly/film/needle', zoom: 250, secs: 14, html: 'dist/silt.html',
   k: '{"lowEras":0,"eventPlan":"none@1000000000"}', ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
 const K = { ...DEFAULT_K, ...JSON.parse(v.k) };
@@ -91,19 +91,19 @@ console.log(`spot: ${best.j} jelly cells round it, ${best.p} piercers near, at $
 // (the render held at full scale: left to adapt, a busy GPU drew the film blurred)
 const { page, close } = await openPage({ ...v, mature: 1, tmp: 'needle-', prefs: { scale: 1, density: 1, adapt: false, fps: 'auto' } });
 await loadBinWorld(page, `data:application/octet-stream;base64,${fs.readFileSync(v.world).toString('base64')}`);
-await page.evaluate(() => { const T = globalThis.__tidemote; T.setSpeed(0); T.look.set({ grain: 0 }, 1); });
+await page.evaluate(() => { const T = globalThis.__silt; T.setSpeed(0); T.look.set({ grain: 0 }, 1); });
 await aim(page, [best.x, best.y], +v.zoom);
 await page.waitForTimeout(1500);
 const vp = await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), cxp = vp.width / 2, cyp = vp.height / 2;
 const shots = [];
 const shot = async (f, label) => { const file = `f${String(f).padStart(2, '0')}.png`; await page.screenshot({ path: path.join(v.out, file) }); shots.push({ file: path.join(v.out, file), label }); };
-const run = (dt) => page.evaluate(async (dt) => { const T = globalThis.__tidemote, t0 = T.eng.simTime; T.setSpeed(1); while (T.eng.simTime < t0 + dt) await new Promise((r) => setTimeout(r, 15)); T.setSpeed(0); }, dt);
+const run = (dt) => page.evaluate(async (dt) => { const T = globalThis.__silt, t0 = T.eng.simTime; T.setSpeed(1); while (T.eng.simTime < t0 + dt) await new Promise((r) => setTimeout(r, 15)); T.setSpeed(0); }, dt);
 if (v.video) {
   // the stroke over its first 1.5 s, the world stepped a frame at a time, then on to --video seconds
   const fps = +(v.fps || 15), n = Math.round(+v.video * fps), strokeN = Math.round((v.poke ? 0.3 : 1.5) * fps);
-  const step = (dt) => page.evaluate(async (dt) => { const T = globalThis.__tidemote, t0 = T.eng.simTime; T.setSpeed(1); while (T.eng.simTime < t0 + dt - 1e-4) await new Promise((r) => setTimeout(r, 4)); T.setSpeed(0); }, dt);
+  const step = (dt) => page.evaluate(async (dt) => { const T = globalThis.__silt, t0 = T.eng.simTime; T.setSpeed(1); while (T.eng.simTime < t0 + dt - 1e-4) await new Promise((r) => setTimeout(r, 4)); T.setSpeed(0); }, dt);
   for (let f = 0; f < Math.round(0.5 * fps); f++) { await step(1 / fps); await page.screenshot({ path: path.join(v.out, `v${String(f).padStart(4, '0')}.png`) }); }
-  if (!v.piercers) await page.evaluate(() => globalThis.__tidemote.hand.set('needle'));
+  if (!v.piercers) await page.evaluate(() => globalThis.__silt.hand.set('needle'));
   let a = [cxp - 300, cyp - 140], b = [cxp + 260, cyp + 120];
   // (a prick: the needle down on the edge cell, still, for a few frames)
   if (poke) { a = [cxp + (poke.ex - poke.x) * +v.zoom, cyp + (poke.ey - poke.y) * +v.zoom]; b = a; }
@@ -112,13 +112,13 @@ if (v.video) {
   for (let f = Math.round(0.5 * fps); f < n; f++) {
     const k = f - Math.round(0.5 * fps);
     if (!v.piercers && k <= strokeN) await page.mouse.move(a[0] + (b[0] - a[0]) * k / strokeN, a[1] + (b[1] - a[1]) * k / strokeN);
-    if (!v.piercers && k === strokeN) { await page.mouse.up(); await page.evaluate(() => globalThis.__tidemote.hand.set('none')); await page.mouse.move(5, 5); }
+    if (!v.piercers && k === strokeN) { await page.mouse.up(); await page.evaluate(() => globalThis.__silt.hand.set('none')); await page.mouse.move(5, 5); }
     await step(1 / fps);
     // (after the prick the camera follows the body, by the cell nearest its middle, as the water carries it)
     // (--fixed 1: the torn and pierced cells near, and how fast the torn ones go, against the cells about them, each second)
     if (poke && v.fixed && k > strokeN && k % Math.round(fps / 2) === 0) {
       const st = await page.evaluate(async (at) => {
-        const res = await globalThis.__tidemote.eng.requestPick(at, 3, 0xffffffff, { maxOut: 20000, raw: true });
+        const res = await globalThis.__silt.eng.requestPick(at, 3, 0xffffffff, { maxOut: 20000, raw: true });
         const { u32, f32, count } = res.raw;
         let torn = 0, pierced = 0, vT = 0, vO = 0, nO = 0, gen = 0;
         for (let i = 0; i < count; i++) {
@@ -133,7 +133,7 @@ if (v.video) {
     // (--fixed 1: the camera held where it was)
     if (poke && !v.fixed && k > strokeN) {
       const now = await page.evaluate(async ([id, at]) => {
-        const res = await globalThis.__tidemote.eng.requestPick(at, 3, 0xffffffff, { maxOut: 20000, raw: true });
+        const res = await globalThis.__silt.eng.requestPick(at, 3, 0xffffffff, { maxOut: 20000, raw: true });
         const { u32, f32, count } = res.raw;
         // (and how many cells near are torn and pierced, for the log)
         // (the camera on the pierced cells' middle, where the holes are, else on the body's middle cell)
@@ -158,13 +158,13 @@ if (v.video) {
   process.exit(0);
 }
 await shot(0, 'before');
-await page.evaluate(() => globalThis.__tidemote.hand.set('needle'));
+await page.evaluate(() => globalThis.__silt.hand.set('needle'));
 await page.mouse.move(cxp - 260, cyp - 120);
-await page.evaluate(() => globalThis.__tidemote.setSpeed(1));
+await page.evaluate(() => globalThis.__silt.setSpeed(1));
 await page.mouse.down();
 for (let s = 0; s <= 40; s++) { await page.mouse.move(cxp - 260 + 13 * s, cyp - 120 + 6 * s); await page.waitForTimeout(40); }
 await page.mouse.up();
-await page.evaluate(() => { const T = globalThis.__tidemote; T.setSpeed(0); T.hand.set('none'); });
+await page.evaluate(() => { const T = globalThis.__silt; T.setSpeed(0); T.hand.set('none'); });
 await page.mouse.move(5, 5);
 await shot(1, 'just after the stroke');
 for (let f = 2; f <= +v.secs; f++) { await run(+(v.step || 1)); await page.waitForTimeout(150); await shot(f, `${(f - 1) * +(v.step || 1)} s after`); }

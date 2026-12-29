@@ -1,4 +1,4 @@
-// "Abyssal Bloom" — Tidemote Promo Soundtrack.
+// "Abyssal Bloom" — SILT Promo Soundtrack.
 // Complete story arc in ~2:30:
 //   abyss (C# Aeolian) -> spark -> swarm -> tempest (92->142 BPM) -> peak (142 BPM)
 //   -> study (microscope/UI break lifting from minor toward major) -> rebirth (radiant E Lydian) -> outro.
@@ -108,7 +108,7 @@ export function makeSong(d2m) {
               inst('pad', ts + s16 * 4, 'glass', note(9, 1), 0.13, bar * 1.6, { pan: i % 4 === 0 ? 0.5 : -0.5, bright: 0.75, atk: 0.45 });
             }
           }
-          // Tidemote micro-events woven into the narrative
+          // SILT micro-events woven into the narrative
           if (nm === 'spark' && i % 2 === 1) wake(ts + s16 * 6, -0.72, 0.68, 2, 0.12, 12.5);
           if (nm === 'swarm' && i === 3) play('fx', ts + s16 * 4, 'crumble', { freq: midicps(note(0, 1)), amp: 0.11, framboid: 1, pan: -0.45, rev: 0.48 });
           if (nm === 'tempest' && i % 2 === 1) {

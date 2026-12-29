@@ -10,7 +10,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { cliArgs, openPage, aim } from './pagelab.mjs';
 
-const v = { clip: 0, clipspeed: 1, out: 'runs/shots/x', k: '{}', n: 262144, mature: 120, eval: '', times: '0', speed: 8, zoom: 'fit', at: '', frames: 1, w: 1280, h: 800, html: 'dist/tidemote.html', ...cliArgs() };
+const v = { clip: 0, clipspeed: 1, out: 'runs/shots/x', k: '{}', n: 262144, mature: 120, eval: '', times: '0', speed: 8, zoom: 'fit', at: '', frames: 1, w: 1280, h: 800, html: 'dist/silt.html', ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
 const { ctx, page, simTime, setSpeed, runTo, evalCode, close } = await openPage({ ...v, tmp: 'shot-' });
 if (v.eval) console.log('eval:', JSON.stringify(await evalCode(v.eval)));

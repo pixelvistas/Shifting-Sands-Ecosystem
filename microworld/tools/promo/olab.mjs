@@ -29,7 +29,7 @@ function buildOf(html) {
   return main === 'main' ? `main ${sha}` : `unmerged ${sha || '?'}`;
 }
 
-export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = '{}', n = 0, mature = 300, out = MEDIA + '/o1', ui = false, scale = 2, crf = 10, vw = 1920, vh = 1080, track = [], hevc = false, world = {} }) {
+export async function openOffline({ html = 'dist/silt.html', notes = 0, k = '{}', n = 0, mature = 300, out = MEDIA + '/o1', ui = false, scale = 2, crf = 10, vw = 1920, vh = 1080, track = [], hevc = false, world = {} }) {
   fs.mkdirSync(winPath(out), { recursive: true });
   const file = path.resolve(html);
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(file).pipe(res); });
@@ -51,7 +51,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
     // once the world is grown (window.__fast), every frame, stepped or natural, runs as if the GPU kept up: else between
     // shots the page re-measures the real 4K cost and caps the speed, turning a chosen speed into Max
     const hold = () => {
-      const T = globalThis.__tidemote; if (!window.__fast || !T) return;
+      const T = globalThis.__silt; if (!window.__fast || !T) return;
       const p = T.perf;
       p.slow = 1; p.lastAdjust = performance.now(); p.frameDt.length = 0; p.stepCredit = 1e9; p.worldAt = -1e9;
       p.rafMs = 1000 / 60; p.rafLonger = 0; p.simS = 0.001; p.stepMs = 0.001; p.renderR = 0.01; p.presentR = 0.01; p.ticksAt = -1e9;
@@ -77,8 +77,8 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
   await page.addInitScript((view) => {
     if (!sessionStorage.getItem('tm-init')) {
       sessionStorage.setItem('tm-init', '1');
-      localStorage.setItem('tidemote.view', JSON.stringify(view));
-      localStorage.setItem('tidemote.sound', JSON.stringify({ on: true, volume: 0 }));
+      localStorage.setItem('silt.view', JSON.stringify(view));
+      localStorage.setItem('silt.sound', JSON.stringify({ on: true, volume: 0 }));
     }
     globalThis.__snd = [];
     const post = MessagePort.prototype.postMessage;
@@ -86,7 +86,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
       if (m && (m.type === 'listen' || m.type === 'slots' || m.type === 'world')) {
         const c = { ...m }; if (c.ev) c.ev = Array.from(c.ev, (x) => Math.round(x * 1e4) / 1e4);
         if (c.slots) c.slots = c.slots.map((s) => ({ ...s }));
-        globalThis.__snd.push({ wall: performance.now(), sim: globalThis.__tidemote?.eng.simTime ?? 0, msg: c });
+        globalThis.__snd.push({ wall: performance.now(), sim: globalThis.__silt?.eng.simTime ?? 0, msg: c });
         if (globalThis.__snd.length > 20000) globalThis.__snd.splice(0, 10000);
       }
       return post.call(this, m, tr);
@@ -116,17 +116,17 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
     });
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/#k=${encodeURIComponent(k)}`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
   await page.keyboard.press('Shift');
   await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
   await page.mouse.move(vw / 2, vh / 2); await page.mouse.wheel(0, 100); await page.mouse.move(vw - 1, 1);
   // clean shots: nothing but the world
   if (!ui) await page.addStyleTag({ content: 'body > *:not(#stage){display:none!important}' });
-  await page.evaluate((ui) => { const T = globalThis.__tidemote; T.setScale(1); T.setEffects('high'); T.hand.set('none'); if (!ui) { T.state.hud = false; T.state.loupe = false; } T.eng.survey = { every: 45 }; }, ui);
+  await page.evaluate((ui) => { const T = globalThis.__silt; T.setScale(1); T.setEffects('high'); T.hand.set('none'); if (!ui) { T.state.hud = false; T.state.loupe = false; } T.eng.survey = { every: 45 }; }, ui);
   const T = (f, a) => page.evaluate(f, a);
-  const simTime = () => T(() => globalThis.__tidemote.eng.simTime);
-  const setSpeed = (s) => T((s) => { window.__speed = s === Infinity ? null : s; globalThis.__tidemote.setSpeed(s); }, s);
-  const evalCode = (code) => T((code) => { const T = globalThis.__tidemote; return eval(code); }, code);
+  const simTime = () => T(() => globalThis.__silt.eng.simTime);
+  const setSpeed = (s) => T((s) => { window.__speed = s === Infinity ? null : s; globalThis.__silt.setSpeed(s); }, s);
+  const evalCode = (code) => T((code) => { const T = globalThis.__silt; return eval(code); }, code);
   // natural time (between shots): the clock runs on its own
   let paused = false, ms = 0;
   let tBase = 0;
@@ -152,7 +152,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
     // 2nd-4th frame at 4K), fast speeds' step budget (from measured GPU time) and their drawing the world only every
     // few frames are held off
     const cam = await T(([exact, track]) => {
-      const T = globalThis.__tidemote;
+      const T = globalThis.__silt;
       // a 60 Hz display, and a GPU that keeps up (tiny step and draw costs): every speed runs in 1/60 s ticks, all
       // of them each frame, the world drawn every frame
       window.__hold();
@@ -164,16 +164,16 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
       return [...c, ran, rects];
     }, [exact, track]);
     camLog.push(cam);
-    await within(T(() => Promise.race([globalThis.__tidemote.eng.device.queue.onSubmittedWorkDone(), new Promise((r) => setTimeout(r, 5000))])), 20, 'gpu');
+    await within(T(() => Promise.race([globalThis.__silt.eng.device.queue.onSubmittedWorkDone(), new Promise((r) => setTimeout(r, 5000))])), 20, 'gpu');
   };
   const cdp = await ctx.newCDPSession(page);
-  const stats = () => T(() => { const T = globalThis.__tidemote; return { count: T.eng.count, scale: T.renderScale(), sim: +T.eng.simTime.toFixed(2) }; });
+  const stats = () => T(() => { const T = globalThis.__silt; return { count: T.eng.count, scale: T.renderScale(), sim: +T.eng.simTime.toFixed(2) }; });
   await setSpeed(Infinity);
   while (await simTime() < +mature) await page.waitForTimeout(500);
   await setSpeed(1);
   await T(() => { window.__fast = true; });
   await page.waitForTimeout(2000);
-  fs.writeFileSync(winPath(`${out}/world.json`), JSON.stringify({ climate: await T(() => globalThis.__tidemote.climate().name), count: await T(() => globalThis.__tidemote.eng.count), mature: +mature, ui, build: buildOf(html), ...world }));
+  fs.writeFileSync(winPath(`${out}/world.json`), JSON.stringify({ climate: await T(() => globalThis.__silt.climate().name), count: await T(() => globalThis.__silt.eng.count), mature: +mature, ui, build: buildOf(html), ...world }));
   /**
    * Render a shot: `pre` frames stepped unrecorded (trails building, the camera settling), then `frames` recorded;
    * `each(f)` runs before every frame (camera moves, speed ramps, UI actions). Writes NAME.mp4 and NAME.json
@@ -184,7 +184,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
     if (setup) await setup();
     for (let k = 0; k < 4 && (await menuOpen()); k++) { console.log('[shot] the game menu was open: closed'); await page.keyboard.press('Escape'); await wait(0.2); }
     await freeze();
-    await T(() => { const T = globalThis.__tidemote; T.sound.reset(T.climate().music); });
+    await T(() => { const T = globalThis.__silt; T.sound.reset(T.climate().music); });
     for (let f = 0; f < pre; f++) { if (each) await each(f - pre); await step(); }
     await T(() => { globalThis.__snd.length = 0; });
     camLog.length = 0;
@@ -203,7 +203,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
     const snd = await T(() => globalThis.__snd.splice(0));
     const t1 = await T(() => performance.now()), s1 = await stats();
     await done;
-    const world = await T(() => { const T = globalThis.__tidemote, c = T.climate(); return { climate: c.name, era: c.history?.at(-1)?.name, event: c.event ? { type: c.event.type, age: +(T.eng.simTime - (c.event.t0 ?? c.event.at ?? T.eng.simTime)).toFixed(1) } : null, season: T.eng.season, species: T.life().reg?.size }; }).catch(() => ({}));
+    const world = await T(() => { const T = globalThis.__silt, c = T.climate(); return { climate: c.name, era: c.history?.at(-1)?.name, event: c.event ? { type: c.event.type, age: +(T.eng.simTime - (c.event.t0 ?? c.event.at ?? T.eng.simTime)).toFixed(1) } : null, season: T.eng.season, species: T.life().reg?.size }; }).catch(() => ({}));
     fs.writeFileSync(winPath(`${out}/${name}.json`), JSON.stringify({ meta, world, t0, t1, fps: 60, frames, vw: +vw, vh: +vh, scale: +scale, sim0, sim1: await simTime(), stats: [s0, s1], cam: camLog.slice(-frames), snd }));
     await natural(); // time flows between shots (picks and readbacks happen in frames)
     console.log(`[shot] ${name} ${frames} frames (+${pre}) in ${((Date.now() - wallStart) / 1000).toFixed(0)} s, sim ${sim0.toFixed(1)}→${s1.sim}, n ${s1.count}`);
@@ -213,7 +213,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
   /** n spots (world units) at the director's most interesting tiles for `key` (kills, births, bodies, diverse, dense,
    * swift, total), a few tiles apart, each a little off the tile's centre; random ones if there are too few. */
   const spots = (n, key = 'total') => T(([n, key]) => {
-    const T = globalThis.__tidemote, I = T.director.interest, g = T.eng.grid;
+    const T = globalThis.__silt, I = T.director.interest, g = T.eng.grid;
     if (!I.n) return Array.from({ length: n }, () => [Math.random() * g[0], Math.random() * g[1]]);
     const p = I.parts(), sc = p[key] || p.total, idx = [...sc.keys()].sort((a, b) => sc[b] - sc[a]), out = [];
     for (const i of idx) {
@@ -227,7 +227,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
   /** How good a view at spot s and zoom z will look: the share of a 10x6 grid holding life (its middle counting
    * double), with at least `cells` living cells and eight species for full marks. */
   const rate = (s, z, cells = 80) => T(async ([s, z, cells]) => {
-    const T = globalThis.__tidemote, hw = innerWidth / 2 / z, hh = innerHeight / 2 / z;
+    const T = globalThis.__silt, hw = innerWidth / 2 / z, hh = innerHeight / 2 / z;
     const res = await T.eng.requestPick(s, Math.hypot(hw, hh), 0xffffffff, { maxOut: 1e6 });
     if (!res) return 0;
     const W = T.eng.grid[0], H = T.eng.grid[1], wrap = (d, L) => d - L * Math.round(d / L);
@@ -254,7 +254,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
   };
   /** The living cells in view, in css px: id, kind, x, y, speed. */
   const cellsInView = () => T(async () => {
-    const T = globalThis.__tidemote, c = [T.cam.x, T.cam.y], fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]), z = T.cam.zoom * fit;
+    const T = globalThis.__silt, c = [T.cam.x, T.cam.y], fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]), z = T.cam.zoom * fit;
     const res = await T.eng.requestPick(c, Math.hypot(innerWidth, innerHeight) / 2 / z, 0xffffffff, { maxOut: 1e6 });
     if (!res) return [];
     return res.entries.filter((e) => e.kind >= 5).map((e) => ({ id: e.id, x: innerWidth / 2 + (e.x - c[0]) * z, y: innerHeight / 2 + (e.y - c[1]) * z, kind: e.kind, sp: Math.hypot(e.vx, e.vy) }))
@@ -262,7 +262,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
   });
   // Escape n times to close what is open (panels, the selection), never leaving the game menu up: Escape with nothing
   // left to close opens it (2026-11), so a press that opens it is answered by one that closes it
-  const menuOpen = () => T(() => !!globalThis.__tidemote.input?.open().menu).catch(() => false);
+  const menuOpen = () => T(() => !!globalThis.__silt.input?.open().menu).catch(() => false);
   const esc = async (n = 3) => {
     for (let i = 0; i < n; i++) { if (await menuOpen()) break; await page.keyboard.press('Escape'); await wait(0.15); }
     for (let k = 0; k < 4 && (await menuOpen()); k++) { await page.keyboard.press('Escape'); await wait(0.2); }
@@ -272,7 +272,7 @@ export async function openOffline({ html = 'dist/tidemote.html', notes = 0, k = 
   /** Nothing open, nothing in hand, no auto camera, no notes: the page as a still subject. */
   const calm = async () => {
     await esc(); await lab(false);
-    await T(() => { const t = globalThis.__tidemote; t.state.loupe = false; t.hand.set('none'); t.state.auto = false; if (t.director.active) t.director.stop?.(); t.state.notes = 0; });
+    await T(() => { const t = globalThis.__silt; t.state.loupe = false; t.hand.set('none'); t.state.auto = false; if (t.director.active) t.director.stop?.(); t.state.notes = 0; });
   };
   /** The pointer moved eased from `from` to `to` over frames f0 to f0 + n (a shot's actions), or along points `pts`. */
   const glide = (f0, n, from, to) => Array.from({ length: n }, (_, i) => { const e = ease((i + 1) / n); return [f0 + i, () => page.mouse.move(from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e)]; });

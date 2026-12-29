@@ -3,7 +3,7 @@
 // on identical input; --dump writes the particles after one step, --against compares with a dump.
 //
 //   tools/gpu-node.sh tools/perf/stepbench.mjs --world runs/perf/worlds/w1m.bin --reps 30
-//   tools/gpu-node.sh tools/perf/stepbench.mjs --world ... --src ../tidemote-wt/base/src   # another tree's engine
+//   tools/gpu-node.sh tools/perf/stepbench.mjs --world ... --src ../silt-wt/base/src   # another tree's engine
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';

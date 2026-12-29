@@ -80,7 +80,7 @@ window.portraits = async ({ N, SEC, SIZE, SEED, VIEWS, genomes }) => {
  */
 export async function portraits(genomes, { n = 8192, seconds = 40, size = 256, seed = 5, views = [1.4, 4] } = {}) {
   const bundle = await build({ stdin: { contents: entry, resolveDir: root }, bundle: true, write: false, format: 'iife', target: 'es2022' });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidemote-portraits-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'silt-portraits-'));
   fs.writeFileSync(path.join(dir, 'i.html'), '<!doctype html><meta charset="utf-8"><title>portraits</title>');
   const browser = await chromium.launch(launchOptions({ browser: 'chromium', vk: false, args: ['--enable-unsafe-webgpu'] }));
   try {

@@ -34,7 +34,7 @@ test('a damaged card, another kind of file, or another format is refused', () =>
   const b = encodeCard({ words, name: 'A', home: 'B' });
   const bad = b.slice(); bad[20] ^= 1;
   assert.throws(() => decodeCard(bad), /damaged/);
-  assert.throws(() => decodeCard(new Uint8Array(40)), /not a Tidemote/);
+  assert.throws(() => decodeCard(new Uint8Array(40)), /not a SILT/);
   const old = b.slice(); old[4] = 1;
   assert.throws(() => decodeCard(old), /older/);
 });
@@ -42,7 +42,7 @@ test('a damaged card, another kind of file, or another format is refused', () =>
 test('its link and its PNG text chunk give it back', () => {
   const b = encodeCard({ words, name: 'Vorath iss', home: 'Salt Reach' });
   const link = cardLink(b);
-  assert.match(link, /^https:\/\/tidemote\.com\/#c=\d+$/);
+  assert.match(link, /^https:\/\/silt\.com\/#c=\d+$/);
   assert.deepEqual(decodeCard(cardFromHash(new URL(link).hash)).words, words);
   // digits that hold no whole bytes are no card
   assert.equal(cardFromHash('#c=1234'), null);

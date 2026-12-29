@@ -2,7 +2,7 @@
 // frames: a frost grown in the built page (Windows Chrome on the GPU), stopped as it freezes, as it holds and as it
 // thaws, each moment photographed at fit, 80, 150 and 300 pixels a unit at its front and deep in the ice with each
 // shader swapped in (Engine.hotComposite), the draws' real time frozen; then each pair's SSIM and pixel difference.
-//   tools/gpu-node.sh tools/icelook.mjs --out runs/ice/look --a A.wgsl --b B.wgsl [--n 65536] [--html dist/tidemote.html]
+//   tools/gpu-node.sh tools/icelook.mjs --out runs/ice/look --a A.wgsl --b B.wgsl [--n 65536] [--html dist/silt.html]
 //   [--tuneb '{"ice":0}'] (the tuner's knobs pinned for b's shots: there the ice at half resolution)
 // A.wgsl, B.wgsl: composite shaders (`node tools/looklab.mjs --dump FILE` writes the current POST_WGSL). Prints a line a
 // shot and writes OUT/NAME-a.png, NAME-b.png, NAME-d.png (the difference, x8) and OUT/look.json.
@@ -17,21 +17,21 @@ const w = +(a.w || 1280), h = +(a.h || 800);
 // a frost from 10 s: cooling to 100, freezing to 160, held to 220, thawing to 320
 const k = JSON.stringify({ lowEras: 0, eventPlan: 'frost@10', frostGrow: [60, 60], frostHold: [60, 60], frostThaw: [100, 100], frostMax: [0.85, 0.85], ...JSON.parse(a.k || '{}') });
 const moments = (a.moments || 'grow:140,hold:210,thaw:262').split(',').map((s) => s.split(':')).map(([n, t]) => [n, +t]);
-const pg = await openPage({ html: a.html || 'dist/tidemote.html', n: +(a.n || 65536), w, h, k, mature: moments[0][1] - 40 });
+const pg = await openPage({ html: a.html || 'dist/silt.html', n: +(a.n || 65536), w, h, k, mature: moments[0][1] - 40 });
 const { page } = pg;
 await page.addStyleTag({ content: '#overlay{display:none!important}' });
 const code = { a: fs.readFileSync(a.a, 'utf8'), b: fs.readFileSync(a.b, 'utf8') };
 const hold = (on) => page.evaluate((on) => {
-  const e = globalThis.__tidemote.eng;
+  const e = globalThis.__silt.eng;
   e._frame0 ||= e.frame.bind(e);
   e.frame = on ? (o) => e._frame0({ ...o, time: 1000, paused: true, steps: 0, loupe: null, specimen: null }) : e._frame0;
 }, on);
 // --tuneb '{"ice":0}': the tuner's knobs pinned for b's shots (T.setTune; every knob at its best for both otherwise)
 const tuneb = JSON.parse(a.tuneb || '{}');
-await page.evaluate(() => globalThis.__tidemote.setEffects('high'));
+await page.evaluate(() => globalThis.__silt.setEffects('high'));
 const swap = async (which) => {
-  await page.evaluate(([o, b]) => { const T = globalThis.__tidemote; T.setEffects('high'); if (b) T.setTune(o); }, [tuneb, which === 'b']);
-  const errs = await page.evaluate((c) => globalThis.__tidemote.eng.hotComposite(c), code[which]);
+  await page.evaluate(([o, b]) => { const T = globalThis.__silt; T.setEffects('high'); if (b) T.setTune(o); }, [tuneb, which === 'b']);
+  const errs = await page.evaluate((c) => globalThis.__silt.eng.hotComposite(c), code[which]);
   if (errs.length) { console.log(which, errs.slice(0, 5)); process.exit(1); }
   await page.waitForTimeout(1500);
 };
@@ -39,7 +39,7 @@ const shot = async () => { await page.waitForTimeout(400); return PNG.sync.read(
 // a point of the ice's front (its frost order at the frost's share) and one deep in it (the lowest order), nearest the
 // world's middle
 const spots = () => page.evaluate(() => {
-  const T = globalThis.__tidemote, e = T.eng, g = e.grid, o = e.iceOrder, f = T.climate().event?.max ?? e.frost;
+  const T = globalThis.__silt, e = T.eng, g = e.grid, o = e.iceOrder, f = T.climate().event?.max ?? e.frost;
   let front = null, deep = null, bf = Infinity, bd = Infinity;
   for (let j = 0; j < g[1]; j++) for (let i = 0; i < g[0]; i++) {
     const r = Math.hypot(i - g[0] / 2, j - g[1] / 2), v = o[j * g[0] + i];
@@ -92,7 +92,7 @@ for (const [mname, t] of moments) {
     for (const [name, at, z] of views) {
       await aim(page, at, z === 'fit' ? 'fit' : +z);
       // (the murk's layers pan by the camera's path: from the same place each shot)
-      await page.evaluate(() => { globalThis.__tidemote.eng._murk = null; });
+      await page.evaluate(() => { globalThis.__silt.eng._murk = null; });
       shots[`${name}-${which}`] = await shot();
     }
   }

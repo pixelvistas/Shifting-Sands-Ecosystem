@@ -3,7 +3,7 @@
 # late on its grid: one 1024-sample block). Writes accent.json {steps} beside the track: what the editor's hit ticks,
 # its "strong hits" snap and beats/retime.mjs go by (edlcore hitMap), on the scale beats/check.mjs judges with.
 import json, sys, subprocess, numpy as np, os
-D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('PROMO_ROOT', '/mnt/d/tidemote-promo'), 'track')
+D = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get('PROMO_ROOT', '/mnt/d/silt-promo'), 'track')
 L = json.loads(subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'onsets.py'), f'{D}/track.wav'], capture_output=True, text=True, check=True).stdout)
 A = np.maximum(np.array(L['low']), 0.7 * np.array(L['mid'])); hop = L['hop']
 times = json.load(open(f'{D}/times.json'))

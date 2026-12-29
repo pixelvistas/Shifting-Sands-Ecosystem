@@ -3,7 +3,7 @@
 // the whole take. Bodies are found from the view's cells and their bonds (a raw pick: the bonded components of five
 // cells or more), each measured over two seconds, and the largest of the slowest taken; the camera is set so it sits
 // left of centre (the inspector opens on the right), measured again, and the click aimed where it will be then.
-//   tools/gpu-node.sh tools/promo/pick.mjs --out /mnt/d/tidemote-promo/lib2/p01 --mature 1500 [--takes 3] [--z 200]
+//   tools/gpu-node.sh tools/promo/pick.mjs --out /mnt/d/silt-promo/lib2/p01 --mature 1500 [--takes 3] [--z 200]
 import { cliArgs, aim, openOffline, MEDIA, S, timeline, ease } from './olab.mjs';
 
 const v = { out: MEDIA + '/p01', mature: 1500, takes: 3, z: 200, secs: 10, ...cliArgs() };
@@ -23,7 +23,7 @@ const park = [W * 0.6, H * 0.1];
 
 // the bodies in view (bonded components of living cells, five or more): their cells' ids, size, centre (world), span
 const bodies = () => T(async () => {
-  const T = globalThis.__tidemote, c = [T.cam.x, T.cam.y], fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]), z = T.cam.zoom * fit;
+  const T = globalThis.__silt, c = [T.cam.x, T.cam.y], fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]), z = T.cam.zoom * fit;
   const res = await T.eng.requestPick(c, Math.hypot(innerWidth, innerHeight) / 2 / z, 0xffffffff, { maxOut: 1e6, raw: true });
   if (!res?.raw) return { at: 0, list: [] };
   const { u32, f32, count } = res.raw, PW = u32.length / Math.max(1, count), idx = new Map(), par = new Int32Array(count).map((_, i) => i);
@@ -43,9 +43,9 @@ const bodies = () => T(async () => {
   }
   return { at: res.simTime ?? T.eng.simTime, z, list };
 });
-const simNow = () => T(() => globalThis.__tidemote.eng.simTime);
+const simNow = () => T(() => globalThis.__silt.eng.simTime);
 const wrapD = (d, L) => d - L * Math.round(d / L);
-const GRID = await T(() => [...globalThis.__tidemote.eng.grid]);
+const GRID = await T(() => [...globalThis.__silt.eng.grid]);
 // each body of a first look found again in a second (by the cells they share), with its velocity (world units / s)
 const moving = (a, b) => a.list.map((o) => {
   const s = new Set(o.ids); let best = null, share = 0;
@@ -106,7 +106,7 @@ for (const key of ['bodies', 'dense', 'diverse', 'total', 'bodies']) {
     // then out of the way, below the body; or (--loupe) the loupe taken up and carried to a busy patch away from the
     // body and the inspector, held there for the rest of the take
     ...(v.loupe ? [
-      [150, async () => { await T(() => globalThis.__tidemote.hand.set('loupe')); loupeAt = loupeSpot(aimAt); }],
+      [150, async () => { await T(() => globalThis.__silt.hand.set('loupe')); loupeAt = loupeSpot(aimAt); }],
       ...Array.from({ length: 70 }, (_, i) => [160 + i, () => { const e = ease((i + 1) / 70); return page.mouse.move(aimAt[0] + (loupeAt[0] - aimAt[0]) * e, aimAt[1] + (loupeAt[1] - aimAt[1]) * e); }]),
     ] : Array.from({ length: 50 }, (_, i) => [200 + i, () => { const e = ease((i + 1) / 50); return page.mouse.move(aimAt[0] + (W * 0.3 - aimAt[0]) * e, aimAt[1] + (H * 0.86 - aimAt[1]) * e); }])),
   ]);
@@ -116,7 +116,7 @@ for (const key of ['bodies', 'dense', 'diverse', 'total', 'bodies']) {
   const open = await page.evaluate(() => { const r = document.querySelector('#spec-tabs')?.getBoundingClientRect(); return !!r && r.width > 0 && r.x < innerWidth && r.right > 0; });
   log(`  end: ${still && still.k ? `body at ${still.o.sx.toFixed(0)},${still.o.sy.toFixed(0)} px` : 'body not found in view'}, inspector ${open ? 'open' : '?'} (cell ${cell})`);
   made++;
-  if (v.loupe) await T(() => globalThis.__tidemote.hand.set('none'));
+  if (v.loupe) await T(() => globalThis.__silt.hand.set('none'));
   await esc(); await wait(1);
 }
 await P.close();

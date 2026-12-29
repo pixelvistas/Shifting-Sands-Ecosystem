@@ -57,7 +57,7 @@ window.shoot = async ({ N, SEC, VIEW, SEED, W, H }) => {
 };`;
 
 const bundle = await build({ stdin: { contents: entry, resolveDir: root }, bundle: true, write: false, format: 'iife', target: 'es2022' });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidemote-og-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'silt-og-'));
 fs.writeFileSync(path.join(dir, 'i.html'), '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#06090a}canvas{display:block}</style>');
 const browser = await chromium.launch(launchOptions({ browser: 'chromium', vk: false, args: ['--enable-unsafe-webgpu'] }));
 try {

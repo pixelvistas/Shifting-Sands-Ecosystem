@@ -10,12 +10,12 @@ fs.mkdirSync(v.out, { recursive: true });
 const { page, setSpeed, close } = await openPage({ ...v, tmp: 'windcheck-' });
 // the sea's light alone, a storm's (plainest to follow), the camera fixed
 await page.evaluate((z) => {
-  const T = globalThis.__tidemote, e = T.eng, g = e.grid, fit = Math.max(innerWidth / g[0], innerHeight / g[1]);
+  const T = globalThis.__silt, e = T.eng, g = e.grid, fit = Math.max(innerWidth / g[0], innerHeight / g[1]);
   e.seaTune.view = 1; e.seaTune.rough = 1;
   T.cam.x = g[0] / 2; T.cam.y = g[1] / 2; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = Math.max(z / fit, 1);
 }, +v.zoom);
 const grab = async () => (await page.screenshot({ clip: { x: 0, y: 0, width: 1024, height: 512 } })).toString('base64');
-const winds = () => page.evaluate(() => { const e = globalThis.__tidemote.eng; return { tide: e.tideWind, sea: e._seaWind, t: e.simTime, ppu: globalThis.__tidemote.eng.lastCam?.ppu }; });
+const winds = () => page.evaluate(() => { const e = globalThis.__silt.eng; return { tide: e.tideWind, sea: e._seaWind, t: e.simTime, ppu: globalThis.__silt.eng.lastCam?.ppu }; });
 
 // 1. which way the waves run: pairs of frames 0.3 s of real time apart at 1×
 await setSpeed(1);
@@ -31,7 +31,7 @@ fs.writeFileSync(path.join(v.out, 'pairs.json'), JSON.stringify(pairs));
 
 if (v.pairsOnly) { await close(); process.exit(0); }
 // 2. a change of era: the wind sampled each simulated second for 90 s, at 4×
-await page.evaluate(() => { const c = globalThis.__tidemote.climate(); c.next = globalThis.__tidemote.eng.simTime; });
+await page.evaluate(() => { const c = globalThis.__silt.climate(); c.next = globalThis.__silt.eng.simTime; });
 await setSpeed(4);
 const turn = [];
 const t0 = (await winds()).t;

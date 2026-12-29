@@ -2,7 +2,7 @@
 // master or draft, 1080p is plenty) and the track it was cut to, each cut's middle frame as a poster and the cut itself
 // as a small clip, in ROOT/ref/<edl>/c<NNN>.jpg|.mp4 (NNN the cut's index in the old EDL). The editor shows them beside a
 // refilled cut's `was`, so the shot a slot held can be seen when its library is gone.
-//   node tools/promo/wasref.mjs --edl v13-manual --video /mnt/d/tidemote-promo/ref/v13-manual-1080p.mp4 --track /mnt/d/tidemote-promo/track-v13
+//   node tools/promo/wasref.mjs --edl v13-manual --video /mnt/d/silt-promo/ref/v13-manual-1080p.mp4 --track /mnt/d/silt-promo/track-v13
 import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
 import { ROOT, EDLS, readJson, cliArgs } from './paths.mjs';
 import { spans } from './editor/edlcore.mjs';

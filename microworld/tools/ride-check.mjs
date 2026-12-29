@@ -2,41 +2,41 @@
 // the camera's dive (gradual, to a mid-to-close zoom) and its breathing with the speed, WASD steering with a ramp
 // (and not toggling currents, the auto camera, sound or the tide map), a scroll leaving the zoom to the viewer, a
 // quick click on another cell getting off, a ride that loses its cell offering Ride a relative, and Esc.
-//   npm run build && TIDEMOTE_VK=1 tools/capped.sh node tools/ride-check.mjs
+//   npm run build && SILT_VK=1 tools/capped.sh node tools/ride-check.mjs
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http';
 import { chromium } from 'playwright-core';
 import { vkOn as vk, retryAdapter } from './vk.mjs';
 import { launchOptions } from './lib/browser.mjs';
-const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve(process.argv[2] || 'dist/tidemote.html')).pipe(res); });
+const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve(process.argv[2] || 'dist/silt.html')).pipe(res); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const browser = await chromium.launch(launchOptions({ args: ['--enable-unsafe-webgpu'] }));
 let bad = 0;
 const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${extra}`); };
 const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
-await ctx.addInitScript(() => { if (sessionStorage.getItem('i')) return; sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('tidemote.sound', JSON.stringify({ on: false })); });
+await ctx.addInitScript(() => { if (sessionStorage.getItem('i')) return; sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('silt.sound', JSON.stringify({ on: false })); });
 if (vk) await ctx.addInitScript(retryAdapter);
 const page = await ctx.newPage();
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250, timeout: 120000 });
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250, timeout: 120000 });
 if (vk) await page.keyboard.press('Shift');
 await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250, timeout: 120000 });
 await page.waitForTimeout(20000);
 // sample the ride each frame for ms: the view's shorter side (world units), the throttle, the hold
 const film = (ms) => page.evaluate((ms) => new Promise((res) => {
-  const T = globalThis.__tidemote, out = [], t0 = performance.now();
+  const T = globalThis.__silt, out = [], t0 = performance.now();
   const f = () => { const r = T.ride.state; out.push({ t: performance.now() - t0, short: T.ride.viewShort(), u: Math.hypot(...r.th.u), s: T.hand.will?.[2] ?? 0, on: r.on }); if (performance.now() - t0 < ms) requestAnimationFrame(f); else res(out); };
   requestAnimationFrame(f);
 }), ms);
-const st = () => page.evaluate(() => { const T = globalThis.__tidemote, s = T.ride.sel(); return { on: T.ride.state.on, follow: T.state.follow, id: s?.id, cells: s?.org?.cells, manual: !!T.ride.state.cam?.manual, members: T.ride.members()?.length || 0 }; });
+const st = () => page.evaluate(() => { const T = globalThis.__silt, s = T.ride.sel(); return { on: T.ride.state.on, follow: T.state.follow, id: s?.id, cells: s?.org?.cells, manual: !!T.ride.state.cam?.manual, members: T.ride.members()?.length || 0 }; });
 
 // a cell of the bonded species with the most cells, else the most common
 const serial = await page.evaluate(() => {
-  const T = globalThis.__tidemote, sps = [...T.life().reg.values()].filter((x) => x.alive && x.pop > 0);
+  const T = globalThis.__silt, sps = [...T.life().reg.values()].filter((x) => x.alive && x.pop > 0);
   const bonded = sps.filter((x) => (x.genome.adhesion || 0) > T.eng.K.adhMin).sort((a, b) => b.pop - a.pop);
   return (bonded[0] || sps.sort((a, b) => b.pop - a.pop)[0]).serial;
 });
-await page.evaluate((s) => globalThis.__tidemote.findMember(s), serial);
+await page.evaluate((s) => globalThis.__silt.findMember(s), serial);
 await page.waitForTimeout(2500);
 let s0 = await st();
 check('jumping to a species rides one of it (follow and ride are one)', s0.on && s0.follow, JSON.stringify(s0));
@@ -49,7 +49,7 @@ check('Enter gets off: the view stops following', !s0.on && !s0.follow, JSON.str
 check('the toast says Ride Off', (await page.evaluate(() => document.getElementById('flash').textContent)) === 'Ride Off');
 
 // the dive: from the whole world, Ride dives to a mid-to-close zoom, gradually
-await page.evaluate(() => { const T = globalThis.__tidemote; T.cam.zoomTarget = 1; T.cam.zoom = 1; });
+await page.evaluate(() => { const T = globalThis.__silt; T.cam.zoomTarget = 1; T.cam.zoom = 1; });
 await page.waitForTimeout(800);
 await page.click('#spec-acts [data-act="ride"]');
 const dive = await film(2200);
@@ -63,14 +63,14 @@ s0 = await st();
 check('Ride button pressed, riding', s0.on && await page.evaluate(() => document.querySelector('#spec-acts [data-act="ride"]')?.getAttribute('aria-pressed') === 'true'), JSON.stringify(s0));
 
 // WASD steer, with a ramp, and do nothing else
-const before = await page.evaluate(() => { const T = globalThis.__tidemote; return { currents: T.state.currents, auto: T.director.active, sound: T.sound.on, bands: T.eng.settings.bands }; });
+const before = await page.evaluate(() => { const T = globalThis.__silt; return { currents: T.state.currents, auto: T.director.active, sound: T.sound.on, bands: T.eng.settings.bands }; });
 await page.keyboard.down('d');
 const hold = await film(2500);
 await page.keyboard.up('d');
 const rel = await film(2500);
 for (const k of ['w', 'a', 's']) { await page.keyboard.press(k); }
 await page.waitForTimeout(200);
-const after = await page.evaluate(() => { const T = globalThis.__tidemote; return { currents: T.state.currents, auto: T.director.active, sound: T.sound.on, bands: T.eng.settings.bands }; });
+const after = await page.evaluate(() => { const T = globalThis.__silt; return { currents: T.state.currents, auto: T.director.active, sound: T.sound.on, bands: T.eng.settings.bands }; });
 check('riding, W A S D leave currents, the auto camera, sound and the tide map alone', JSON.stringify(before) === JSON.stringify(after), JSON.stringify(after));
 // (on the page's clock: each frame's time held to 100 ms, as the page holds it, so a slow headless frame counts as the page counts it)
 const clock = (arr) => { let c = 0; arr.forEach((d, i) => { c += i ? Math.min(100, d.t - arr[i - 1].t) : 0; d.c = c; }); return arr; };
@@ -86,16 +86,16 @@ check('the view breathes out a little with the speed (subtly)', wide / base > 1.
 await page.mouse.move(683, 384);
 await page.mouse.wheel(0, -300);
 await page.waitForTimeout(600);
-const z0 = await page.evaluate(() => globalThis.__tidemote.cam.zoomTarget);
+const z0 = await page.evaluate(() => globalThis.__silt.cam.zoomTarget);
 await page.keyboard.down('d'); await page.waitForTimeout(1500); await page.keyboard.up('d');
-const z1 = await page.evaluate(() => globalThis.__tidemote.cam.zoomTarget);
+const z1 = await page.evaluate(() => globalThis.__silt.cam.zoomTarget);
 s0 = await st();
 check('a scroll stops the dynamic zoom for the ride', s0.manual && s0.on && Math.abs(z1 / z0 - 1) < 1e-6, `${z0.toFixed(3)} → ${z1.toFixed(3)}`);
 
 // one cell of the ridden body dies (as applySample marks it): the ride goes on in another cell of the body
 {
   const r0 = await page.evaluate(() => {
-    const T = globalThis.__tidemote, s = T.ride.sel();
+    const T = globalThis.__silt, s = T.ride.sel();
     if (!s.members || s.members.size < 2) return null;
     const dead = { ...s.particle, kind: 2 };
     s.rehome = { cell: dead, t: T.eng.simTime }; s.members.delete(s.id); s.lastOrg = -1e9;
@@ -110,7 +110,7 @@ check('a scroll stops the dynamic zoom for the ride', s0.manual && s0.on && Math
 }
 // a quick click on another cell gets off and selects it; on nothing, nothing
 const empty = await page.evaluate(async () => {
-  const T = globalThis.__tidemote, eng = T.eng, cam = T.cam, [W, H] = eng.grid;
+  const T = globalThis.__silt, eng = T.eng, cam = T.cam, [W, H] = eng.grid;
   const cv = document.querySelector('canvas'), dpr = cv.width / innerWidth;
   const ppu = Math.max(cv.width / W, cv.height / H) * cam.zoom / dpr, wrap = (d, L) => d - L * Math.round(d / L);
   const res = await eng.requestPick([cam.x, cam.y], innerWidth / ppu, 0xffffffff);
@@ -127,7 +127,7 @@ await page.waitForTimeout(700);
 s0 = await st();
 check('a quick click away from any living cell keeps the ride', s0.on, `${empty.d.toFixed(0)} px from the nearest`);
 const other = await page.evaluate(async () => {
-  const T = globalThis.__tidemote, s = T.ride.sel(), eng = T.eng, cam = T.cam, [W, H] = eng.grid;
+  const T = globalThis.__silt, s = T.ride.sel(), eng = T.eng, cam = T.cam, [W, H] = eng.grid;
   const res = await eng.requestPick([cam.x, cam.y], 6, 0xffffffff);
   const mine = new Set(T.ride.members() || []); mine.add(s.id);
   const cv = document.querySelector('canvas'), dpr = cv.width / innerWidth;
@@ -143,7 +143,7 @@ if (other) {
   s0 = await st();
   check('a quick click on another cell gets off and selects it', !s0.on && !s0.follow && s0.id !== id0, JSON.stringify(s0));
   // (the arrows and WASD pan the view outside a ride, a cell selected or not: Enter rides; docs/controller.md)
-  const kst = () => page.evaluate(() => ({ on: globalThis.__tidemote.ride.state.on, x: globalThis.__tidemote.cam.x, u: Math.hypot(...globalThis.__tidemote.ride.state.th.u), flash: document.getElementById('flash').textContent }));
+  const kst = () => page.evaluate(() => ({ on: globalThis.__silt.ride.state.on, x: globalThis.__silt.cam.x, u: Math.hypot(...globalThis.__silt.ride.state.th.u), flash: document.getElementById('flash').textContent }));
   const k0 = await kst();
   await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(600);
   const kp = await kst();
@@ -158,11 +158,11 @@ if (other) {
 } else check('found another cell in view to click', false);
 
 // its cell lost: the ride ends where the view is and the panel offers Ride a relative, which rides one
-await page.evaluate(() => { const s = globalThis.__tidemote.ride.sel(); s.lost = true; });
+await page.evaluate(() => { const s = globalThis.__silt.ride.sel(); s.lost = true; });
 await page.waitForTimeout(600);
 s0 = await st();
 const offered = await page.evaluate(() => !!document.querySelector('#spec-acts [data-act="riderel"]'));
-if (!offered) console.log(await page.evaluate(() => { const s = globalThis.__tidemote.ride.sel(); return JSON.stringify({ rideEnded: s?.rideEnded, memory: !!s?.memory, lost: s?.lost, acts: document.getElementById('spec-acts')?.innerHTML.slice(0, 300), hidden: document.getElementById('spec').hidden }); }));
+if (!offered) console.log(await page.evaluate(() => { const s = globalThis.__silt.ride.sel(); return JSON.stringify({ rideEnded: s?.rideEnded, memory: !!s?.memory, lost: s?.lost, acts: document.getElementById('spec-acts')?.innerHTML.slice(0, 300), hidden: document.getElementById('spec').hidden }); }));
 check('a ride that loses its cell ends, offering Ride a relative', !s0.on && !s0.follow && offered, JSON.stringify({ ...s0, offered }));
 if (offered) {
   await page.click('#spec-acts [data-act="riderel"]');
@@ -173,14 +173,14 @@ if (offered) {
 await page.keyboard.press('Escape'); await page.waitForTimeout(300);
 check('Esc gets off', !(await st()).on);
 // the moved keys work outside a ride
-const k0 = await page.evaluate(() => { const T = globalThis.__tidemote; return { c: T.state.currents, h: T.eng.settings.bands }; });
+const k0 = await page.evaluate(() => { const T = globalThis.__silt; return { c: T.state.currents, h: T.eng.settings.bands }; });
 await page.keyboard.press('c'); await page.keyboard.press('h');
-const k1 = await page.evaluate(() => { const T = globalThis.__tidemote; return { c: T.state.currents, h: T.eng.settings.bands }; });
+const k1 = await page.evaluate(() => { const T = globalThis.__silt; return { c: T.state.currents, h: T.eng.settings.bands }; });
 check('C toggles currents and H the tide map', k1.c !== k0.c && !!k1.h !== !!k0.h, JSON.stringify(k1));
 await page.keyboard.press('p'); await page.waitForTimeout(600);
-check('P starts the auto camera', await page.evaluate(() => globalThis.__tidemote.director.active));
+check('P starts the auto camera', await page.evaluate(() => globalThis.__silt.director.active));
 await page.keyboard.press('p');
-const help = await page.evaluate(() => { const i = globalThis.__tidemote.input; i.act('help'); const t = document.getElementById('help').textContent; i.act('help'); return t; });
+const help = await page.evaluate(() => { const i = globalThis.__silt.input; i.act('help'); const t = document.getElementById('help').textContent; i.act('help'); return t; });
 check('the shortcuts list W A S D for riding and no Follow', /W A S D/.test(help) && !/Follow the specimen/.test(help));
 check('no page errors', errs.length === 0, errs.join(' | '));
 await browser.close(); server.close();

@@ -13,7 +13,7 @@ if (!v.calm) {
 }
 console.log('rain', await evalCode('T.eng.rain'), 'rough', await evalCode('T.eng.seaRough'));
 const aimAt = (z) => page.evaluate((z) => {
-  const T = globalThis.__tidemote, g = T.eng.grid, fit = Math.max(innerWidth / g[0], innerHeight / g[1]);
+  const T = globalThis.__silt, g = T.eng.grid, fit = Math.max(innerWidth / g[0], innerHeight / g[1]);
   T.cam.x = g[0] * 0.37; T.cam.y = g[1] * 0.41; T.cam.anchor = null;
   T.cam.zoom = T.cam.zoomTarget = Math.max(z / fit, 1);
 }, z);

@@ -135,7 +135,7 @@ card not saved yet, one after another, counting them. It holds 2,048 cells.
 A species card carries its genome and its body: a payload (`TMG2`, the save format's major, `G_WORDS`, its name and
 home water, whether its world was touched, the words, the body its portrait shows, a checksum; `src/cabinet.js`) in the
 PNG's text chunk and in the QR code in
-its corner, which holds a link (`https://tidemote.com/#c=…`, the payload as digits) that opens Tidemote with the card: a phone's camera
+its corner, which holds a link (`https://silt.example/#c=…`, the payload as digits) that opens SILT with the card: a phone's camera
 pointed at a laptop's screen carries a species from one world to another with no server. The link shows the card
 first, drawn without the GPU (`strangerCard`, its sigil for its portrait), to save or go on; then, where there is a
 GPU, the card page's studio (`src/studiorender.js`) draws its species alone from what the card carries, as a

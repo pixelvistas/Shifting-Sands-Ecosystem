@@ -4,7 +4,7 @@
 // species, Lineage explored); the maps; the bench's tools in the water (lamp, warm stage to a boil, cold probe to ice,
 // needle, pipette drawing up and setting down); riding a body with the keys; the speed ladder. (The glass rod has its
 // own takes in hand.mjs, picking a body in pick.mjs, the annotations in notes.mjs.)
-//   tools/gpu-node.sh tools/promo/ui.mjs --out /mnt/d/tidemote-promo/lib2/u01 --mature 2000 [--parts ...] [--html ...]
+//   tools/gpu-node.sh tools/promo/ui.mjs --out /mnt/d/silt-promo/lib2/u01 --mature 2000 [--parts ...] [--html ...]
 import { cliArgs, aim, openOffline, MEDIA, S, timeline } from './olab.mjs';
 
 const TRACK = ['#spec', '#spec-tabs', '#spec-body', '#spec-acts', '#viewer', '.mv-dial', '.mv-drives', '.mv', '#lab', '#chart', '#lab-body', '#lab-tabs', '#lin-muller', '#lin-crumbs',
@@ -27,13 +27,13 @@ const park = [W * 0.6, H * 0.1];
 // the page's frozen clock (setDefaultTimeout(0)), and hung the Lineage shot once.
 const tapEl = async (h) => { const b = await h?.boundingBox().catch(() => null); if (b) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); else log('tap: no box'); return !!b; };
 const tapSel = async (sel) => tapEl(await page.$(sel));
-const tool = (id) => T((id) => globalThis.__tidemote.hand.set(id), id);
+const tool = (id) => T((id) => globalThis.__silt.hand.set(id), id);
 
 if (parts.includes('overview')) {
   await lab(false);
   // the whole interface as it opens on a living world: rail, dock, log; the camera drifting in a little
   await esc(); await bestView(60, ['diverse', 'dense']); await page.mouse.move(...park);
-  await shot('ui_overview', S(8), { pre: 30, meta: { what: 'overview' }, each: async (f) => { if (f >= 0) await T((f) => { const t = globalThis.__tidemote; t.cam.zoom = t.cam.zoomTarget = t.cam.zoom * Math.pow(1.25, 1 / 480); }, f); } });
+  await shot('ui_overview', S(8), { pre: 30, meta: { what: 'overview' }, each: async (f) => { if (f >= 0) await T((f) => { const t = globalThis.__silt; t.cam.zoom = t.cam.zoomTarget = t.cam.zoom * Math.pow(1.25, 1 / 480); }, f); } });
 }
 if (parts.includes('loupe')) {
   await lab(false);
@@ -153,7 +153,7 @@ if (parts.includes('maps')) {
   // the maps over the whole world, each switched on well before recording (its legend shown, its toggle text faded)
   await esc(); await aim(page, (await spots(1, 'diverse'))[0], 'fit'); await page.mouse.move(W - 1, 1);
   // (one map at a time: a map's key opens it in place of another, and closes it when it is open)
-  const state = () => T(() => { const T = globalThis.__tidemote; return { map: T.state.map, currents: !!T.state.currents }; });
+  const state = () => T(() => { const T = globalThis.__silt; return { map: T.state.map, currents: !!T.state.currents }; });
   const KEY = { light: 'g', heat: 'e', tide: 'h' };
   const reach = async (want) => {
     const s = await state(), map = want.map ?? 'off';
@@ -219,14 +219,14 @@ if (parts.includes('cold')) await handShot('hand_cold', 'cold', 140, ['dense', '
 if (parts.includes('needle')) await handShot('hand_needle', 'needle', 420, ['bodies', 'dense'], [[W * 0.74, H * 0.77], [W * 0.5, H * 0.5], [W * 0.26, H * 0.24]], S(7), { down: 40, up: S(6), what: 'needle cut' });
 if (parts.includes('jellycut')) {
   // the needle through a jelly body (a producer species in a jelly gene's wall): the wall torn, its fluid let out
-  const sp = await T(() => { const T = globalThis.__tidemote; return [...T.life().reg.values()].filter((x) => x.alive && x.pop >= 30 && x.genome && x.genome.photo > 0.55 && (x.genome.jelly || 0) >= 0.5).sort((a, b) => b.pop - a.pop)[0]?.serial ?? null; });
+  const sp = await T(() => { const T = globalThis.__silt; return [...T.life().reg.values()].filter((x) => x.alive && x.pop >= 30 && x.genome && x.genome.photo > 0.55 && (x.genome.jelly || 0) >= 0.5).sort((a, b) => b.pop - a.pop)[0]?.serial ?? null; });
   if (sp == null) log('jellycut: no jelly species');
   else {
     await esc(); await lab(false);
-    await T(() => { const T = globalThis.__tidemote; T.cam.zoomTarget = 1; T.cam.zoom = 1; });
-    await T((s) => globalThis.__tidemote.findMember(s), sp); await wait(2.5);
-    if (await T(() => globalThis.__tidemote.ride.state.on)) { await page.keyboard.press('Enter'); await wait(0.3); }
-    const at = await T(() => { const T = globalThis.__tidemote; T.state.follow = false; T.cam.anchor = null; return [T.cam.x, T.cam.y]; });
+    await T(() => { const T = globalThis.__silt; T.cam.zoomTarget = 1; T.cam.zoom = 1; });
+    await T((s) => globalThis.__silt.findMember(s), sp); await wait(2.5);
+    if (await T(() => globalThis.__silt.ride.state.on)) { await page.keyboard.press('Enter'); await wait(0.3); }
+    const at = await T(() => { const T = globalThis.__silt; T.state.follow = false; T.cam.anchor = null; return [T.cam.x, T.cam.y]; });
     await esc(); await aim(page, at, 420); await wait(0.8);
     const pts = [[W * 0.68, H * 0.7], [W * 0.5, H * 0.5], [W * 0.32, H * 0.3]]; // point first, as the needle's shot
     await tool('needle'); await page.mouse.move(...pts[0]); await wait(0.6);
@@ -253,15 +253,15 @@ if (parts.includes('ride')) {
   // riding: a bonded species found, ridden (the camera dives in), steered with WASD around the water
   await esc();
   const serial = await T(() => {
-    const T = globalThis.__tidemote, sps = [...T.life().reg.values()].filter((x) => x.alive && x.pop > 0);
+    const T = globalThis.__silt, sps = [...T.life().reg.values()].filter((x) => x.alive && x.pop > 0);
     const bonded = sps.filter((x) => (x.genome.adhesion || 0) > T.eng.K.adhMin).sort((a, b) => b.pop - a.pop);
     return (bonded[0] || sps.sort((a, b) => b.pop - a.pop)[0]).serial;
   });
-  await T(() => { const T = globalThis.__tidemote; T.cam.zoomTarget = 1; T.cam.zoom = 1; });
-  await T((s) => globalThis.__tidemote.findMember(s), serial); await wait(2.5);
-  const on = await T(() => globalThis.__tidemote.ride.state.on);
+  await T(() => { const T = globalThis.__silt; T.cam.zoomTarget = 1; T.cam.zoom = 1; });
+  await T((s) => globalThis.__silt.findMember(s), serial); await wait(2.5);
+  const on = await T(() => globalThis.__silt.ride.state.on);
   if (on) { await page.keyboard.press('Enter'); await wait(0.5); }
-  await T(() => { const T = globalThis.__tidemote; T.cam.zoomTarget = 2; T.cam.zoom = 2; }); await wait(1);
+  await T(() => { const T = globalThis.__silt; T.cam.zoomTarget = 2; T.cam.zoom = 2; }); await wait(1);
   const rb = await (await page.$('#spec-acts [data-act="ride"]'))?.boundingBox();
   await page.mouse.move(W * 0.4, H * 0.75);
   const acts = [];

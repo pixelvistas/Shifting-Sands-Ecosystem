@@ -136,7 +136,7 @@ export function makeSong(d2m) {
             }
           }
 
-          // Organic Tidemote water wakes echoing macro-currents
+          // Organic SILT water wakes echoing macro-currents
           if (nm === 'x2_up' && i === 0) wake(ts + s16 * 4, -0.7, 0.7, 4, 0.105, 11.5);
           if (nm === 'x8_up' && i % 3 === 1) wake(ts + s16 * 8, 0.72, -0.72, 6, 0.11, 14);
           if (nm === 'x32_apex' && (i === 4 || i === 12)) wake(ts + s16 * 6, -0.75, 0.75, 6, 0.115, 16);

@@ -13,16 +13,16 @@ const a = cliArgs();
 const out = a.out || 'runs/pop/zoom';
 fs.mkdirSync(out, { recursive: true });
 const w = +(a.w || 1280), h = +(a.h || 800);
-const pg = await openPage({ html: a.html || 'dist/tidemote.html', n: +(a.n || 65536), w, h, mature: +(a.mature || 90), k: a.k || '{}', prefs: { scale: +(a.scale || 1) } });
+const pg = await openPage({ html: a.html || 'dist/silt.html', n: +(a.n || 65536), w, h, mature: +(a.mature || 90), k: a.k || '{}', prefs: { scale: +(a.scale || 1) } });
 const { page } = pg;
 await page.addStyleTag({ content: '#overlay{display:none!important}' });
 await page.evaluate(() => {
-  const e = globalThis.__tidemote.eng, f = e.frame.bind(e);
+  const e = globalThis.__silt.eng, f = e.frame.bind(e);
   e.frame = (o) => f({ ...o, time: 1000, paused: true, steps: 0, loupe: null, specimen: null });
 });
 if (a.run) await pg.runTo((await pg.simTime()) + +a.run, Infinity);
 const lo = +(a.lo || 12), hi = +(a.hi || 80), ratio = +(a.ratio || 1.02);
-const center = a.at ? a.at.split(',').map(Number) : await page.evaluate(() => { const g = globalThis.__tidemote.eng.grid; return [g[0] * 0.37, g[1] * 0.41]; });
+const center = a.at ? a.at.split(',').map(Number) : await page.evaluate(() => { const g = globalThis.__silt.eng.grid; return [g[0] * 0.37, g[1] * 0.41]; });
 const shot = async () => { await page.waitForTimeout(150); return PNG.sync.read(await page.screenshot({ clip: { x: 0, y: 0, width: w, height: h } })); };
 const lum = (P, x, y) => { const i = (y * P.width + x) * 4; return 0.3 * P.data[i] + 0.5 * P.data[i + 1] + 0.2 * P.data[i + 2]; };
 // where a pixel of B lies in A: about the canvas point the camera centers on, plus a shift
@@ -57,7 +57,7 @@ const log = [];
 for (let ppu = lo; ppu <= hi * 1.0001; ppu *= ratio, i++) {
   await aim(page, center, ppu);
   const cur = await shot();
-  const info = await page.evaluate(() => { const e = globalThis.__tidemote.eng, v = new Float32Array(e.viewData), u = new Uint32Array(e.viewData); return { ppu: v[6], ps: v[7], culled: u[21], splat: v[22] }; });
+  const info = await page.evaluate(() => { const e = globalThis.__silt.eng, v = new Float32Array(e.viewData), u = new Uint32Array(e.viewData); return { ppu: v[6], ps: v[7], culled: u[21], splat: v[22] }; });
   if (prev) {
     const s = info.ppu / prevPPU; // B's pixel offsets from the center are s times A's: A = center + (B - center) / s
     const sh = register(prev, cur, 1 / s);
@@ -71,15 +71,15 @@ for (let ppu = lo; ppu <= hi * 1.0001; ppu *= ratio, i++) {
       // which of the main view's choices hides them: each toggled at this zoom, the frame compared with the last again
       const tries = [['lod off', 'e.settings.lod = false', 'e.settings.lod = true'], ['links off', 'e.settings.links = false', 'e.settings.links = true'],
         ['interiors off', 'e.fx.interiors = false', 'e.fx.interiors = true'], ['plain draw', 'e.plainDraw = true', 'e.plainDraw = false'],
-        ['microscope off', 'e.fx.microscope = false; e.fx.haze = false', 'e.fx.microscope = true; e.fx.haze = true'], ['look off', 'globalThis.__tidemote.eng.look.fill(0)', ''],
+        ['microscope off', 'e.fx.microscope = false; e.fx.haze = false', 'e.fx.microscope = true; e.fx.haze = true'], ['look off', 'globalThis.__silt.eng.look.fill(0)', ''],
         ['nodes off', 'e.settings.nodes = false', 'e.settings.nodes = true']];
       for (const [name, on, off] of tries) {
-        await page.evaluate((c) => { const e = globalThis.__tidemote.eng; eval(c); }, on);
+        await page.evaluate((c) => { const e = globalThis.__silt.eng; eval(c); }, on);
         const t = await shot();
         const g2 = appeared(t, prev, s, shB, 3, +(a.lit || 45), +(a.dark || 18));
         console.log(`  ${name}: vanished ${g2.length}`);
         fs.writeFileSync(path.join(out, `z${i}-${name.replace(/ /g, '_')}.png`), PNG.sync.write(t));
-        if (off) await page.evaluate((c) => { const e = globalThis.__tidemote.eng; eval(c); }, off);
+        if (off) await page.evaluate((c) => { const e = globalThis.__silt.eng; eval(c); }, off);
       }
       // and the frame a hair before and after this zoom
       for (const f of [0.99, 0.995, 1.005]) {

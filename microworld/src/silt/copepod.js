@@ -518,7 +518,7 @@ export function mouth(q) {
 // ------------------------------------------------------------------------------------------------- drawing
 // Drawn by the engine's copepod pass (siltPodWGSL in src/silt/organisms.js), after the reference
 // (docs/lookdev/organisms/draft15_copepod.py and draft17_copepod_biolum.py), in the scene with the cells, through
-// Tidemote's bloom and look, from what podLooks and podClouds give Engine.setPodLooks (packed by packPodDraw): each
+// SILT's bloom and look, from what podLooks and podClouds give Engine.setPodLooks (packed by packPodDraw): each
 // copepod's body as laid out along its heading (podpose.js podDrawPoints: its centre, reach, heading, tail joints and
 // antennae's curves), its length, its brightness by its energy, its growth, its lights' flare, its fan's opening, its
 // functional genes (each drawn as a feature) and its colours (its colour genes); and the clouds of light startles left.

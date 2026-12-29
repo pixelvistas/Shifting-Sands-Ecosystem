@@ -3,8 +3,8 @@
 // judged frame against frame. The first run grows a world at Max and saves it (--world); every run loads it into the
 // page as now built (rebuild with npm run build between runs; --html photographs an older build).
 //   tools/gpu-node.sh tools/bondlab.mjs --out runs/bonds/NAME [--world runs/bonds/world.bin] [--n 131072] [--mature 1200]
-//     [--zoom 50,150,300,800,1500] [--per 2] [--only REGEX] [--html dist/tidemote.html] [--k '{...}'] [--repeat N] [--cells 0] [--look K]
-//   (Linux without a display: TIDEMOTE_VK=1 tools/capped.sh node tools/bondlab.mjs ...)
+//     [--zoom 50,150,300,800,1500] [--per 2] [--only REGEX] [--html dist/silt.html] [--k '{...}'] [--repeat N] [--cells 0] [--look K]
+//   (Linux without a display: SILT_VK=1 tools/capped.sh node tools/bondlab.mjs ...)
 //   (--n must be the world's own count; under WSL, Windows node cannot follow a symlinked world: copy it instead)
 //   tools/gpu-node.sh tools/bondlab.mjs --compare runs/bonds/A runs/bonds/B --out runs/bonds/A-vs-B
 //   tools/gpu-node.sh tools/bondlab.mjs --sheets runs/bonds/NAME   (the sheets again)
@@ -25,7 +25,7 @@ import fs from 'node:fs'; import path from 'node:path';
 import { cliArgs } from './lib/args.mjs';
 import { contactSheet, sheetBrowser } from './lib/sheet.mjs';
 
-const v = { out: 'runs/bonds/x', world: 'runs/bonds/world.bin', n: 131072, mature: 1200, zoom: '50,150,300,800,1500', per: 2, w: 1280, h: 800, html: 'dist/tidemote.html', repeat: 0, cells: 1, look: -1,
+const v = { out: 'runs/bonds/x', world: 'runs/bonds/world.bin', n: 131072, mature: 1200, zoom: '50,150,300,800,1500', per: 2, w: 1280, h: 800, html: 'dist/silt.html', repeat: 0, cells: 1, look: -1,
   // (no climate event and no low era in the page's own world, whose climate drives the loaded one: a drought or a frost
   // in one run and not the next changes every picture; --k '{}' lets them be)
   k: '{"lowEras":0,"eventPlan":"none@1000000000"}', ...cliArgs() };
@@ -93,7 +93,7 @@ const worldUrl = `data:application/octet-stream;base64,${fs.readFileSync(v.world
 await loadBinWorld(page, worldUrl);
 await page.evaluate(async (url) => { globalThis.__blWorld = await (await fetch(url)).arrayBuffer(); }, worldUrl);
 await page.evaluate(async () => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   T.loadWorld(globalThis.__unpackWorld(globalThis.__blWorld));
   const t0 = T.eng.simTime;
   T.setSpeed(1);
@@ -178,14 +178,14 @@ if (v.only) bodies = bodies.filter((b) => new RegExp(v.only).test(b.name));
 
 // each body's middle now (its cells moved a little in the tenth of a second), by its middle cell's id
 const locate = (b) => page.evaluate(async (b) => {
-  const T = globalThis.__tidemote, res = await T.eng.requestPick([b.x - b.off[0], b.y - b.off[1]], 4, 0xffffffff, { maxOut: 20000, raw: true });
+  const T = globalThis.__silt, res = await T.eng.requestPick([b.x - b.off[0], b.y - b.off[1]], 4, 0xffffffff, { maxOut: 20000, raw: true });
   const { u32, f32, count } = res.raw;
   for (let i = 0; i < count; i++) if (u32[i * 12 + 7] === b.id) return [f32[i * 12] + b.off[0], f32[i * 12 + 1] + b.off[1]];
   return null;
 }, b);
 const shot = (f) => page.screenshot({ path: path.join(v.out, f) });
-const look = (k) => page.evaluate((k) => { globalThis.__tidemote.eng.K.bondLook = k; }, k);
-if (!+v.cells) await page.evaluate(() => { globalThis.__tidemote.eng.settings.nodes = false; });
+const look = (k) => page.evaluate((k) => { globalThis.__silt.eng.K.bondLook = k; }, k);
+if (!+v.cells) await page.evaluate(() => { globalThis.__silt.eng.settings.nodes = false; });
 const t1 = Date.now();
 const found = [];
 for (const b of bodies) {

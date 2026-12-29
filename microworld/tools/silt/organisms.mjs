@@ -23,7 +23,7 @@ const SEEDS = 6;
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-// what the organisms' WGSL takes from Tidemote's draw module
+// what the organisms' WGSL takes from SILT's draw module
 const STUBS = /* wgsl */ `
 const TAU = 6.28318530718;
 fn renderHash(v: u32) -> f32 {

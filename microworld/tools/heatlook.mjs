@@ -4,24 +4,24 @@
 // screencast: held with the haze on and off, running with it on, and held over stone with a hot patch staged there
 // (stone is drawn from a cache: whatever moves there, the haze moved). The sea and the grain are off throughout.
 // `python3 tools/heatlook.py DIR` measures the pairs and the clips.
-//   tools/gpu-node.sh tools/heatlook.mjs --out runs/heatlook/NAME [--html dist/tidemote.html] [--n 65536]
+//   tools/gpu-node.sh tools/heatlook.mjs --out runs/heatlook/NAME [--html dist/silt.html] [--n 65536]
 //     [--mature 240] [--zooms fit,40,120,300] [--clip 4]
 // Clips are frames (DIR/clip-NAME/f0000.jpg..., their rate in fps.txt), and an MP4 beside them where this Node finds
 // ffmpeg (under WSL, Windows Node does not: tools/heatlook.py --encode DIR makes them).
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 import { cliArgs, openPage, aim } from './pagelab.mjs';
 
-const v = { out: 'runs/heatlook/x', html: 'dist/tidemote.html', k: '{}', n: 65536, mature: 240, zooms: 'fit,40,120,300', clip: 4, ...cliArgs() };
+const v = { out: 'runs/heatlook/x', html: 'dist/silt.html', k: '{}', n: 65536, mature: 240, zooms: 'fit,40,120,300', clip: 4, ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
 const zooms = String(v.zooms).split(',').map((z) => (z === 'fit' ? 'fit' : +z));
 const near = zooms.filter((z) => z !== 'fit');
 const zname = (z) => (z === 'fit' ? 'fit' : `z${z}`);
 const { page, setSpeed, close } = await openPage({ html: v.html, k: v.k, n: +v.n, mature: +v.mature, tmp: 'heat-', prefs: { water: 0, grain: 0 } });
 // full resolution and every effect on (the tuner never turns the haze off)
-await page.evaluate(() => { const T = globalThis.__tidemote; T.setScale(1); T.setEffects('high'); });
+await page.evaluate(() => { const T = globalThis.__silt; T.setScale(1); T.setEffects('high'); });
 
-const haze = (on) => page.evaluate((on) => { globalThis.__tidemote.eng.settings.heat = on ? 1 : 0; }, on);
-const writeHeat = (t) => page.evaluate((t) => { const e = globalThis.__tidemote.eng; e.device.queue.writeBuffer(e.b.thermal, 0, new Float32Array(t)); }, Array.from(t));
+const haze = (on) => page.evaluate((on) => { globalThis.__silt.eng.settings.heat = on ? 1 : 0; }, on);
+const writeHeat = (t) => page.evaluate((t) => { const e = globalThis.__silt.eng; e.device.queue.writeBuffer(e.b.thermal, 0, new Float32Array(t)); }, Array.from(t));
 const look = async (at, z) => { await aim(page, at, z); await page.waitForTimeout(1500); };
 const shoot = async (name, at, z) => {
   await look(at, z);
@@ -53,7 +53,7 @@ const record = async (name, secs = +v.clip) => {
 };
 
 const { W, H, tbg, temp } = await page.evaluate(async () => {
-  const e = globalThis.__tidemote.eng, [W, H] = e.grid, { temp } = await e.readThermal();
+  const e = globalThis.__silt.eng, [W, H] = e.grid, { temp } = await e.readThermal();
   return { W, H, tbg: e.tbg, temp: Array.from(temp) };
 });
 // a heat field of the background plus f(distance from (cx, cy)), as staged
@@ -87,7 +87,7 @@ if (+v.clip > 0) {
   }
   // the 7x7 stretch with the most stone (kind 3) over the living (from FIRST_LIFE, 5), a hot patch staged on it
   const stone = await page.evaluate(async ([W, H]) => {
-    const e = globalThis.__tidemote.eng, { u32, f32 } = await e.readParticles(), score = new Float32Array(W * H);
+    const e = globalThis.__silt.eng, { u32, f32 } = await e.readParticles(), score = new Float32Array(W * H);
     for (let i = 0; i < e.count; i++) {
       const k = u32[i * 10 + 4], x = Math.floor(f32[i * 10]), y = Math.floor(f32[i * 10 + 1]);
       if (x >= 0 && y >= 0 && x < W && y < H) score[y * W + x] += k === 3 ? 1 : k >= 5 ? -3 : 0;

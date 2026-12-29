@@ -10,10 +10,10 @@ import { viewPrefs } from '../lib/prefs.mjs';
 
 export const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
-/** Serve dist/tidemote.html at / (and repo files by path) and launch Chromium: { url, browser, close }. */
+/** Serve dist/silt.html at / (and repo files by path) and launch Chromium: { url, browser, close }. */
 export async function start() {
   const server = http.createServer((req, res) => {
-    const f = req.url === '/' || req.url.startsWith('/#') ? path.join(root, 'dist/tidemote.html') : path.join(root, decodeURIComponent(req.url));
+    const f = req.url === '/' || req.url.startsWith('/#') ? path.join(root, 'dist/silt.html') : path.join(root, decodeURIComponent(req.url));
     if (!f.startsWith(root) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': f.endsWith('.html') ? 'text/html' : 'application/json' });
     fs.createReadStream(f).pipe(res);
@@ -28,19 +28,19 @@ export async function open(env, { viewport = { width: 1280, height: 800 }, mobil
   const page = await env.browser.newPage({ viewport, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile });
   page.on('pageerror', (e) => console.error('page:', e.stack));
   await page.addInitScript((view) => {
-    localStorage.setItem('tidemote.view', JSON.stringify(view));
-    localStorage.setItem('tidemote.sound', '{"on":false}');
+    localStorage.setItem('silt.view', JSON.stringify(view));
+    localStorage.setItem('silt.sound', '{"on":false}');
   }, viewPrefs({ auto: false, labOpen: false, ...(particles ? { particles } : {}) }));
   await page.addInitScript(retryAdapter);
   await page.goto(env.url + hash);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { timeout: 120000 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { timeout: 120000 });
   await page.keyboard.press('Shift');
   return page;
 }
 
 /** Hand the page a saved world's records (tools/lineage/capture.mjs; rel, a path from the repo's root) in place of its own, paused. */
 export const loadRecords = (page, rel) => page.evaluate(async (url) => {
-  const T = globalThis.__tidemote, snap = await (await fetch(url)).json();
+  const T = globalThis.__silt, snap = await (await fetch(url)).json();
   T.state.paused = true;
   await new Promise((r) => setTimeout(r, 300));
   const life = T.life();

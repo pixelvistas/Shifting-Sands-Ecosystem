@@ -7,12 +7,12 @@
 // n particles is grown once at Max for `mature` real seconds, saved to runs/perf/worlds/NAME.bin and
 // loaded again for every scenario on it (and on later runs: delete the file to grow a new one), so
 // every scenario starts from the same moment of the same world. A world's `file` may instead name a
-// .tidemote file (saved from Settings → Worlds) in runs/perf/worlds/. A world with no `mature` is only loaded: grow it
+// .silt file (saved from Settings → Worlds) in runs/perf/worlds/. A world with no `mature` is only loaded: grow it
 // first with a plan that has one (audio, loop, max and step load the w1m and w4m that baseline.json grows), and the
-// .tidemote that heaps, follow and lab open (slow.tidemote) is a world saved from the page, not in the repo; a plan
+// .silt that heaps, follow and lab open (slow.silt) is a world saved from the page, not in the repo; a plan
 // missing either stops before the browser opens, naming the world and what makes it. A scenario sets:
 //   zoom   css px per world unit (cells resolve from about 35, interiors 150, fine detail 400), 'fit',
-//          or 'saved' (the camera a world opened from a .tidemote file was saved with)
+//          or 'saved' (the camera a world opened from a .silt file was saved with)
 //   at     [x, y] world units the view centers on (default: the commonest species' densest patch)
 //   speed  1 (default), 4, 'max' ...   fps: the target frame rate (0: the display's)
 //   scale  'auto' (default) or a fixed render scale   select: pick a cell of the commonest species
@@ -31,10 +31,10 @@
 //   auto   true: the auto camera films while measuring (as the p key starts it; zoom is then the director's)
 //   pinNotes  a regex of note keys: the annotations' notes pinned once one matching shows (pinWait s at most), so
 //          every build is measured on the same notes (still views: zoom and adapt 'off' with them)
-//   eval   an expression of the page's (T: globalThis.__tidemote) run before settling
+//   eval   an expression of the page's (T: globalThis.__silt) run before settling
 //   shots  [{ name, eval, run, wait }]: screenshots after measuring (OUT-WORLD-SCENARIO-NAME.png), each after its
-//          expression of the page's (T: globalThis.__tidemote), the world run `run` s more, then paused `wait` ms
-//   probe  an expression of the page's (T: globalThis.__tidemote) evaluated every second, kept as probes: [[ms, value]]
+//          expression of the page's (T: globalThis.__silt), the world run `run` s more, then paused `wait` ms
+//   probe  an expression of the page's (T: globalThis.__silt) evaluated every second, kept as probes: [[ms, value]]
 //   gaps   true: every submitted frame's time and perf.waits kept (gaps) with the display interval measured (rafMs)
 //   trace  seconds of a Chrome trace and a JS CPU profile taken while measuring (from its start): OUT-WORLD-SCENARIO.trace.json
 //          and .cpuprofile beside the report, summarized by tools/perf/trace.mjs (main thread per frame, tasks, GC);
@@ -42,9 +42,9 @@
 // --android runs Chrome on the phone adb is connected to (tools/android.mjs: on USB under WSL through gpu-node.sh), each
 // scenario with the phone's thermal state and battery beside it (`phone`).
 // --electron EXE runs the packaged desktop app (desktop/) instead, launched afresh for each world, its
-// page as it ships (app://tidemote/) and the window's content --width x --height: compare it with Chrome
+// page as it ships (app://silt/) and the window's content --width x --height: compare it with Chrome
 // at the same content size (Chrome's --width/--height are its window's, the report has its canvas). Under WSL copy
-// desktop/out/Tidemote-win32-x64 to a Windows folder first: run from \\wsl.localhost its page crashes at once.
+// desktop/out/SILT-win32-x64 to a Windows folder first: run from \\wsl.localhost its page crashes at once.
 // It runs in a profile of its own. --quantized leaves Chrome's timestamps rounded, as a visitor's are.
 // Every frame's passes are timed on the GPU (eng.passProfile); the report has frame intervals,
 // GPU time per frame and per pass, the page's own CPU time per frame and the render scale.
@@ -80,8 +80,8 @@ fs.mkdirSync(worldDir, { recursive: true });
   const missing = [];
   for (const w of plan.worlds) {
     if (w.fresh || !plan.scenarios.some((s) => s.world === w.name && (!only || only.test(s.name)))) continue;
-    if (w.file?.endsWith('.tidemote')) {
-      if (!fs.existsSync(path.join(worldDir, w.file))) missing.push(`world ${w.name}: runs/perf/worlds/${w.file} is missing. It is a world saved from the page, not in the repo: save one of about ${w.n} particles (Settings → Worlds) and put its .tidemote file there under that name.`);
+    if (w.file?.endsWith('.silt')) {
+      if (!fs.existsSync(path.join(worldDir, w.file))) missing.push(`world ${w.name}: runs/perf/worlds/${w.file} is missing. It is a world saved from the page, not in the repo: save one of about ${w.n} particles (Settings → Worlds) and put its .silt file there under that name.`);
     } else if (!(w.mature > 0) && !fs.existsSync(path.join(worldDir, `${w.file || w.name}.bin`))) {
       const g = growers(w.file || w.name);
       missing.push(`world ${w.name}: runs/perf/worlds/${w.file || w.name}.bin is missing and this plan only loads it (no mature). ${g.length ? `Grow it first with ${g.map((f) => `--plan tools/perf/plans/${f}`).join(' or ')}.` : 'Give it a mature (seconds grown at Max) to grow it.'}`);
@@ -102,9 +102,9 @@ const server = http.createServer((req, res) => {
     return;
   }
   const file = url.startsWith('/worlds/') ? path.join(worldDir, path.basename(url))
-    : url.startsWith('/pages/') ? path.join(root, 'runs/perf/pages', path.basename(url)) : path.join(dist, url === '/' ? 'tidemote.html' : url);
+    : url.startsWith('/pages/') ? path.join(root, 'runs/perf/pages', path.basename(url)) : path.join(dist, url === '/' ? 'silt.html' : url);
   if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
-  // the desktop app's page (app://tidemote) fetches worlds from here too
+  // the desktop app's page (app://silt) fetches worlds from here too
   res.writeHead(200, { 'content-type': file.endsWith('.html') ? 'text/html' : 'application/octet-stream', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
   fs.createReadStream(file).pipe(res);
 });
@@ -113,7 +113,7 @@ const base = `http://${v.android ? 'localhost' : '127.0.0.1'}:${server.address()
 if (v.android) serve(server.address().port);
 
 const W = +v.width, H = +v.height;
-const userDir = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMPDIR || '/tmp', 'tidemote-perf-'));
+const userDir = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMPDIR || '/tmp', 'silt-perf-'));
 const args = [`--window-size=${W},${H}`, '--window-position=0,0', ...(v.quantized ? [] : ['--enable-webgpu-developer-features']), '--autoplay-policy=no-user-gesture-required',
   // (silent: a run's soundtrack still plays through the audio thread, unheard)
   '--mute-audio', ...UNTHROTTLED,
@@ -128,7 +128,7 @@ let ctx = null, desk = null;
 async function launch() {
   if (v.android) { ctx ??= await androidChrome(); return; }
   if (v.electron) {
-    desk = await _electron.launch({ executablePath: v.electron, args: [...UNTHROTTLED, `--user-data-dir=${userDir}`], env: { ...process.env, TIDEMOTE_STEAM_APPID: '' } });
+    desk = await _electron.launch({ executablePath: v.electron, args: [...UNTHROTTLED, `--user-data-dir=${userDir}`], env: { ...process.env, SILT_STEAM_APPID: '' } });
     await desk.firstWindow();
     await desk.evaluate(({ BrowserWindow }, [w, h]) => { const win = BrowserWindow.getAllWindows()[0]; win.setPosition(0, 0); win.setContentSize(w, h); }, [W, H]);
     ctx = desk.context();
@@ -150,15 +150,15 @@ async function openPage(n, extra = {}, k = null, init = null, html = null) {
   await page.addInitScript((view) => {
     if (sessionStorage.getItem('tm-init')) return;
     sessionStorage.setItem('tm-init', '1');
-    localStorage.setItem('tidemote.view', JSON.stringify(view));
-    localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0.5 }));
+    localStorage.setItem('silt.view', JSON.stringify(view));
+    localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0.5 }));
   }, viewPrefs({ particles: n ?? null, auto: false, labOpen: false, ...extra }));
-  page.on('console', (m) => { if (m.type() === 'error' || /tidemote|perf/.test(m.text())) console.log(`  [page] ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' || /silt|perf/.test(m.text())) console.log(`  [page] ${m.text()}`); });
   page.on('pageerror', (e) => console.log(`  [page error] ${e.message}`));
   const hash = k ? `#k=${encodeURIComponent(JSON.stringify(k))}` : '';
-  if (desk) { if (html) throw new Error('--electron runs the packaged page only'); await page.goto(`app://tidemote/${hash}`); await page.reload(); }
-  else await page.goto(`${base}/${html ? `pages/${html}.html` : 'tidemote.html'}${hash}`);
-  await page.waitForFunction(() => globalThis.__tidemote && globalThis.__tidemote.state.phase === 'running', null, { polling: 250 });
+  if (desk) { if (html) throw new Error('--electron runs the packaged page only'); await page.goto(`app://silt/${hash}`); await page.reload(); }
+  else await page.goto(`${base}/${html ? `pages/${html}.html` : 'silt.html'}${hash}`);
+  await page.waitForFunction(() => globalThis.__silt && globalThis.__silt.state.phase === 'running', null, { polling: 250 });
   // without a user gesture the page holds the world on its intro: a key lets it begin
   if (v.linux || v.android) await page.keyboard.press('Shift');
   // the intro gone (the page as it plays: the auto camera waits for it), before a world is loaded
@@ -172,10 +172,10 @@ async function openPage(n, extra = {}, k = null, init = null, html = null) {
 
 // grow a world at Max, or load the saved one
 async function world(page, w) {
-  if (w.file?.endsWith('.tidemote')) {
+  if (w.file?.endsWith('.silt')) {
     // a world saved from the page (Settings → Worlds), with its camera and record
     const t0 = Date.now();
-    const ok = await page.evaluate(async (url) => globalThis.__tidemote.openWorld(await (await fetch(url)).arrayBuffer()), `${base}/worlds/${w.file}`);
+    const ok = await page.evaluate(async (url) => globalThis.__silt.openWorld(await (await fetch(url)).arrayBuffer()), `${base}/worlds/${w.file}`);
     if (!ok) throw new Error(`world ${w.name}: could not open ${w.file}`);
     console.log(`world ${w.name}: opened ${w.file} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     return;
@@ -187,13 +187,13 @@ async function world(page, w) {
     // a .bin is raw buffers, unchecked: one saved before a layout change loads as noise, lifeless
     // (counted by the census a moment later: on a phone still compiling, some seconds)
     let living = 0;
-    for (let i = 0; i < 10 && !living; i++) { await page.waitForTimeout(2000); living = await page.evaluate(() => globalThis.__tidemote.life().counts[3]); }
+    for (let i = 0; i < 10 && !living; i++) { await page.waitForTimeout(2000); living = await page.evaluate(() => globalThis.__silt.life().counts[3]); }
     if (!living) throw new Error(`world ${w.name}: nothing lives in ${file} (saved before a buffer layout changed?): delete it to grow a new one`);
     console.log(`world ${w.name}: loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${living} living`);
     return;
   }
   console.log(`world ${w.name}: growing ${w.n} particles at Max for ${w.mature} s`);
-  await page.evaluate(() => { const T = globalThis.__tidemote; T.state.paused = false; T.setSpeed(Infinity); });
+  await page.evaluate(() => { const T = globalThis.__silt; T.state.paused = false; T.setSpeed(Infinity); });
   await page.waitForTimeout(w.mature * 1000);
   const info = await saveBinWorld(page, `${base}/worlds/${w.file || w.name}.bin`, { speed: 1 });
   console.log(`world ${w.name}: saved at ${info.simTime.toFixed(0)} sim s, ${info.living} living, ${info.species} species`);
@@ -203,7 +203,7 @@ async function world(page, w) {
 // a step-only scenario: the simulation step dispatch by dispatch, every repetition from the same moment
 async function stepBench(page, sc) {
   return page.evaluate(async (sc) => {
-    const T = globalThis.__tidemote, { state, eng } = T;
+    const T = globalThis.__silt, { state, eng } = T;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     state.paused = true;
     await sleep(200);
@@ -227,7 +227,7 @@ async function stepBench(page, sc) {
 // growth: a fresh world run at a speed, its step timed every `every` real seconds against its life
 async function growth(page, sc) {
   return page.evaluate(async (sc) => {
-    const T = globalThis.__tidemote, { state, eng, perf } = T;
+    const T = globalThis.__silt, { state, eng, perf } = T;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     T.setSpeed(sc.speed === 'max' ? Infinity : sc.speed ?? 1);
     const out = [], t0 = performance.now();
@@ -250,7 +250,7 @@ async function growth(page, sc) {
 // real seconds, with the share of GPU time spent stepping (the rest is drawing, which hiding would save)
 async function warm(page, sc) {
   return page.evaluate(async (sc) => {
-    const T = globalThis.__tidemote, { state, eng } = T;
+    const T = globalThis.__silt, { state, eng } = T;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     while (state.phase !== 'running') await sleep(20);
     const g = { all: 0, sim: 0 }, out = [], sim0 = eng.simTime;
@@ -275,7 +275,7 @@ async function measure(page, sc) {
   if (sc.kind === 'growth') return growth(page, sc);
   if (sc.kind === 'warm') return warm(page, sc);
   return page.evaluate(async (sc) => {
-    const T = globalThis.__tidemote, { state, cam, perf, eng } = T;
+    const T = globalThis.__silt, { state, cam, perf, eng } = T;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     Object.assign(eng.settings, sc.prefs || {});
     // the look (src/look.js), on or off (a build without it ignores this)
@@ -288,7 +288,7 @@ async function measure(page, sc) {
     if ('split' in state.perf) state.perf.split = sc.split ?? 'auto';
     if (sc.adapt !== 'keep') { state.perf.fps = sc.fps ?? 0; T.setScale(sc.scale ?? 'auto'); }
     // aim at the commonest species' densest patch (findMember follows it; unfollow unless selecting)
-    // ('saved' keeps the camera a .tidemote world was saved with; at: a spot of its own)
+    // ('saved' keeps the camera a .silt world was saved with; at: a spot of its own)
     if (sc.zoom !== 'saved') {
       const L = T.life();
       let top = null;
@@ -363,7 +363,7 @@ async function measure(page, sc) {
     // neighbors weighed, step ms] (and adaptLog, the page's own record of its last moves: main.js tuneLog)
     rec.adapt = [];
     const watch = setInterval(() => rec.adapt.push([Math.round((performance.now() - t0) / 1000), perf.slow, T.renderScale(), perf.why, +perf.gpu.toFixed(1), +perf.fps.toFixed(1), T.effects?.(), T.eng.maxScan, +(perf.simS ?? 0).toFixed(1)]), 1000);
-    // probe: an expression of the page's (T: __tidemote) evaluated every second, kept with its time (probes)
+    // probe: an expression of the page's (T: __silt) evaluated every second, kept with its time (probes)
     rec.probes = [];
     const probe = sc.probe && setInterval(() => { try { rec.probes.push([Math.round(performance.now() - t0), new Function('T', `return (${sc.probe})`)(T)]); } catch (e) { rec.probes.push([Math.round(performance.now() - t0), String(e)]); } }, 1000);
     let on = true;
@@ -467,9 +467,9 @@ try {
       for (const shot of sc.shots || []) {
         if (!v.out) break;
         // (run: seconds the world runs after the expression before it is paused, so what it changed has settled)
-        await page.evaluate((x) => { const T = globalThis.__tidemote; T.state.paused = false; new Function('T', x)(T); }, shot.eval || '');
+        await page.evaluate((x) => { const T = globalThis.__silt; T.state.paused = false; new Function('T', x)(T); }, shot.eval || '');
         await page.waitForTimeout((shot.run ?? 0) * 1000);
-        await page.evaluate(() => { globalThis.__tidemote.state.paused = true; });
+        await page.evaluate(() => { globalThis.__silt.state.paused = true; });
         await page.waitForTimeout(shot.wait ?? 800);
         await page.screenshot({ path: `${v.out.replace(/\.json$/, '')}-${w.name}-${sc.name}-${shot.name}.png` });
       }

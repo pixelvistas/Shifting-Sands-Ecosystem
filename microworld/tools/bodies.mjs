@@ -1,5 +1,5 @@
 // The mix of body types in a saved world (src/bodies.js), as shares of the living per guild and as bodies.
-//   node tools/bodies.mjs WORLD.tidemote [--json]
+//   node tools/bodies.mjs WORLD.silt [--json]
 import fs from 'node:fs';
 import { decodeWorld } from '../src/worlds.js';
 import { bodyCensus, morphMix } from '../src/bodies.js';

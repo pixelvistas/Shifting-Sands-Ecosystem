@@ -1,5 +1,5 @@
 {
-  "name": "tidemote",
+  "name": "silt",
   "private": true,
   "type": "module",
   "description": "A sealed GPU ecosystem: particle life, evolution and ecology on WebGPU",
@@ -7,11 +7,11 @@
   "author": "Tyler Hallada",
   "repository": {
     "type": "git",
-    "url": "https://github.com/thallada/tidemote"
+    "url": "https://github.com/pixelvistas/shifting-sands-ecosystem"
   },
   "scripts": {
     "build": "node build.mjs",
-    "build:site": "node build.mjs && cp dist/tidemote.html site/index.html",
+    "build:site": "node build.mjs && cp dist/silt.html site/index.html",
     "sim": "node tools/sim.mjs",
     "compare": "node tools/compare.mjs",
     "test": "node --test",

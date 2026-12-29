@@ -74,12 +74,12 @@ jobs:
             echo "tag=$tag"
             echo "prerelease=$([[ "$version" == *-* ]] && echo true || echo false)"
           } >> "$GITHUB_OUTPUT"
-          echo "### Releasing Tidemote $version ($([ -n "$old" ] && echo "from $old" || echo "by hand"))" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Releasing SILT $version ($([ -n "$old" ] && echo "from $old" || echo "by hand"))" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     needs: bump
     if: >-
-      needs.bump.outputs.release == 'true' && github.repository == 'thallada/tidemote' &&
+      needs.bump.outputs.release == 'true' && github.repository == 'pixelvistas/shifting-sands-ecosystem' &&
       github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # the builds' launch checks run on software GPUs and take a while; this job waits for them

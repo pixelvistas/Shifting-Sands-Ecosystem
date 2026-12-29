@@ -6,10 +6,10 @@
 # its own list (QUEUE, default queue.txt): a job is claimed by a lock directory, and the catalogue is updated under flock.
 # (Two 4K pages fit the 12 GB GPU when neither world is huge: big worlds go in one list, small ones and the interface
 # in the other.)
-#   setsid nohup tools/promo/queue.sh >> /mnt/d/tidemote-promo/lib3/queue.log 2>&1 &
-#   QUEUE=tools/promo/queue-b.txt setsid nohup tools/promo/queue.sh >> /mnt/d/tidemote-promo/lib3/queue-b.log 2>&1 &
+#   setsid nohup tools/promo/queue.sh >> /mnt/d/silt-promo/lib3/queue.log 2>&1 &
+#   QUEUE=tools/promo/queue-b.txt setsid nohup tools/promo/queue.sh >> /mnt/d/silt-promo/lib3/queue-b.log 2>&1 &
 cd "$(dirname "$0")/../.."
-M=${PROMO_ROOT:-/mnt/d/tidemote-promo}/${PROMO_LIB:-lib3} HTML=${PROMO_HTML:-../tidemote-wt/promo3/dist/tidemote.html} Q=${QUEUE:-tools/promo/queue.txt}
+M=${PROMO_ROOT:-/mnt/d/silt-promo}/${PROMO_LIB:-lib3} HTML=${PROMO_HTML:-../silt-wt/promo3/dist/silt.html} Q=${QUEUE:-tools/promo/queue.txt}
 while true; do
   job=""
   while read -r name script args; do
@@ -28,6 +28,6 @@ while true; do
   tail -1 "$M/$name.log"
   tail -1 "$M/$name.log" | grep -q "done" || { echo "  $name failed"; touch "$M/$name.failed"; }
   rmdir "$M/$name.lock"
-  flock /tmp/tidemote-promo-catalog.lock node tools/promo/catalog.mjs --only "$name" --jobs 3 2>&1 | tail -1
+  flock /tmp/silt-promo-catalog.lock node tools/promo/catalog.mjs --only "$name" --jobs 3 2>&1 | tail -1
 done
 echo QUEUE STOPPED $(date '+%m-%d %T')

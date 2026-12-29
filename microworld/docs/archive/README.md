@@ -1,6 +1,6 @@
 # Archive: historical plans and studies
 
-**Nothing in this folder describes Tidemote as it is now.** These are dated brainstorms, plans, studies and branch
+**Nothing in this folder describes SILT as it is now.** These are dated brainstorms, plans, studies and branch
 reports, kept for the reasoning and measurements behind decisions. Rules, tunables, file names and numbers in them
 are that day's: many were changed or removed since. For how things work now, read the current docs
 ([docs/README.md](../README.md)) and `DEFAULT_K` in `src/shaders.js`.

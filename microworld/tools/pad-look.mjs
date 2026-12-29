@@ -17,7 +17,7 @@ const [w, h] = arg('--size', '1280x800').split('x').map(Number);
 const out = arg('--out', 'runs/ui/pad-look');
 const SCALE = 2;
 fs.mkdirSync(out, { recursive: true });
-const { page, check, done, T, pad, frames } = await openPage({ size: { width: w, height: h }, file: arg('--page', 'dist/tidemote.html'), scale: SCALE });
+const { page, check, done, T, pad, frames } = await openPage({ size: { width: w, height: h }, file: arg('--page', 'dist/silt.html'), scale: SCALE });
 const shot = async (name, clip) => { await page.screenshot({ path: path.join(out, `${name}.png`), ...(clip ? { clip } : {}) }); };
 const wait = (ms) => page.waitForTimeout(ms);
 // Settings as a controller opens them: Menu (unless the menu is open), then A on its Settings; closed by B, back to the
@@ -33,12 +33,12 @@ async function closeSettings() {
   if (await menuOpen()) { await pad.press(BTN.E); await wait(200); }
 }
 const box = (sel, pad = 8) => T(([s, p]) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && r.width ? { x: Math.max(0, r.left - p), y: Math.max(0, r.top - p), width: Math.min(innerWidth - Math.max(0, r.left - p), r.width + 2 * p), height: Math.min(innerHeight - Math.max(0, r.top - p), r.height + 2 * p) } : null; }, [sel, pad]);
-const S = () => T(() => { const i = __tidemote.input; return { ctx: i.padCtx(), glyphs: i.mode.glyphs, ...i.open(), ...i.held(), active: document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName }; });
+const S = () => T(() => { const i = __silt.input; return { ctx: i.padCtx(), glyphs: i.mode.glyphs, ...i.open(), ...i.held(), active: document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName }; });
 
 // a controller in use
 await pad.plug();
 await pad.press(BTN.DOWN); await pad.press(BTN.DOWN);
-await T(() => __tidemote.setSpeed(1));
+await T(() => __silt.setSpeed(1));
 await wait(1500);
 check('the pad is in use', (await S()).glyphs === 'pad');
 
@@ -174,7 +174,7 @@ for (const fam of ['xbox', 'ps', 'switch', 'deck']) {
   await T(([fam]) => { document.body.dataset.pad = fam; }, [fam]);
   const rects = await T(([fam, places]) => {
     const host = document.getElementById('gl-sheet');
-    host.innerHTML = places.map((p) => `<div style="display:grid;place-items:center;height:30px">${__tidemote.input.glyph(p, fam)}</div>`).join('');
+    host.innerHTML = places.map((p) => `<div style="display:grid;place-items:center;height:30px">${__silt.input.glyph(p, fam)}</div>`).join('');
     return [...host.querySelectorAll('.gl')].map((g) => { const r = g.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
   }, [fam, places]);
   await frames(2);
@@ -191,7 +191,7 @@ check('every glyph\'s label centered in its outline, on a sheet (within 0.75 px)
 
 // ------------------------------------------------------------ the rail with an event and a heat wave at once: nothing in it overlaps
 {
-  await T(() => { const c = __tidemote.climate(), t = __tidemote.eng.simTime; c.excursion = { t: t - 1, dur: 30, dT: 7 }; c.event = { type: 'duckweed', t: t - 1 }; c.phase = 'peak'; });
+  await T(() => { const c = __silt.climate(), t = __silt.eng.simTime; c.excursion = { t: t - 1, dur: 30, dT: 7 }; c.event = { type: 'duckweed', t: t - 1 }; c.phase = 'peak'; });
   await wait(1200);
   const o = await T(() => {
     const parts = [...document.querySelectorAll('.rail > *, .rail-right > *')].filter((e) => e.offsetParent && !e.classList.contains('rail-right'));
@@ -205,10 +205,10 @@ check('every glyph\'s label centered in its outline, on a sheet (within 0.75 px)
   });
   check('the rail with an event and a heat wave: nothing overlaps', !o.length, o.slice(0, 4).join(' | '));
   await shot('rail-event', { x: 0, y: 0, width: w, height: 60 });
-  await T(() => { const c = __tidemote.climate(); c.excursion = null; c.event = null; });
+  await T(() => { const c = __silt.climate(); c.excursion = null; c.event = null; });
 }
 // ------------------------------------------------------------ the legend in the world
-await T(() => { document.body.dataset.pad = __tidemote.input.mode.family; });
+await T(() => { document.body.dataset.pad = __silt.input.mode.family; });
 await frames(3);
 // (the legend shows a few seconds after a button: two presses of pause to bring it up)
 const wake = async () => { await pad.press(BTN.DOWN); await pad.press(BTN.DOWN); await wait(350); };
@@ -428,7 +428,7 @@ s = await S(); check('RB tapped opens the bench', s.bench, JSON.stringify(s));
 await ringAudit('#bench', 'the bench');
 {
   // RB again, focus in the bench: closes it (and opens it again for what follows)
-  await T(() => __tidemote.input.open().bench && document.querySelector('#bench button')?.focus());
+  await T(() => __silt.input.open().bench && document.querySelector('#bench button')?.focus());
   // (a tool's hint open, by focus, then by the mouse over it: closing the bench closes it too, wherever it was)
   await T(() => document.querySelector('#bench .tile')?.focus()); await frames(2);
   const tipOpen = (await S()).tip;
@@ -440,7 +440,7 @@ await ringAudit('#bench', 'the bench');
   const tile = await box('#bench .tile', 0);
   await page.mouse.move(tile.x + tile.width / 2 - 30, tile.y + tile.height / 2); await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2, { steps: 4 }); await frames(3);
   const hovered = (await S()).tip;
-  await T(() => __tidemote.input.act('bench')); await wait(300);
+  await T(() => __silt.input.act('bench')); await wait(300);
   const after = await S();
   check('and one opened by the mouse over it, the pointer left where it was', hovered && !after.bench && !after.tip, JSON.stringify({ before: hovered, bench: after.bench, after: after.tip }));
   await pad.press(BTN.RB); await wait(300);
@@ -476,27 +476,27 @@ await pad.press(BTN.E);
   await shot('hint', await box('#tip'));
   await pad.press(BTN.E);
 }
-await T(() => __tidemote.input.act('help')); await wait(300);
+await T(() => __silt.input.act('help')); await wait(300);
 await ringAudit('#help', 'the Controls');
 { const { worst: w } = await glyphsInPlace(); check('in the Controls, every glyph\'s label centered in its outline (within 0.5 px)', w.d <= 0.5, JSON.stringify(w)); }
 await T(() => document.querySelector('#help')?.scrollTo?.(0, 0));
 await shot('controls', await box('#help', 4));
-await T(() => __tidemote.input.act('back')); await wait(200);
+await T(() => __silt.input.act('back')); await wait(200);
 
 // ------------------------------------------------------------ a cell selected: the loupe stays on it; the specimen panel
-await T(() => __tidemote.input.act('tool-loupe')); await frames(3);
-const cell = await T(() => { const sps = [...__tidemote.life().reg.values()].filter((x) => x.alive && x.pop > 0).sort((p, q) => q.pop - p.pop); return sps[0]?.serial; });
-await T((sr) => __tidemote.findMember(sr), cell); await wait(2500);
-await T(() => { if (__tidemote.ride.state.on) __tidemote.input.act('ride'); });
+await T(() => __silt.input.act('tool-loupe')); await frames(3);
+const cell = await T(() => { const sps = [...__silt.life().reg.values()].filter((x) => x.alive && x.pop > 0).sort((p, q) => q.pop - p.pop); return sps[0]?.serial; });
+await T((sr) => __silt.findMember(sr), cell); await wait(2500);
+await T(() => { if (__silt.ride.state.on) __silt.input.act('ride'); });
 await wait(300);
-await T(() => { const t = __tidemote, sl = t.ride.sel(); t.deselect(); t.state.paused = true; if (sl) t.input.lookAt(sl.disp[0], sl.disp[1]); });
+await T(() => { const t = __silt, sl = t.ride.sel(); t.deselect(); t.state.paused = true; if (sl) t.input.lookAt(sl.disp[0], sl.disp[1]); });
 await frames(4);
 await pad.press(BTN.S);
 // the cell selected and the loupe (at the reticle) kept together, frame by frame, as the panel opens and the view
 // eases the cell toward the new middle
 const gaps = [];
-for (let i = 0; i < 40; i++) { await frames(1); gaps.push(await T(() => { const a = __tidemote.input.aim(), c = __tidemote.input.selAt(); return c ? Math.hypot(a[0] - c[0], a[1] - c[1]) : -1; })); }
-await T(() => { __tidemote.state.paused = false; });
+for (let i = 0; i < 40; i++) { await frames(1); gaps.push(await T(() => { const a = __silt.input.aim(), c = __silt.input.selAt(); return c ? Math.hypot(a[0] - c[0], a[1] - c[1]) : -1; })); }
+await T(() => { __silt.state.paused = false; });
 check('the loupe stays on the cell selected as the panel opens (within 12 px every frame)', gaps.every((g) => g >= 0 && g < 12), gaps.map((g) => g.toFixed(0)).join(' '));
 await wait(800);
 await shot('selected-loupe');
@@ -504,7 +504,7 @@ await pad.press(BTN.N); await wait(200);
 await ringAudit('#spec', 'the specimen panel');
 // (the audit leaves focus nowhere: the pad's presses still go to the panel it entered, not the world)
 {
-  const where = () => T(() => ({ ctx: __tidemote.input.padCtx(), focus: document.activeElement?.closest('[data-nav-root]')?.id || null, bench: __tidemote.input.open().bench, rose: __tidemote.input.rose.shown,
+  const where = () => T(() => ({ ctx: __silt.input.padCtx(), focus: document.activeElement?.closest('[data-nav-root]')?.id || null, bench: __silt.input.open().bench, rose: __silt.input.rose.shown,
     tab: document.querySelector('#spec [role="tab"][aria-selected="true"]')?.textContent.trim() }));
   let w = await where();
   check('focus lost in the specimen panel, the pad still holds to it', w.ctx === 'panel', JSON.stringify(w));
@@ -547,7 +547,7 @@ await pad.press(BTN.E); await pad.press(BTN.E); await wait(200);
 
 // ------------------------------------------------------------ the instruments in the water, held by A
 for (const tool of ['needle', 'cold', 'pipette', 'touch']) {
-  await T((t) => __tidemote.input.act(`tool-${t}`), tool); await frames(3);
+  await T((t) => __silt.input.act(`tool-${t}`), tool); await frames(3);
   await wake();
   await shot(`legend-${tool}`, await box('#padbar'));
   await pad.down(BTN.S);
@@ -556,12 +556,12 @@ for (const tool of ['needle', 'cold', 'pipette', 'touch']) {
   s = await S();
   console.log(`     (${tool} focus over a second: ${fs.map((f) => f.toFixed(2)).join(' ')})`);
   check(`A held lets the ${tool} down into the water (in focus)`, s.focus > 0.9, s.focus.toFixed(2));
-  const [ax, ay] = await T(() => __tidemote.input.aim());
+  const [ax, ay] = await T(() => __silt.input.aim());
   await shot(`tool-${tool}`, { x: Math.max(0, ax - 160), y: Math.max(0, ay - 160), width: 320, height: 320 });
   await pad.up(BTN.S); await wait(200);
 }
 // the pipette: X switches what A does, and the legend says so
-await T(() => __tidemote.input.act('tool-pipette')); await frames(3);
+await T(() => __silt.input.act('tool-pipette')); await frames(3);
 const leg = () => T(() => document.getElementById('padbar').textContent);
 await wake();
 const l0 = await leg(), d0 = (await S()).dispensing;
@@ -569,14 +569,14 @@ await pad.press(BTN.W); await frames(3);
 const l1 = await leg(), d1 = (await S()).dispensing;
 check('X switches the pipette between loading and dispensing, the legend saying which', d0 !== d1 && l0 !== l1 && /Load|Dispense/.test(l0) && /Load|Dispense/.test(l1), `${l0} → ${l1}`);
 await pad.press(BTN.W);
-await T(() => __tidemote.input.act('tool-none'));
+await T(() => __silt.input.act('tool-none'));
 
 // ------------------------------------------------------------ the roses
 await pad.down(BTN.LB); await wait(400);
 await pad.stick(0.7, -0.7); await frames(3);
 await shot('rose-tools', await box('#rose', 10));
 await pad.stick(0, 0); await pad.up(BTN.LB); await wait(250);
-await T(() => __tidemote.input.act('tool-none'));
+await T(() => __silt.input.act('tool-none'));
 
 // ------------------------------------------------------------ the legend fades: a few seconds after a button, not back for the sticks
 {
@@ -597,11 +597,11 @@ await T(() => __tidemote.input.act('tool-none'));
 {
   await T(() => document.activeElement?.blur());
   await pad.press(BTN.UP); await wait(400);
-  const on = await T(() => ({ auto: __tidemote.director.active, legend: !document.getElementById('padbar').classList.contains('off'), aim: !document.getElementById('aim').hidden }));
+  const on = await T(() => ({ auto: __silt.director.active, legend: !document.getElementById('padbar').classList.contains('off'), aim: !document.getElementById('aim').hidden }));
   check('the auto camera hides the legend and the reticle', on.auto && !on.legend && !on.aim, JSON.stringify(on));
   await pad.stick(1, 0); await wait(200); await pad.stick(0, 0); await frames(3);
   await pad.press(BTN.DOWN); await pad.press(BTN.DOWN); await wait(350);
-  const off = await T(() => ({ auto: __tidemote.director.active, legend: !document.getElementById('padbar').classList.contains('off') }));
+  const off = await T(() => ({ auto: __silt.director.active, legend: !document.getElementById('padbar').classList.contains('off') }));
   check('the stick takes the camera back, and a button the legend', !off.auto && off.legend, JSON.stringify(off));
 }
 // ------------------------------------------------------------ Settings → Display → Full screen, for a controller
@@ -631,35 +631,35 @@ check('and back once the mouse moves', cursor2 !== 'none', cursor2);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
-  const [cx, cy] = await T(() => __tidemote.input.aim());
-  await T(() => __tidemote.input.act('tool-none'));
-  const z0 = await T(() => __tidemote.cam.zoomTarget);
+  const [cx, cy] = await T(() => __silt.input.aim());
+  await T(() => __silt.input.act('tool-none'));
+  const z0 = await T(() => __silt.cam.zoomTarget);
   await touch('touchStart', [[cx - 40, cy], [cx + 40, cy]]);
   for (let i = 1; i <= 8; i++) { await touch('touchMove', [[cx - 40 - i * 15, cy], [cx + 40 + i * 15, cy]]); await frames(1); }
   await touch('touchEnd', []); await wait(400);
-  const z1 = await T(() => __tidemote.cam.zoomTarget);
+  const z1 = await T(() => __silt.cam.zoomTarget);
   check('touch: two fingers spread zoom in', z1 > z0 * 1.5, `${z0.toFixed(2)} → ${z1.toFixed(2)}`);
   let m = await S(); check('touch: the hints keep the pad\'s names, the pointer is the finger', m.glyphs === 'pad', JSON.stringify({ glyphs: m.glyphs }));
-  await T(() => { __tidemote.input.act('zoom-reset'); __tidemote.input.act('tool-loupe'); });
+  await T(() => { __silt.input.act('zoom-reset'); __silt.input.act('tool-loupe'); });
   await wait(600);
   // a tap sets the lens there; a drag that starts on it moves it
   await touch('touchStart', [[cx, cy]]); await touch('touchEnd', []); await wait(300);
-  const l0 = await T(() => __tidemote.input.lens());
+  const l0 = await T(() => __silt.input.lens());
   await touch('touchStart', [[cx, cy]]);
   for (let i = 1; i <= 10; i++) { await touch('touchMove', [[cx + i * 12, cy + i * 4]]); await frames(1); }
   await touch('touchEnd', []); await wait(300);
-  const l1 = await T(() => __tidemote.input.lens());
+  const l1 = await T(() => __silt.input.lens());
   check('touch: a tap sets the loupe\'s lens, a drag on it moves it', l0 && l1 && Math.hypot(l1[0] - l0[0], l1[1] - l0[1]) > 80, JSON.stringify({ l0, l1 }));
   // the right stick (the lens's magnification) after a finger placed it: the lens stays; a finger again moves it from
   // there, not from where it was before the pad
-  const before = await T(() => __tidemote.input.loupeAt());
+  const before = await T(() => __silt.input.loupeAt());
   await pad.stick(0, -1, 1); await wait(400); await pad.stick(0, 0, 1); await frames(3);
-  const afterStick = await T(() => __tidemote.input.loupeAt());
+  const afterStick = await T(() => __silt.input.loupeAt());
   check('the right stick zooms the lens where the finger left it', before && afterStick && Math.hypot(afterStick[0] - before[0], afterStick[1] - before[1]) < 4, JSON.stringify({ before, afterStick }));
   await touch('touchStart', [[afterStick[0], afterStick[1]]]);
   for (let i = 1; i <= 6; i++) { await touch('touchMove', [[afterStick[0] - i * 10, afterStick[1] + i * 5]]); await frames(1); }
   await touch('touchEnd', []); await wait(300);
-  const again = await T(() => __tidemote.input.loupeAt());
+  const again = await T(() => __silt.input.loupeAt());
   check('and a finger drags it on from there', again && Math.hypot(again[0] - (afterStick[0] - 60), again[1] - (afterStick[1] + 30)) < 15, JSON.stringify({ afterStick, again }));
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
 }

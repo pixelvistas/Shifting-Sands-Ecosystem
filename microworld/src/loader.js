@@ -8,7 +8,7 @@
 import { tr } from './i18n.js';
 import { createRunner } from './loader-core.js';
 
-/* global __TIDEMOTE_LOADER_WORKER__ */
+/* global __SILT_LOADER_WORKER__ */
 
 // the guilds' tints, muted (photosynth, grazer, predator, scavenger)
 // i18n: the intro's loading animation: a specimen's kind in its readout, in capitals, in full on a wide screen,
@@ -95,10 +95,10 @@ export function startLoader(canvas) {
   // stays white, and the page's WebGPU goes with it: each device is destroyed as soon as it is made ("A valid external
   // Instance reference no longer exists"), so the game never starts (Pixel 11 Pro, 2026-12-13).
   const android = /Android/.test(navigator.userAgent);
-  if (!android && typeof __TIDEMOTE_LOADER_WORKER__ === 'string' && typeof Worker !== 'undefined' && typeof canvas.transferControlToOffscreen === 'function') {
+  if (!android && typeof __SILT_LOADER_WORKER__ === 'string' && typeof Worker !== 'undefined' && typeof canvas.transferControlToOffscreen === 'function') {
     let worker = null, url = null;
     try {
-      url = URL.createObjectURL(new Blob([__TIDEMOTE_LOADER_WORKER__], { type: 'text/javascript' }));
+      url = URL.createObjectURL(new Blob([__SILT_LOADER_WORKER__], { type: 'text/javascript' }));
       worker = new Worker(url);
       const offscreen = canvas.transferControlToOffscreen();
       const r = canvas.getBoundingClientRect();

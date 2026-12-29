@@ -1,7 +1,7 @@
 // The page's layout at the screen sizes people use: screenshots of its main states and an audit of
 // what is too small to read or press, what spills off screen, and what axe-core finds.
 //   npm run build && tools/gpu-node.sh tools/ui-audit.mjs --out runs/ui/before [--sizes l1366,p390] [--settle 25]
-// --page FILE audits another build of the page (a copy of dist/tidemote.html kept from before a change); --particles N
+// --page FILE audits another build of the page (a copy of dist/silt.html kept from before a change); --particles N
 // runs a world of N particles instead of what the page picks for the GPU (a machine short of memory).
 // Writes <out>/<size>-<state>.png and <out>/audit.json, and prints a summary. Under WSL it drives Windows
 // Chrome on the GPU (tools/gpu-node.sh); elsewhere pass --chrome PATH or use Playwright's Chromium.
@@ -35,7 +35,7 @@ const dist = path.resolve('dist');
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
   // the page, else what the site serves beside it (fresh-shaders.txt: without it every page load logged a 404)
-  let file = url === '/tidemote.html' && args.page ? path.resolve(args.page) : path.join(dist, url === '/' ? 'tidemote.html' : url);
+  let file = url === '/silt.html' && args.page ? path.resolve(args.page) : path.join(dist, url === '/' ? 'silt.html' : url);
   if (!fs.existsSync(file)) file = path.join(path.resolve('site'), url);
   if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
   // (as the site types them: the service worker registers only as script, src/pwa.js)
@@ -47,7 +47,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const axe = fs.readFileSync(path.resolve('node_modules/axe-core/axe.min.js'), 'utf8');
 
-// on Linux without a display (TIDEMOTE_VK): headless, on the GPU through Vulkan; else shown, --chrome PATH, Windows
+// on Linux without a display (SILT_VK): headless, on the GPU through Vulkan; else shown, --chrome PATH, Windows
 // Chrome on Windows, or Playwright's Chromium
 const flags = ['--enable-unsafe-webgpu', ...UNTHROTTLED, '--no-first-run'];
 const browser = await chromium.launch(launchOptions({ args: flags, browser: (args.chrome || process.platform === 'win32') ? 'chrome' : 'chromium', executablePath: args.chrome, headless: false }));
@@ -142,19 +142,19 @@ for (const s of SIZES) {
     if (sessionStorage.getItem('ui-init')) return;
     sessionStorage.setItem('ui-init', '1');
     localStorage.clear();
-    localStorage.setItem('tidemote.sound', JSON.stringify({ on: false }));
-    if (view) localStorage.setItem('tidemote.view', JSON.stringify(view));
+    localStorage.setItem('silt.sound', JSON.stringify({ on: false }));
+    if (view) localStorage.setItem('silt.view', JSON.stringify(view));
   }, +(args.particles || 0) ? viewPrefs({ particles: +args.particles }) : null);
   if (vk) await ctx.addInitScript(retryAdapter);
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
-  await page.goto(`${base}/tidemote.html`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250, timeout: 120000 });
+  await page.goto(`${base}/silt.html`);
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250, timeout: 120000 });
   // without a user gesture (headless) the page holds the world on its intro: a key lets it begin
   if (vk) await page.keyboard.press('Shift');
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running' && document.body.classList.contains('live'), null, { polling: 250, timeout: 120000 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running' && document.body.classList.contains('live'), null, { polling: 250, timeout: 120000 });
   await page.waitForTimeout(settle * 1000);
   const rec = report.sizes[s.id] = { ...s, states: {}, errors: errs };
   const snap = async (state) => {
@@ -170,7 +170,7 @@ for (const s of SIZES) {
   // a living cell of the most numerous species, picked as a click would pick it
   if (s.touch) await page.evaluate(() => document.getElementById('lab-close')?.click());
   const picked = await page.evaluate(async () => {
-    const T = globalThis.__tidemote, life = T.life();
+    const T = globalThis.__silt, life = T.life();
     const sp = [...life.reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0];
     if (!sp) return false;
     await T.findMember(sp.serial);
@@ -187,21 +187,21 @@ for (const s of SIZES) {
   }
   // the species card of the cell's species (its portrait taken), then the chronicler's log
   // (an older build, --page, may have no cards)
-  if (await page.evaluate(() => !!globalThis.__tidemote.cards)) {
-    await page.evaluate(() => { const T = globalThis.__tidemote, life = T.life(); const sp = [...life.reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0]; if (sp) T.cards.open(sp.serial); });
+  if (await page.evaluate(() => !!globalThis.__silt.cards)) {
+    await page.evaluate(() => { const T = globalThis.__silt, life = T.life(); const sp = [...life.reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0]; if (sp) T.cards.open(sp.serial); });
     await page.waitForTimeout(2500);
     await snap('card');
     if (!s.touch) rec.axeCard = await axeRun(page);
-    await page.evaluate(() => globalThis.__tidemote.cards.close());
+    await page.evaluate(() => globalThis.__silt.cards.close());
   }
-  await page.evaluate(() => globalThis.__tidemote.deselect());
-  await page.evaluate(() => { globalThis.__tidemote.lab.open('log'); document.querySelector('[data-k="logType"][data-v="story"]')?.click(); });
+  await page.evaluate(() => globalThis.__silt.deselect());
+  await page.evaluate(() => { globalThis.__silt.lab.open('log'); document.querySelector('[data-k="logType"][data-v="story"]')?.click(); });
   await snap('log');
   // the Lineage view (an older build, --page, may have no breadcrumbs)
-  await page.evaluate(() => globalThis.__tidemote.lab.open('lineage'));
+  await page.evaluate(() => globalThis.__silt.lab.open('lineage'));
   await snap('lineage');
   if (!s.touch) rec.axeLineage = await axeRun(page);
-  if (s.touch) await page.evaluate(() => globalThis.__tidemote.lab.close()); else await page.evaluate(() => globalThis.__tidemote.lab.narrow());
+  if (s.touch) await page.evaluate(() => globalThis.__silt.lab.close()); else await page.evaluate(() => globalThis.__silt.lab.narrow());
   await open('[aria-controls="settings"]');
   await snap('settings');
   // the Audio tab (an older build, --page, has none)
@@ -212,24 +212,24 @@ for (const s of SIZES) {
   await snap('perf');
   // the menu, its list and its saves (an older build, --page, has none)
   if (await page.$('#gmenu')) {
-    await page.evaluate(() => globalThis.__tidemote.input.act('menu'));
+    await page.evaluate(() => globalThis.__silt.input.act('menu'));
     await page.waitForTimeout(300);
     await snap('menu');
     await page.evaluate(() => document.querySelector('#gmenu [data-g="save"]').click());
     await page.waitForTimeout(400);
     await snap('menu-worlds');
-    await page.evaluate(() => globalThis.__tidemote.input.act('menu'));
+    await page.evaluate(() => globalThis.__silt.input.act('menu'));
     // the Controls, from the menu (a phone's too)
-    await page.evaluate(() => { globalThis.__tidemote.input.act('menu'); document.querySelector('#gmenu [data-g="controls"]').click(); });
+    await page.evaluate(() => { globalThis.__silt.input.act('menu'); document.querySelector('#gmenu [data-g="controls"]').click(); });
     await snap('controls');
     await page.evaluate(() => document.getElementById('help-close').click());
     await open('[aria-controls="settings"]');
   }
   // the bench (docs/hand.md): its drawer with the pipette in hand and a colony in it, the speed ladder, the cabinet
   // with a card in it (an older build, --page, may have none of them)
-  if (await page.evaluate(() => !!globalThis.__tidemote.hand)) {
+  if (await page.evaluate(() => !!globalThis.__silt.hand)) {
     await page.keyboard.press('Escape');
-    await page.evaluate(() => { const T = globalThis.__tidemote, sp = [...T.life().reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0]; if (sp) T.loadCard(sp.serial); });
+    await page.evaluate(() => { const T = globalThis.__silt, sp = [...T.life().reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0]; if (sp) T.loadCard(sp.serial); });
     await open('#bench-open');
     await open('.tile[data-tool="pipette"]');
     await snap('bench');
@@ -238,20 +238,20 @@ for (const s of SIZES) {
     await open('#t-speed');
     await snap('ladder');
     await page.keyboard.press('Escape');
-    await page.evaluate(async () => { const T = globalThis.__tidemote, sp = [...T.life().reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0]; if (sp) await T.saveCard(sp.serial); });
+    await page.evaluate(async () => { const T = globalThis.__silt, sp = [...T.life().reg.values()].filter((x) => x.alive).sort((a, b) => b.pop - a.pop)[0]; if (sp) await T.saveCard(sp.serial); });
     await page.waitForTimeout(1800);
-    await page.evaluate(() => globalThis.__tidemote.lab.open('cabinet'));
+    await page.evaluate(() => globalThis.__silt.lab.open('cabinet'));
     await snap('cabinet');
   }
   // filming (docs/film.md): the strip under the rail and the red frame, the Lab open beside them
   if (await page.$('#recbar')) {
     await page.keyboard.press('Escape');
-    if (s.touch) await page.evaluate(() => globalThis.__tidemote.lab.close());
-    await page.evaluate(() => globalThis.__tidemote.filmAct());
+    if (s.touch) await page.evaluate(() => globalThis.__silt.lab.close());
+    await page.evaluate(() => globalThis.__silt.filmAct());
     await page.waitForTimeout(2500);
     await snap('filming');
     if (!s.touch) rec.axeFilm = await axeRun(page);
-    await page.evaluate(() => globalThis.__tidemote.filmAct());
+    await page.evaluate(() => globalThis.__silt.filmAct());
     await page.waitForTimeout(1500);
   }
   await ctx.close();

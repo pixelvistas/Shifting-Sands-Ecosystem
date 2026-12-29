@@ -1,4 +1,4 @@
-# Playing Tidemote
+# Playing SILT
 
 What a viewer sees and does on the page, and where each part is described in depth. Every key and controller
 button is in one table, `src/input/actions.js`, which the Controls dialog (**?**) shows too; the table below
@@ -9,8 +9,8 @@ follows it, with Xbox names for the controller (A south, B east, X west, Y north
 ## Starting
 
 The opening screen is the main menu. **Begin** starts a new world (a click or a key anywhere does too). Two
-readouts under it are for those who know Tidemote: **Particles** sets the new world's count over the one measured
-for this GPU (kept for later visits), and **Saved worlds** opens a save, or a `.tidemote` file, instead. Browsers
+readouts under it are for those who know SILT: **Particles** sets the new world's count over the one measured
+for this GPU (kept for later visits), and **Saved worlds** opens a save, or a `.silt` file, instead. Browsers
 play audio only after a click or key, so the new world waits behind the menu and its first moments are seen and
 heard.
 
@@ -88,14 +88,14 @@ a live readout of fps and GPU time, a profile to copy, and error reports, [error
 
 ## The menu, saving and loading
 
-**The menu** (Esc once nothing is left to close, ≡ on a controller, the TIDEMOTE wordmark, or Menu in a phone's
+**The menu** (Esc once nothing is left to close, ≡ on a controller, the SILT wordmark, or Menu in a phone's
 dock) holds what is about this world: **Save and load**, **New world** (with its particle count), **Pool events**
 (which of the pool's catastrophes may happen, or start one now: [climate.md](climate.md)), then Settings, the
 Controls, About and, in the desktop app, **Quit**. The world keeps running behind it.
 
 Saving keeps the world to come back to: every particle and genome on the GPU, the species' names and lineages, the
 chronicle, the history and the climate's eras (`src/worlds.js`). Saves are kept in the browser (IndexedDB), and each
-can be downloaded as a `.tidemote` file to open on another device. Loading one asks first, since it discards the
+can be downloaded as a `.silt` file to open on another device. Loading one asks first, since it discards the
 world running. The desktop app keeps saves as files for Steam Cloud and keeps the last session for **Continue**
 ([desktop.md](desktop.md)).
 
@@ -140,7 +140,7 @@ It speaks only when something notable happened, a few times an hour at most, and
 A species' **Card** (in the specimen panel) is a trading card for it: a portrait, its numbers and history, how it
 lives, its record, sigil, song and line of descent and the chronicler's latest line, to save as a PNG with its
 song as a clip. You can give the species a name of your own there. A card carries the genome, in its PNG and in a
-QR code linking to Tidemote, so a species saved to the Lab's cabinet can be carried into any world
+QR code linking to SILT, so a species saved to the Lab's cabinet can be carried into any world
 ([hand.md](hand.md), The cabinet).
 
 **Film** (**R**) records the view as a video, captions and soundtrack included, until stopped ([film.md](film.md)).

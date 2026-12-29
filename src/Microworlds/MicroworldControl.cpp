@@ -161,7 +161,7 @@ void MicroworldControl::drawGui(const char* sourceText, bool& waterChosen)
 	}
 
 	// ---- Copepods: the catalogue's one animal, not founded from cells (microworld/src/silt/copepod.js); the
-	// microworld's species are Tidemote's own, drawn up close as the catalogue's organisms (docs/ORGANISMS.md)
+	// microworld's species are SILT's own, drawn up close as the catalogue's organisms (docs/ORGANISMS.md)
 	if (ImGui::CollapsingHeader("Copepods")) {
 		ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
 		if (ImGui::SliderInt("Copepods (at most)", &copepods, 0, 32)) send({{"cmd", "copepods"}, {"value", copepods}});

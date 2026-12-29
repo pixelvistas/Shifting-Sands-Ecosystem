@@ -8,12 +8,12 @@ const v = { out: 'runs/look/tide', n: 262144, mature: 20, ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
 const { page, setSpeed, close } = await openPage({ ...v, tmp: 'tidecheck-' });
 await page.evaluate(() => {
-  const T = globalThis.__tidemote, e = T.eng, g = e.grid;
+  const T = globalThis.__silt, e = T.eng, g = e.grid;
   e.seaTune.view = 3; e.settings.tide = 1; e.settings.nodes = false;
   T.cam.x = g[0] / 2; T.cam.y = g[1] / 2; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = Math.min(innerWidth / g[0], innerHeight / g[1]) / Math.max(innerWidth / g[0], innerHeight / g[1]);
 });
 const grab = async () => (await page.screenshot({ clip: { x: 0, y: 0, width: 1024, height: 512 } })).toString('base64');
-const wind = () => page.evaluate(() => ({ sea: globalThis.__tidemote.eng.tideWind, t: globalThis.__tidemote.eng.simTime }));
+const wind = () => page.evaluate(() => ({ sea: globalThis.__silt.eng.tideWind, t: globalThis.__silt.eng.simTime }));
 const pairs = [];
 await setSpeed(16);
 for (let i = 0; i < 4; i++) {

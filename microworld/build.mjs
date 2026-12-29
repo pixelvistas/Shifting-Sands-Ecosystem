@@ -12,16 +12,16 @@ import { mark } from './src/i18n.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
-// Error reports (src/reports.js; docs/error-reports.md) as the environment sets them: SENTRY_DSN the project they go
-// to (unset or empty: Tidemote's own, SENTRY_DSN_DEFAULT; `off`: none, the page has no client at all), SENTRY_RELEASE
-// names the release (else tidemote@VERSION+COMMIT, VERSION the desktop app's), SENTRY_ENVIRONMENT its environment
-// (else production, or preview on a Cloudflare preview branch). A browser's DSN is public by design: it only lets
-// events in, and the viewer's choice still gates every one.
-export const SENTRY_DSN_DEFAULT = 'https://b2c0c9e348f9cb5938f859c2a07d4709@o1382253.ingest.us.sentry.io/4512558308130816';
-export const SENTRY_ORG_DEFAULT = 'hallada', SENTRY_PROJECT_DEFAULT = 'tidemote';
+// Error reports (src/reports.js; docs/error-reports.md): off. SILT reports to no one by default: unless SENTRY_DSN
+// names a Sentry project of SILT's own, the page and the desktop shell carry no error-report client at all (and
+// `off`, `none`, 0 or false say the same). SENTRY_RELEASE names the release (else silt@VERSION+COMMIT, VERSION the
+// desktop app's), SENTRY_ENVIRONMENT its environment (else production). (SILT: SILT's own project, which every
+// build reported to by default, is gone, with its organisation and project defaults.)
+export const SENTRY_DSN_DEFAULT = '';
+export const SENTRY_ORG_DEFAULT = '', SENTRY_PROJECT_DEFAULT = '';
 export function sentryConfig(env = process.env) {
   const dsn = (env.SENTRY_DSN || '').trim() || SENTRY_DSN_DEFAULT;
-  if (/^(off|none|0|false)$/i.test(dsn)) return null;
+  if (!dsn || /^(off|none|0|false)$/i.test(dsn)) return null;
   let commit = '';
   try { commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); }
   catch { commit = (env.WORKERS_CI_COMMIT_SHA || env.GITHUB_SHA || '').slice(0, 12); }
@@ -29,7 +29,7 @@ export function sentryConfig(env = process.env) {
   const branch = env.WORKERS_CI_BRANCH;
   return {
     dsn,
-    release: env.SENTRY_RELEASE || `tidemote@${version}${commit ? `+${commit}` : ''}`,
+    release: env.SENTRY_RELEASE || `silt@${version}${commit ? `+${commit}` : ''}`,
     environment: env.SENTRY_ENVIRONMENT || (branch && branch !== 'main' ? 'preview' : 'production'),
   };
 }
@@ -92,7 +92,7 @@ export async function buildPageWithMap({ locale = SOURCE, marked = false, sentry
       // minified name left it on top, titling the issue `Object.Ye [as message]`)
       b.onResolve({ filter: /\/sentry-client\.js$/ }, async () => {
         if (!sentry) return { path: 'off', namespace: 'sentry-client' };
-        const file = fileURLToPath(new URL('node_modules/.cache/tidemote/sentry-client.min.js', import.meta.url));
+        const file = fileURLToPath(new URL('node_modules/.cache/silt/sentry-client.min.js', import.meta.url));
         await build({ absWorkingDir: root, entryPoints: ['./src/sentry-client.js'], outfile: file, bundle: true, minify: true, keepNames: true, sourcemap: 'inline', target: 'es2022', format: 'esm', charset: 'utf8', legalComments: 'none', define: { __SENTRY_DEBUG__: 'false', __SENTRY_TRACING__: 'false' } });
         return { path: file };
       });
@@ -122,8 +122,8 @@ export async function buildPageWithMap({ locale = SOURCE, marked = false, sentry
     charset: 'utf8',
     plugins: [reportsPlugin, siltStubs],
     // (the map only where reports are on; outfile names it, nothing is written)
-    ...(sentry ? { sourcemap: 'external', outfile: 'dist/sentry/tidemote.js' } : {}),
-    define: { __TIDEMOTE_MESSAGES__: JSON.stringify(catalog), __TIDEMOTE_LOCALE__: JSON.stringify(locale), __TIDEMOTE_I18N_MARK__: String(!!marked), __TIDEMOTE_WORKLET__: JSON.stringify(worklet.outputFiles[0].text), __TIDEMOTE_LOADER_WORKER__: JSON.stringify(loaderWorker.outputFiles[0].text), __TIDEMOTE_SHADERS__: JSON.stringify(shaders.digest('hex').slice(0, 16)), __TIDEMOTE_SENTRY__: JSON.stringify(cfg || null) },
+    ...(sentry ? { sourcemap: 'external', outfile: 'dist/sentry/silt.js' } : {}),
+    define: { __SILT_MESSAGES__: JSON.stringify(catalog), __SILT_LOCALE__: JSON.stringify(locale), __SILT_I18N_MARK__: String(!!marked), __SILT_WORKLET__: JSON.stringify(worklet.outputFiles[0].text), __SILT_LOADER_WORKER__: JSON.stringify(loaderWorker.outputFiles[0].text), __SILT_SHADERS__: JSON.stringify(shaders.digest('hex').slice(0, 16)), __SILT_SENTRY__: JSON.stringify(cfg || null) },
   });
   let js = result.outputFiles.find((f) => !f.path.endsWith('.map')).text, map = null, debugId = '';
   if (sentry) {
@@ -161,7 +161,7 @@ export function releaseSteps({ dir, release, environment, org = SENTRY_ORG_DEFAU
 
 // The release sent to Sentry (releaseSteps) where SENTRY_AUTH_TOKEN is set or `--upload` asks (the sentry CLI's own
 // login then; else nothing): Sentry reads a report's frames through the map, and names the commits that may have
-// caused an issue. SENTRY_ORG and SENTRY_PROJECT name the project (else Tidemote's). A deploy is recorded on CI only
+// caused an issue. SENTRY_ORG and SENTRY_PROJECT name the project (else SILT's). A deploy is recorded on CI only
 // (CI, set by GitHub Actions; WORKERS_CI, by Cloudflare's Workers Builds), where the build is the one that ships. Each step that fails is said, and the rest go on, and so does the build: Sentry never stops one.
 function sendRelease(dir, sentry, asked = false, env = process.env) {
   if (!env.SENTRY_AUTH_TOKEN && !asked) return;
@@ -177,14 +177,14 @@ function sendRelease(dir, sentry, asked = false, env = process.env) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  // --locale L builds the page in locales/L.json's words to dist/tidemote.L.html; --mark marks every message; --upload
+  // --locale L builds the page in locales/L.json's words to dist/silt.L.html; --mark marks every message; --upload
   // sends the release and its source map to Sentry with the sentry CLI's own login
   // (sendRelease)
-  const { values: opt } = parseArgs({ options: { locale: { type: 'string', default: process.env.TIDEMOTE_LOCALE || SOURCE }, mark: { type: 'boolean' }, out: { type: 'string' }, upload: { type: 'boolean' } } });
+  const { values: opt } = parseArgs({ options: { locale: { type: 'string', default: process.env.SILT_LOCALE || SOURCE }, mark: { type: 'boolean' }, out: { type: 'string' }, upload: { type: 'boolean' } } });
   const sentry = sentryConfig();
   const { html, js, map } = await buildPageWithMap({ locale: opt.locale, marked: !!opt.mark, sentry });
   await mkdir(new URL('dist/', import.meta.url), { recursive: true });
-  const out = opt.out || (opt.locale === SOURCE && !opt.mark ? 'dist/tidemote.html' : `dist/tidemote.${opt.mark ? 'marked.' : ''}${opt.locale}.html`);
+  const out = opt.out || (opt.locale === SOURCE && !opt.mark ? 'dist/silt.html' : `dist/silt.${opt.mark ? 'marked.' : ''}${opt.locale}.html`);
   await writeFile(new URL(out, import.meta.url), html);
   console.log(`wrote ${out} (${Buffer.byteLength(html).toLocaleString('en-US')} bytes)`);
   // The map stays beside the build, never in the page or site/ (it holds the whole source): dist/sentry/, the bundle
@@ -193,8 +193,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await rm(dir, { recursive: true, force: true });
   if (sentry) {
     await mkdir(dir, { recursive: true });
-    await writeFile(`${dir}tidemote.js`, `${js}\n//# debugId=${JSON.parse(map).debug_id}\n`);
-    await writeFile(`${dir}tidemote.js.map`, map);
+    await writeFile(`${dir}silt.js`, `${js}\n//# debugId=${JSON.parse(map).debug_id}\n`);
+    await writeFile(`${dir}silt.js.map`, map);
     console.log(`error reports on: ${sentry.release} (${sentry.environment}), source map in dist/sentry/`);
     sendRelease(dir, sentry, !!opt.upload);
   }

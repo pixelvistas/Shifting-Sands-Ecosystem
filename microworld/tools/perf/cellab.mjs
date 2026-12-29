@@ -9,14 +9,14 @@
 // is in the interval. Per scene: the median GPU ms of the main view's scene pass (where fsPointLive draws, beside the
 // splat, bridges and small sprites) and of the whole frame, for A and B, and B against A in percent with a 95%
 // interval (t over the ABBA pairs' log ratios) and a verdict.
-//   flock ~/.cache/tidemote-heavy.lock env TIDEMOTE_VK=1 ~/.local/bin/capped node tools/perf/cellab.mjs \
-//     --a runs/cells/builds/base.html --b dist/tidemote.html [--out runs/perf/cellab/NAME.json] [--blocks 12]
+//   flock ~/.cache/silt-heavy.lock env SILT_VK=1 ~/.local/bin/capped node tools/perf/cellab.mjs \
+//     --a runs/cells/builds/base.html --b dist/silt.html [--out runs/perf/cellab/NAME.json] [--blocks 12]
 //     [--seconds 3] [--settle 1] [--zooms 80,150,300,600] [--free 300] [--width 1920] [--height 1080] [--scale 2]
 //     [--look off] [--world runs/perf/worlds/cells128k.bin] [--n 131072] [--margin 1] [--k '{...}'] [--bond 50,150,300,800]
 //   tools/gpu-node.sh tools/perf/cellab.mjs ... (under WSL: Windows Chrome, shown, on the GPU through D3D12)
 // --margin: the percent under which a difference counts as none (the verdict: B slower / faster / indistinguishable).
 // The spots are chosen from the world once and kept beside it (WORLD.cellab.json; --spots: only that, no browser). Linux headless on the GPU only
-// (TIDEMOTE_VK=1), or installed Chrome on Windows (tools/gpu-node.sh from WSL) or macOS; about 35 s a block at the
+// (SILT_VK=1), or installed Chrome on Windows (tools/gpu-node.sh from WSL) or macOS; about 35 s a block at the
 // defaults (12 blocks: about 7 minutes).
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os';
 import { chromium } from 'playwright-core';
@@ -27,10 +27,10 @@ import { retryAdapter } from '../vk.mjs';
 import { unpackWorld, loadBinWorld } from '../lib/world.mjs';
 import { aim } from '../pagelab.mjs';
 
-const v = { a: 'runs/cells/builds/base.html', b: 'dist/tidemote.html', world: 'runs/perf/worlds/cells128k.bin', n: 131072, blocks: 12, seconds: 3, settle: 1,
+const v = { a: 'runs/cells/builds/base.html', b: 'dist/silt.html', world: 'runs/perf/worlds/cells128k.bin', n: 131072, blocks: 12, seconds: 3, settle: 1,
   zooms: '80,150,300,600', free: '300', bond: '', width: 1920, height: 1080, scale: 2, look: 'off', margin: 1, out: null, k: '{"lowEras":0,"eventPlan":"none@1000000000"}', ...cliArgs() };
 const desktop = process.platform === 'win32' || process.platform === 'darwin';
-if (!process.env.TIDEMOTE_VK && !desktop && !v.spots) { console.error('cellab: on the GPU only: Linux headless (TIDEMOTE_VK=1), or tools/gpu-node.sh'); process.exit(2); }
+if (!process.env.SILT_VK && !desktop && !v.spots) { console.error('cellab: on the GPU only: Linux headless (SILT_VK=1), or tools/gpu-node.sh'); process.exit(2); }
 const W = +v.width, H = +v.height;
 for (const f of [v.a, v.b, v.world]) if (!fs.existsSync(f)) { console.error(`cellab: no ${f}`); process.exit(2); }
 
@@ -106,23 +106,23 @@ async function block(side) {
   await page.addInitScript((view) => {
     if (sessionStorage.getItem('tm-init')) return;
     sessionStorage.setItem('tm-init', '1');
-    localStorage.setItem('tidemote.view', JSON.stringify(view));
-    localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0 }));
+    localStorage.setItem('silt.view', JSON.stringify(view));
+    localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0 }));
   }, viewPrefs({ particles: +v.n, auto: false, labOpen: false, trails: 0, notes: false }));
   // (no climate event and no low era in the page's own world, whose climate drives the loaded one: a storm's sea or a
   // frost in one load and not the next costs milliseconds)
   await page.goto(`${base}/${side}.html#k=${encodeURIComponent(v.k)}`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
   await page.keyboard.press('Shift');
   await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
   await page.mouse.move(W - 2, 2);
   await page.addStyleTag({ content: '#dock,#floats,#hud,#flash,#caption,#feed,#lab,.rail{display:none!important}' });
-  await page.evaluate(() => globalThis.__tidemote.setSpeed(0));
+  await page.evaluate(() => globalThis.__silt.setSpeed(0));
   await loadBinWorld(page, `${base}/world.bin`);
   // held at the saved moment itself (never stepped: steps are not bit-reproducible, and cells moved differently in each
   // load would change the pixels shaded); dressing fixed, nothing adapting
   await page.evaluate(async ({ scale, look }) => {
-    const T = globalThis.__tidemote, { state, perf } = T;
+    const T = globalThis.__silt, { state, perf } = T;
     T.setSpeed(0);
     T.deselect?.();
     if (T.setEffects) T.setEffects('high');
@@ -135,7 +135,7 @@ async function block(side) {
   for (const sc of scenes) {
     await aim(page, sc.at, sc.zoom);
     out[sc.name] = await page.evaluate(async ({ settle, seconds }) => {
-      const T = globalThis.__tidemote, { eng, perf } = T;
+      const T = globalThis.__silt, { eng, perf } = T;
       perf.slow = 1; perf.lastAdjust = Infinity;
       await new Promise((r) => setTimeout(r, settle * 1000));
       const scene = [], frame = [], names = new Set(), passes = {};

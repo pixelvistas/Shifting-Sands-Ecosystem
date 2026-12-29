@@ -4,7 +4,7 @@
 
 // The choice outlives the page in a key of its own, never in the view's preferences (main.js PREFS_KEY), which a
 // new PREFS_V drops for the defaults: a viewer who turned reports off is never turned back on by an update.
-export const REPORTS_KEY = 'tidemote.reports';
+export const REPORTS_KEY = 'silt.reports';
 // on unless turned off ('0'); storage missing or refusing counts as the default
 export function reportsOn(store) {
   try { return store?.getItem(REPORTS_KEY) !== '0'; } catch { return true; }
@@ -13,14 +13,14 @@ export function keepReports(store, on) {
   try { store?.setItem(REPORTS_KEY, on ? '1' : '0'); } catch { /* storage unavailable: this page only */ }
 }
 
-// an address without its query or hash: https://tidemote.com/#c=... -> https://tidemote.com/
+// an address without its query or hash: https://silt.example/#c=... -> https://silt.example/
 export const bareUrl = (u) => String(u ?? '').replace(/[?#].*$/s, '');
 // text with any card or tunables payload cut out (an address inside an error's message)
 export const scrubText = (s) => String(s).replace(/([#&?](?:c|k)=)\S+/g, '$1…');
 
 // The bundle as Sentry knows it: frames of the page's inline script are renamed to it and their lines counted from
 // the script's first (build.mjs: `line`, the page's line the bundle starts on), so its uploaded source map reads them.
-export const BUNDLE_FILE = 'app:///tidemote.js';
+export const BUNDLE_FILE = 'app:///silt.js';
 function mapFrame(f, page, line) {
   if (!f?.filename || bareUrl(f.filename) !== page) return f;
   f.filename = f.abs_path = BUNDLE_FILE;

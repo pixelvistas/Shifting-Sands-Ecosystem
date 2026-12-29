@@ -8,7 +8,7 @@ This document records the neural rendering and physical darkfield optics explora
 
 ## 1. Goal
 
-Push Tidemote's visuals toward authentic high-NA darkfield microscopy photographs—translucent fluid interiors, diverse organic species morphologies, live cellular events (phagocytosis/digestion, light absorption, thermal torpor, dormancy/cysts, wounds, birth, death, bonded cytoplasmic streaming), and cohesive non-living matter (silt, husks, stone)—without sacrificing Tidemote's real-time WebGPU performance budget or introducing extra runtime downloads.
+Push SILT's visuals toward authentic high-NA darkfield microscopy photographs—translucent fluid interiors, diverse organic species morphologies, live cellular events (phagocytosis/digestion, light absorption, thermal torpor, dormancy/cysts, wounds, birth, death, bonded cytoplasmic streaming), and cohesive non-living matter (silt, husks, stone)—without sacrificing SILT's real-time WebGPU performance budget or introducing extra runtime downloads.
 
 ---
 

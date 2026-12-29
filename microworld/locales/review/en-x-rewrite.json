@@ -2,7 +2,7 @@
   "meta.title": {
     "status": "kept",
     "at": "2026-11-10T02:53:29.375Z",
-    "source": "Tidemote — artificial life evolving on your GPU"
+    "source": "SILT — artificial life evolving on your GPU"
   },
   "meta.description": {
     "status": "kept",
@@ -12,7 +12,7 @@
   "meta.og-title": {
     "status": "kept",
     "at": "2026-11-10T02:53:46.721Z",
-    "source": "Tidemote — artificial life evolving on your GPU"
+    "source": "SILT — artificial life evolving on your GPU"
   },
   "meta.og-description": {
     "status": "kept",
@@ -33,7 +33,7 @@
   "meta.twitter-title": {
     "status": "kept",
     "at": "2026-11-10T02:54:18.856Z",
-    "source": "Tidemote — artificial life evolving on your GPU"
+    "source": "SILT — artificial life evolving on your GPU"
   },
   "meta.twitter-description": {
     "status": "kept",
@@ -1837,10 +1837,10 @@
   "card.png.hint": {
     "status": "promoted",
     "at": "2026-11-11T00:34:23.642Z",
-    "source": "The card as a PNG image: dropped on any Tidemote, its species comes with it",
+    "source": "The card as a PNG image: dropped on any SILT, its species comes with it",
     "prev": [
       {
-        "text": "Save the card as a PNG image: dropped on any Tidemote, its species comes with it",
+        "text": "Save the card as a PNG image: dropped on any SILT, its species comes with it",
         "at": "2026-11-11T00:34:10.457Z"
       }
     ],
@@ -2007,7 +2007,7 @@
   "linked.go": {
     "status": "kept",
     "at": "2026-11-11T00:37:53.013Z",
-    "source": "Open Tidemote"
+    "source": "Open SILT"
   },
   "linked.png": {
     "status": "kept",
@@ -2022,16 +2022,16 @@
   "nogpu.detail": {
     "status": "promoted",
     "at": "2026-11-14T00:00:00.000Z",
-    "source": "Tidemote simulates its world on your graphics card through WebGPU, with JavaScript turned on. Try a current Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
+    "source": "SILT simulates its world on your graphics card through WebGPU, with JavaScript turned on. Try a current Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
     "merged": {
-      "base": "Tidemote simulates its world on your graphics card through WebGPU, with JavaScript turned on. Try a current Chrome, Edge or Safari, or Firefox on Windows.",
-      "mine": "Tidemote simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome, Edge, Safari, or Firefox."
+      "base": "SILT simulates its world on your graphics card through WebGPU, with JavaScript turned on. Try a current Chrome, Edge or Safari, or Firefox on Windows.",
+      "mine": "SILT simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome, Edge, Safari, or Firefox."
     },
     "findings": [],
-    "checkedText": "Tidemote simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
+    "checkedText": "SILT simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "Tidemote simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
+    "approvedText": "SILT simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "nogpu.about.heading": {
@@ -2042,14 +2042,14 @@
   "nogpu.about.p1": {
     "status": "promoted",
     "at": "2026-11-11T06:03:09.556Z",
-    "source": "Tidemote is a sealed biosphere of hundreds of thousands to millions of particles, simulated live in the browser with WebGPU. Cells photosynthesize in the tide's moving light, graze, hunt and scavenge, and build their children out of silt. Children mutate into new species, bonded species grow into multicellular bodies, and the climate turns every 10–18 minutes. Leave it running and it keeps changing.",
+    "source": "SILT is a sealed biosphere of hundreds of thousands to millions of particles, simulated live in the browser with WebGPU. Cells photosynthesize in the tide's moving light, graze, hunt and scavenge, and build their children out of silt. Children mutate into new species, bonded species grow into multicellular bodies, and the climate turns every 10–18 minutes. Leave it running and it keeps changing.",
     "prev": [
       {
-        "text": "Tidemote is a sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the photosynthesizers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
+        "text": "SILT is a sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the photosynthesizers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
         "at": "2026-11-11T00:40:23.382Z"
       },
       {
-        "text": "Tidemote is A sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the photosynthesizers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
+        "text": "SILT is A sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the photosynthesizers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
         "at": "2026-11-11T00:40:05.549Z"
       },
       {
@@ -2058,10 +2058,10 @@
       }
     ],
     "findings": [],
-    "checkedText": "Tidemote is a sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
+    "checkedText": "SILT is a sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "Tidemote is a sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
+    "approvedText": "SILT is a sealed biosphere of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "nogpu.about.p2": {
@@ -2141,38 +2141,38 @@
   "err.no-webgpu.safari-ios.detail": {
     "status": "promoted",
     "at": "2026-11-11T00:45:39.303Z",
-    "source": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26. Update the system to run it here.",
+    "source": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26. Update the system to run it here.",
     "prev": [
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like ",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like ",
         "at": "2026-11-11T00:45:32.885Z"
       },
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support ",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support ",
         "at": "2026-11-11T00:45:31.223Z"
       },
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with Web",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with Web",
         "at": "2026-11-11T00:45:28.857Z"
       },
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with We",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with We",
         "at": "2026-11-11T00:45:28.240Z"
       },
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here.",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here.",
         "at": "2026-11-11T00:45:09.217Z"
       },
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 . Update the system to run it here.",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 . Update the system to run it here.",
         "at": "2026-11-11T00:45:06.440Z"
       }
     ],
     "findings": [],
-    "checkedText": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like Chrome.",
+    "checkedText": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like Chrome.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like Chrome.",
+    "approvedText": "SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like Chrome.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "err.no-webgpu.safari-mac": {
@@ -2199,22 +2199,22 @@
   "err.no-webgpu.safari-mac.detail": {
     "status": "promoted",
     "at": "2026-11-11T00:46:23.831Z",
-    "source": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later, whatever its own version. On an earlier macOS, open Tidemote in Chrome or Edge, or update macOS.",
+    "source": "SILT simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later, whatever its own version. On an earlier macOS, open SILT in Chrome or Edge, or update macOS.",
     "prev": [
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. On an earlier macOS, open Tidemote in Chrome, or update macOS.",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. On an earlier macOS, open SILT in Chrome, or update macOS.",
         "at": "2026-11-11T00:46:08.346Z"
       },
       {
-        "text": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. On an earlier macOS, open Tidemote in Chrome or Edge, or update macOS.",
+        "text": "SILT simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. On an earlier macOS, open SILT in Chrome or Edge, or update macOS.",
         "at": "2026-11-11T00:46:00.015Z"
       }
     ],
     "findings": [],
-    "checkedText": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. Update the system to run it here or use another browser with WebGPU support like Chrome.",
+    "checkedText": "SILT simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. Update the system to run it here or use another browser with WebGPU support like Chrome.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "Tidemote simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. Update the system to run it here or use another browser with WebGPU support like Chrome.",
+    "approvedText": "SILT simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. Update the system to run it here or use another browser with WebGPU support like Chrome.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "err.no-webgpu": {
@@ -2245,16 +2245,16 @@
   "err.no-webgpu.detail": {
     "status": "promoted",
     "at": "2026-11-14T00:00:00.000Z",
-    "source": "Tidemote simulates its world on your graphics card through WebGPU. Try a current Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
+    "source": "SILT simulates its world on your graphics card through WebGPU. Try a current Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
     "merged": {
-      "base": "Tidemote simulates its world on your graphics card through WebGPU. Try a current Chrome, Edge or Safari, or Firefox on Windows.",
-      "mine": "Tidemote simulates its world on your graphics card through WebGPU. Try a current version of Chrome, Edge, Safari, or Firefox."
+      "base": "SILT simulates its world on your graphics card through WebGPU. Try a current Chrome, Edge or Safari, or Firefox on Windows.",
+      "mine": "SILT simulates its world on your graphics card through WebGPU. Try a current version of Chrome, Edge, Safari, or Firefox."
     },
     "findings": [],
-    "checkedText": "Tidemote simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
+    "checkedText": "SILT simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "Tidemote simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
+    "approvedText": "SILT simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "err.no-adapter": {
@@ -3461,7 +3461,7 @@
   "flash.card-not-card": {
     "status": "kept",
     "at": "2026-11-11T02:57:17.330Z",
-    "source": "That image is not a Tidemote species card"
+    "source": "That image is not a SILT species card"
   },
   "flash.card-removed": {
     "status": "promoted",
@@ -3792,7 +3792,7 @@
   "worlds.cannot-open": {
     "status": "kept",
     "at": "2026-11-11T03:01:41.731Z",
-    "source": "<em>{why, select, newer {Needs a newer Tidemote} other {From an older Tidemote}}</em> · {when}"
+    "source": "<em>{why, select, newer {Needs a newer SILT} other {From an older SILT}}</em> · {when}"
   },
   "worlds.ask-unsubscribe": {
     "status": "promoted",
@@ -4048,7 +4048,7 @@
   "worlds.ws-description": {
     "status": "kept",
     "at": "2026-11-11T03:05:48.954Z",
-    "source": "A Tidemote world after {age}: {count} particles, {species, plural, other {{species} species}} thriving."
+    "source": "A SILT world after {age}: {count} particles, {species, plural, other {{species} species}} thriving."
   },
   "worlds.file-name": {
     "status": "kept",
@@ -4841,21 +4841,21 @@
   "menu.file.hint": {
     "status": "kept",
     "at": "2026-12-08T03:22:30.333Z",
-    "source": "Open a .tidemote file\nSaved from the menu",
+    "source": "Open a .silt file\nSaved from the menu",
     "findings": [
       {
         "by": "harper",
         "kind": "formatting",
         "level": "info",
         "msg": "Unnecessary space at the end of the sentence. (“ ”)",
-        "text": "Open a .tidemote file\nSaved from Settings → Worlds",
+        "text": "Open a .silt file\nSaved from Settings → Worlds",
         "at": "2026-11-14T23:04:38.774Z"
       }
     ],
-    "checkedText": "Open a .tidemote file\nSaved from Settings → Worlds",
+    "checkedText": "Open a .silt file\nSaved from Settings → Worlds",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "Open a .tidemote file\nSaved from Settings → Worlds",
+    "approvedText": "Open a .silt file\nSaved from Settings → Worlds",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "menu.file": {
@@ -5819,12 +5819,12 @@
   "film.title": {
     "status": "kept",
     "at": "2026-11-11T04:25:26.393Z",
-    "source": "TIDEMOTE · {time} · {era}"
+    "source": "SILT · {time} · {era}"
   },
   "flash.film-saved": {
     "status": "kept",
     "at": "2026-11-11T04:36:10.563Z",
-    "source": "{why, select, limit {Film stopped at its limit} other {Film saved}}{where, select, videos { in Videos › Tidemote} other {}} · {size}"
+    "source": "{why, select, limit {Film stopped at its limit} other {Film saved}}{where, select, videos { in Videos › SILT} other {}} · {size}"
   },
   "flash.film-unsupported": {
     "status": "promoted",
@@ -5879,26 +5879,26 @@
   "film.size.hint-limit": {
     "status": "promoted",
     "at": "2026-11-11T04:39:07.092Z",
-    "source": "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is made} disk {written to disk as it is made, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+    "source": "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is made} disk {written to disk as it is made, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
     "prev": [
       {
-        "text": "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is recorded} disk {written to disk as it is filmed, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+        "text": "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is recorded} disk {written to disk as it is filmed, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
         "at": "2026-11-11T04:38:22.587Z"
       },
       {
-        "text": "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is filmed} disk {written to disk as it is filmed, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+        "text": "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is filmed} disk {written to disk as it is filmed, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
         "at": "2026-11-11T04:38:18.376Z"
       },
       {
-        "text": "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is made} disk {written to disk as it is filmed, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+        "text": "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is made} disk {written to disk as it is filmed, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
         "at": "2026-11-11T04:38:15.252Z"
       }
     ],
     "findings": [],
-    "checkedText": "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is recorded} disk {written to disk as it is recorded, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+    "checkedText": "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is recorded} disk {written to disk as it is recorded, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is recorded} disk {written to disk as it is recorded, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+    "approvedText": "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is recorded} disk {written to disk as it is recorded, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "err.stopped": {
@@ -6039,38 +6039,38 @@
   "linked.note": {
     "status": "promoted",
     "at": "2026-11-11T04:44:54.126Z",
-    "source": "A species from {home}. Open Tidemote to keep its card in your cabinet and set it down in a world of your own.",
+    "source": "A species from {home}. Open SILT to keep its card in your cabinet and set it down in a world of your own.",
     "prev": [
       {
-        "text": "A species from {home}. Open Tidemote to save its card in your cabinet so you can insert it in a world of your own.",
+        "text": "A species from {home}. Open SILT to save its card in your cabinet so you can insert it in a world of your own.",
         "at": "2026-11-11T04:44:35.552Z"
       },
       {
-        "text": "A species from {home}. Open Tidemote to save its card in your cabinet so you  insert it in a world of your own.",
+        "text": "A species from {home}. Open SILT to save its card in your cabinet so you  insert it in a world of your own.",
         "at": "2026-11-11T04:44:34.465Z"
       },
       {
-        "text": "A species from {home}. Open Tidemote to save its card in your cabinet so insert it in a world of your own.",
+        "text": "A species from {home}. Open SILT to save its card in your cabinet so insert it in a world of your own.",
         "at": "2026-11-11T04:44:33.264Z"
       },
       {
-        "text": "A species from {home}. Open Tidemote to save its card in your cabinet and insert it in a world of your own.",
+        "text": "A species from {home}. Open SILT to save its card in your cabinet and insert it in a world of your own.",
         "at": "2026-11-11T04:44:20.341Z"
       },
       {
-        "text": "A species from {home}. Open Tidemote to keep its card in your cabinet and insert it in a world of your own.",
+        "text": "A species from {home}. Open SILT to keep its card in your cabinet and insert it in a world of your own.",
         "at": "2026-11-11T04:43:52.208Z"
       },
       {
-        "text": "A species from {home}. Open Tidemote to keep its card in your cabinet and insert in a world of your own.",
+        "text": "A species from {home}. Open SILT to keep its card in your cabinet and insert in a world of your own.",
         "at": "2026-11-11T04:43:50.331Z"
       }
     ],
     "findings": [],
-    "checkedText": "A species from {home}. Open Tidemote to save its card in your cabinet so you can insert it in a world.",
+    "checkedText": "A species from {home}. Open SILT to save its card in your cabinet so you can insert it in a world.",
     "checkedAt": "2026-11-14T23:04:38.774Z",
     "approvedAt": "2026-11-14T23:05:55.165Z",
-    "approvedText": "A species from {home}. Open Tidemote to save its card in your cabinet so you can insert it in a world.",
+    "approvedText": "A species from {home}. Open SILT to save its card in your cabinet so you can insert it in a world.",
     "promotedAt": "2026-11-14T23:06:00.821Z"
   },
   "linked.file-name": {
@@ -13169,7 +13169,7 @@
   "gloss.adapting": {
     "status": "promoted",
     "at": "2026-12-08T03:52:42.444Z",
-    "source": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+    "source": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
     "merged": {
       "base": "Why the page is drawing less than it could, if it is: frames running late, the GPU busy for nearly the whole frame, the device under pressure (hot or busy, where the browser reports it), or the browser’s own pace (it hands out frames more slowly than the screen refreshes while the page has little to do: only the frame rate is lowered then). It lowers the pixel density first, then the render scale, then (with Target fps on Auto) the frame rate; when the simulation is most of the cost, the frame rate before the render scale. It climbs back after a stretch with room to spare. Running fast it does not adapt.",
       "mine": "The simulation may reduce render quality if it is unable to maintain full-quality at a smooth frame rate. This describes the reason: frames running late, the GPU busy for nearly the whole frame, the device under pressure (hot or busy, where the browser reports it), or the browser’s own pace (it hands out frames more slowly than the screen refreshes while the page has little to do: only the frame rate is lowered then). It lowers the pixel density first, then the render scale, then (with Target fps on Auto) the frame rate; when the simulation is most of the cost, the frame rate is reduced before the render scale. Adaptation will gradually restore quality if conditions improve."
@@ -13189,14 +13189,14 @@
         "kind": "style",
         "level": "info",
         "msg": "An Oxford comma is necessary here. (“thermal”; perhaps “,”)",
-        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
         "at": "2026-12-08T04:09:24.489Z"
       }
     ],
-    "checkedText": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+    "checkedText": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+    "approvedText": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
     "promotedAt": "2026-12-08T04:10:00.678Z",
     "pass": {
       "kind": "updated",
@@ -13205,19 +13205,19 @@
     },
     "prev": [
       {
-        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is like causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is like causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
         "at": "2026-12-08T03:52:10.359Z"
       },
       {
-        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
         "at": "2026-12-08T03:51:55.828Z"
       },
       {
-        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered).If frames skip while the GPU has headroom to spare, another app is causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered).If frames skip while the GPU has headroom to spare, another app is causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
         "at": "2026-12-08T03:51:54.500Z"
       },
       {
-        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). It can also trigger if frames skip while Tidemote uses most of the frame budget, easing effects and resolution step by step before lowering the frame rate. If frames skip while the GPU has headroom to spare, another app is causing it, so Tidemote reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
+        "text": "The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). It can also trigger if frames skip while SILT uses most of the frame budget, easing effects and resolution step by step before lowering the frame rate. If frames skip while the GPU has headroom to spare, another app is causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.",
         "at": "2026-12-08T02:07:39.845Z"
       }
     ]
@@ -15965,42 +15965,42 @@
   "guide.overview.p1": {
     "status": "promoted",
     "at": "2026-11-17T01:19:05.536Z",
-    "source": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point is one particle, and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+    "source": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point is one particle, and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
     "prev": [
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:46.612Z"
       },
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never  only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never  only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:44.416Z"
       },
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:41.816Z"
       },
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:20.523Z"
       },
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water, and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water, and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:15.410Z"
       },
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle , and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle , and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:11.952Z"
       },
       {
-        "text": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is , and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+        "text": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is , and the total number never changes. Particles only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
         "at": "2026-11-17T01:18:09.948Z"
       }
     ],
     "findings": [],
-    "checkedText": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes; they only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+    "checkedText": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes; they only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
     "checkedAt": "2026-11-17T05:16:23.405Z",
     "approvedAt": "2026-11-17T05:16:35.614Z",
-    "approvedText": "Tidemote is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes; they only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
+    "approvedText": "SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes; they only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world's bedrock and the reefs that calcifying cells leave behind.",
     "promotedAt": "2026-11-17T05:16:42.392Z"
   },
   "guide.overview.p2": {
@@ -18780,56 +18780,56 @@
   "cabinet.error.not-card": {
     "status": "kept",
     "at": "2026-11-17T04:14:26.070Z",
-    "source": "This is not a Tidemote species card."
+    "source": "This is not a SILT species card."
   },
   "cabinet.error.newer": {
     "status": "kept",
     "at": "2026-11-17T04:14:28.459Z",
-    "source": "This card is from a newer Tidemote."
+    "source": "This card is from a newer SILT."
   },
   "cabinet.error.older": {
     "status": "promoted",
     "at": "2026-11-17T04:15:34.276Z",
-    "source": "This card is from an older Tidemote, whose genomes this one cannot read.",
+    "source": "This card is from an older SILT, whose genomes this one cannot read.",
     "prev": [
       {
-        "text": "This card is from an older Tidemote. The genomes from the older version.",
+        "text": "This card is from an older SILT. The genomes from the older version.",
         "at": "2026-11-17T04:15:26.832Z"
       },
       {
-        "text": "This card is from an older Tidemote. Tgenomes from the older version.",
+        "text": "This card is from an older SILT. Tgenomes from the older version.",
         "at": "2026-11-17T04:15:26.126Z"
       },
       {
-        "text": "This card is from an older Tidemote. annot read thegenomes from the older version.",
+        "text": "This card is from an older SILT. annot read thegenomes from the older version.",
         "at": "2026-11-17T04:15:24.454Z"
       },
       {
-        "text": "This card is from an older Tidemote. annot read the genomes from the older version.",
+        "text": "This card is from an older SILT. annot read the genomes from the older version.",
         "at": "2026-11-17T04:15:21.457Z"
       },
       {
-        "text": "This card is from an older Tidemote. This version annot read the genomes from the older version.",
+        "text": "This card is from an older SILT. This version annot read the genomes from the older version.",
         "at": "2026-11-17T04:15:19.790Z"
       },
       {
-        "text": "This card is from an older Tidemote. This version cannot read the genomes from the older version.",
+        "text": "This card is from an older SILT. This version cannot read the genomes from the older version.",
         "at": "2026-11-17T04:15:13.063Z"
       },
       {
-        "text": "This card is from an older Tidemote. This version cannot read the genomes .",
+        "text": "This card is from an older SILT. This version cannot read the genomes .",
         "at": "2026-11-17T04:15:05.481Z"
       },
       {
-        "text": "This card is from an older Tidemote. This version cannot read the genomes this one cannot rea.",
+        "text": "This card is from an older SILT. This version cannot read the genomes this one cannot rea.",
         "at": "2026-11-17T04:15:03.983Z"
       }
     ],
     "findings": [],
-    "checkedText": "This card is from an older Tidemote. The genomes from the older version cannot be read.",
+    "checkedText": "This card is from an older SILT. The genomes from the older version cannot be read.",
     "checkedAt": "2026-11-17T05:14:06.454Z",
     "approvedAt": "2026-11-17T05:16:35.614Z",
-    "approvedText": "This card is from an older Tidemote. The genomes from the older version cannot be read.",
+    "approvedText": "This card is from an older SILT. The genomes from the older version cannot be read.",
     "promotedAt": "2026-11-17T05:16:42.392Z"
   },
   "cabinet.error.damaged": {
@@ -23350,27 +23350,27 @@
   "worlds.store.newer": {
     "status": "kept",
     "at": "2026-11-17T04:59:08.878Z",
-    "source": "This world was saved by a newer version of Tidemote. Update Tidemote to open it."
+    "source": "This world was saved by a newer version of SILT. Update SILT to open it."
   },
   "worlds.store.older": {
     "status": "promoted",
     "at": "2026-12-08T04:07:42.273Z",
-    "source": "This world was saved by an older version of Tidemote that is no longer supported.",
+    "source": "This world was saved by an older version of SILT that is no longer supported.",
     "pass": {
       "kind": "revisit",
       "note": "Clearer than \"which this one can no longer open\""
     },
     "findings": [],
-    "checkedText": "This world was saved by an older version of Tidemote that is no longer supported.",
+    "checkedText": "This world was saved by an older version of SILT that is no longer supported.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "This world was saved by an older version of Tidemote that is no longer supported.",
+    "approvedText": "This world was saved by an older version of SILT that is no longer supported.",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "worlds.store.not-world": {
     "status": "kept",
     "at": "2026-11-17T04:59:14.222Z",
-    "source": "Not a Tidemote world."
+    "source": "Not a SILT world."
   },
   "worlds.store.incomplete": {
     "status": "kept",
@@ -23445,56 +23445,56 @@
   "intro.gpu-note": {
     "status": "promoted",
     "at": "2026-12-08T02:52:46.062Z",
-    "source": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.",
+    "source": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.",
     "pass": {
       "kind": "new",
       "note": "Tighter, more natural phrasing"
     },
     "prev": [
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
         "at": "2026-12-08T02:52:20.270Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
         "at": "2026-12-08T02:52:10.181Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops cwith fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops cwith fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
         "at": "2026-12-08T02:52:09.713Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops can still run itwith fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops can still run itwith fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
         "at": "2026-12-08T02:52:08.024Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
         "at": "2026-12-08T02:51:40.829Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may degrade as the device heats up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may degrade as the device heats up.",
         "at": "2026-12-08T02:51:38.024Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may degrade as the device warms up.",
         "at": "2026-12-08T02:51:29.380Z"
       },
       {
-        "text": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may drop as the device warms up.",
+        "text": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops can still run it with fewer particles and at a lower frame rate, though quality may drop as the device warms up.",
         "at": "2026-12-08T02:07:39.845Z"
       }
     ],
     "findings": [],
-    "checkedText": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.",
+    "checkedText": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "Tidemote runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.",
+    "approvedText": "SILT runs best on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "files.none": {
     "status": "promoted",
     "at": "2026-12-08T03:01:28.963Z",
-    "source": "No .tidemote files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
+    "source": "No .silt files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
     "pass": {
       "kind": "new",
       "note": "Natural punctuation and clearer wording"
@@ -23505,14 +23505,14 @@
         "kind": "formatting",
         "level": "info",
         "msg": "Unnecessary space at the end of the sentence. (“ ”)",
-        "text": "No .tidemote files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
+        "text": "No .silt files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
         "at": "2026-12-08T04:09:24.489Z"
       }
     ],
-    "checkedText": "No .tidemote files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
+    "checkedText": "No .silt files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "No .tidemote files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
+    "approvedText": "No .silt files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "files.reading": {
@@ -23548,22 +23548,22 @@
   "flash.installed": {
     "status": "promoted",
     "at": "2026-12-08T03:01:55.458Z",
-    "source": "Tidemote is installed",
+    "source": "SILT is installed",
     "pass": {
       "kind": "new",
       "note": "Clearer than \"from its icon\""
     },
     "prev": [
       {
-        "text": "Tidemote is installed — open it from its app icon",
+        "text": "SILT is installed — open it from its app icon",
         "at": "2026-12-08T03:01:38.355Z"
       }
     ],
     "findings": [],
-    "checkedText": "Tidemote is installed",
+    "checkedText": "SILT is installed",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "Tidemote is installed",
+    "approvedText": "SILT is installed",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "settings.display.hdr-calibrate": {
@@ -23624,43 +23624,43 @@
   "settings.about.reports": {
     "status": "promoted",
     "at": "2026-12-08T03:18:41.300Z",
-    "source": "The only exception is error reports. When something goes wrong, Tidemote sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
+    "source": "The only exception is error reports. When something goes wrong, SILT sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
     "pass": {
       "kind": "new",
       "note": "Split long colon run-on into clear, plain sentences"
     },
     "prev": [
       {
-        "text": "The only exception is error reports. When something goes wrong, Tidemote sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select, on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.} other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
+        "text": "The only exception is error reports. When something goes wrong, SILT sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select, on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.} other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
         "at": "2026-12-08T02:07:39.845Z"
       }
     ],
     "findings": [],
-    "checkedText": "The only exception is error reports. When something goes wrong, Tidemote sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
+    "checkedText": "The only exception is error reports. When something goes wrong, SILT sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "The only exception is error reports. When something goes wrong, Tidemote sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
+    "approvedText": "The only exception is error reports. When something goes wrong, SILT sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "settings.about.desktop-p": {
     "status": "promoted",
     "at": "2026-12-08T03:18:59.480Z",
-    "source": "Tidemote is also available as a desktop app, which runs best on a computer with a dedicated graphics card.",
+    "source": "SILT is also available as a desktop app, which runs best on a computer with a dedicated graphics card.",
     "pass": {
       "kind": "new",
       "note": "More natural than \"at its best on\""
     },
     "findings": [],
-    "checkedText": "Tidemote is also available as a desktop app, which runs best on a computer with a dedicated graphics card.",
+    "checkedText": "SILT is also available as a desktop app, which runs best on a computer with a dedicated graphics card.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "Tidemote is also available as a desktop app, which runs best on a computer with a dedicated graphics card.",
+    "approvedText": "SILT is also available as a desktop app, which runs best on a computer with a dedicated graphics card.",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "gamemenu.install-how": {
     "status": "promoted",
     "at": "2026-12-08T03:19:22.635Z",
-    "source": "Tap Share <share></share>, then Add to Home Screen. You can then open Tidemote full screen from its icon, even offline.",
+    "source": "Tap Share <share></share>, then Add to Home Screen. You can then open SILT full screen from its icon, even offline.",
     "pass": {
       "kind": "new",
       "note": "More natural second sentence"
@@ -23671,14 +23671,14 @@
         "kind": "punctuation",
         "level": "info",
         "msg": "Don't use a space before a comma. (“ ”)",
-        "text": "Tap Share <share></share>, then Add to Home Screen. You can then open Tidemote full screen from its icon, even offline.",
+        "text": "Tap Share <share></share>, then Add to Home Screen. You can then open SILT full screen from its icon, even offline.",
         "at": "2026-12-08T04:09:24.489Z"
       }
     ],
-    "checkedText": "Tap Share <share></share>, then Add to Home Screen. You can then open Tidemote full screen from its icon, even offline.",
+    "checkedText": "Tap Share <share></share>, then Add to Home Screen. You can then open SILT full screen from its icon, even offline.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "Tap Share <share></share>, then Add to Home Screen. You can then open Tidemote full screen from its icon, even offline.",
+    "approvedText": "Tap Share <share></share>, then Add to Home Screen. You can then open SILT full screen from its icon, even offline.",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "gamemenu.install-saves": {
@@ -23939,16 +23939,16 @@
   "gloss.reports": {
     "status": "promoted",
     "at": "2026-12-08T03:49:50.491Z",
-    "source": "When something goes wrong (such as a code error or GPU failure), Tidemote sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.",
+    "source": "When something goes wrong (such as a code error or GPU failure), SILT sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.",
     "pass": {
       "kind": "new",
       "note": "Split long colon sentence into clear, plain English"
     },
     "findings": [],
-    "checkedText": "When something goes wrong (such as a code error or GPU failure), Tidemote sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.",
+    "checkedText": "When something goes wrong (such as a code error or GPU failure), SILT sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.",
     "checkedAt": "2026-12-08T04:09:24.489Z",
     "approvedAt": "2026-12-08T04:09:59.090Z",
-    "approvedText": "When something goes wrong (such as a code error or GPU failure), Tidemote sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.",
+    "approvedText": "When something goes wrong (such as a code error or GPU failure), SILT sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.",
     "promotedAt": "2026-12-08T04:10:00.678Z"
   },
   "gloss.fullscreen": {
@@ -24433,7 +24433,7 @@
   "gamemenu.quit": {
     "status": "kept",
     "at": "2026-12-08T03:20:10.422Z",
-    "source": "Quit Tidemote"
+    "source": "Quit SILT"
   },
   "gamemenu.quit-cancel": {
     "status": "kept",
@@ -24498,12 +24498,12 @@
   "gamemenu.about": {
     "status": "kept",
     "at": "2026-12-08T03:20:47.185Z",
-    "source": "About Tidemote"
+    "source": "About SILT"
   },
   "gamemenu.install": {
     "status": "kept",
     "at": "2026-12-08T03:20:47.619Z",
-    "source": "Install Tidemote"
+    "source": "Install SILT"
   },
   "gamemenu.worlds-title": {
     "status": "kept",
@@ -24528,12 +24528,12 @@
   "gamemenu.about-title": {
     "status": "kept",
     "at": "2026-12-08T03:20:50.300Z",
-    "source": "About Tidemote"
+    "source": "About SILT"
   },
   "gamemenu.install-title": {
     "status": "kept",
     "at": "2026-12-08T03:20:50.815Z",
-    "source": "Install Tidemote"
+    "source": "Install SILT"
   },
   "gamemenu.world": {
     "status": "kept",
@@ -25223,6 +25223,6 @@
   "stores.link": {
     "status": "kept",
     "at": "2026-12-08T04:07:21.202Z",
-    "source": "Tidemote for desktop on {store}"
+    "source": "SILT for desktop on {store}"
   }
 }

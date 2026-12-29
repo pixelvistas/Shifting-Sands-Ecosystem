@@ -1,4 +1,4 @@
-# What would take Tidemote to the next level, 2026-10-20
+# What would take SILT to the next level, 2026-10-20
 
 > **Archived.** Kept as a historical record of how the work was planned and measured, not as a description of the code now. See [docs/README.md](../README.md) for the current docs.
 
@@ -16,7 +16,7 @@ work must not break, not the objective (the same stance as the heat design).
 
 ---
 
-## 1. What Tidemote is
+## 1. What SILT is
 
 A sealed torus of up to a few million particles. Matter is conserved exactly: every particle is silt,
 a cell, a husk, stone or a framboid, and only changes form. Energy enters only as light (and a little
@@ -91,7 +91,7 @@ or losses. A lay viewer sees color and motion, not a history, and emergence that
 cannot surprise.
 
 **Nothing persists or is shared.** Each viewer has a private world that dies with the tab. The only
-unit of sharing is a `.tidemote` file, and GPU runs are not reproducible per seed, so a seed is not a
+unit of sharing is a `.silt` file, and GPU runs are not reproducible per seed, so a seed is not a
 world. Two people cannot talk about the same species.
 
 ---
@@ -373,7 +373,7 @@ chronicles. Captions note the first divergence ("in the left world Thax took the
 right it was eaten out") and, after ten minutes, the chronicler's comparison: the same guilds, different
 species? the same reigning lineage? Then *Keep left* or *Keep right*.
 
-**Across viewers.** A *world of the day*: one `.tidemote` save published each day (a Cloudflare Worker
+**Across viewers.** A *world of the day*: one `.silt` save published each day (a Cloudflare Worker
 and R2 hold it; the tooling is already there for the site). Everyone who opens it continues from the
 same moment. The page reports, with consent, a summary at 10, 30 and 60 minutes (guild shares, the
 reigning species' serials, extinctions of named species) to a Worker, which aggregates. The page then

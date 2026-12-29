@@ -2,7 +2,7 @@
 // a dynamic programme picks for every cut a step within ±WIN of where it was, maximizing how hard the song hits there
 // (edlcore hitMap: the audio's onsets, the score's kicks and stabs) less a small cost per step moved, no cut shorter than
 // MIN seconds. A cut on a section's first beat stays. Writes the new EDL beside the old (never over it).
-//   node tools/promo/beats/retime.mjs /mnt/d/tidemote-promo/edl/v9-auto.json /mnt/d/tidemote-promo/edl/v10-onbeat.json
+//   node tools/promo/beats/retime.mjs /mnt/d/silt-promo/edl/v9-auto.json /mnt/d/silt-promo/edl/v10-onbeat.json
 import fs from 'node:fs';
 import { makeWhen, stepsOf, atOf, hitMap, onHit } from '../editor/edlcore.mjs';
 import { TRACK, readJson, times } from '../paths.mjs';

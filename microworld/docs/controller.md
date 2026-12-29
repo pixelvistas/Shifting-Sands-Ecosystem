@@ -1,9 +1,9 @@
 # Controllers
 
-Playing Tidemote with a gamepad (planned and begun 2026-11-19): on the Steam Deck in Game Mode first, then the desktop
+Playing SILT with a gamepad (planned and begun 2026-11-19): on the Steam Deck in Game Mode first, then the desktop
 app and the browser with any Xbox, PlayStation or Switch pad. Mockups (the Deck with the tool rose open; the Controls
 dialog in both columns) are drafted for a "Controllers" row in
-[Tidemote Bench Mockups](https://claude.ai/artifact/B3SQejEmXVw8kA25seo12v), not yet published there.
+[SILT Bench Mockups](https://claude.ai/artifact/B3SQejEmXVw8kA25seo12v), not yet published there.
 
 ## Status
 
@@ -302,7 +302,7 @@ Under gamescope (Game Mode) there is no desktop portal, and the GTK file chooser
 `<input type=file>` opens as a window of its own that gamescope shows but neither touch nor the controller reaches,
 and that cannot be closed (found on a Deck, 2026-11-22). Valve asks that the default controller configuration reach
 everything, and recommends keeping all of it in the game's own window. So there (`files:own`, the same test as
-`fullscreen:forced`) Open a file lists the `.tidemote` files itself (`desktop/files.js`): in Downloads, Documents, the
+`fullscreen:forced`) Open a file lists the `.silt` files itself (`desktop/files.js`): in Downloads, Documents, the
 Desktop and the home folder, and on a memory card or USB drive (`/run/media/<user>/<label>` and its Downloads and
 Documents), newest first, as rows the pad and touch drive, in the menu's saves (a page, Open a file) and in the
 opening menu's Saved worlds panel. The main process reads only a file it listed. In Desktop Mode, and anywhere else,
@@ -356,10 +356,10 @@ or presses the world does. Steam passes real touch through only when the game as
 Keyboard first, since there are none:
 
 - **`tools/keys-check.mjs` (phase 0, before any refactor).** In the built page it presses every key in the current
-  map and checks the observable result through `__tidemote` and the DOM: trails cycle, maps on, tool in hand, ride
+  map and checks the observable result through `__silt` and the DOM: trails cycle, maps on, tool in hand, ride
   on, Escape's thirteen steps in order, the tool quasimode, Shift+R's confirm, and that keys don't act while the card
   is open or a text field has focus. It pins down today's behaviour so the action table can't change it unnoticed.
-  `TIDEMOTE_VK=1` on Linux, `gpu-node.sh` under WSL.
+  `SILT_VK=1` on Linux, `gpu-node.sh` under WSL.
 - **`test/actions.test.js`.**
   - Every action has a key, a pad input or a stated reason.
   - No two actions share an input within a context.
@@ -434,7 +434,7 @@ From Valve's compatibility page:
 - **The Deck walkthrough.** A written script in this doc's appendix, to write in phase 5, run on a real Deck in Game
   Mode without touching the trackpads or the screen. It covers every row of the Deck table plus the first-ten-minutes
   list.
-- **The first-time player.** Someone who has never seen Tidemote gets only a controller and the nine tasks above, with
+- **The first-time player.** Someone who has never seen SILT gets only a controller and the nine tasks above, with
   no help. We note where they stall, how long each task takes and what they try first. Wherever they reach for a
   binding we didn't choose, that's evidence to change it.
 - Valve's review, when the app is submitted.

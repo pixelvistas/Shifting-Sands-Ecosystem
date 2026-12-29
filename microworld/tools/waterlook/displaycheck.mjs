@@ -14,7 +14,7 @@ const press = (sel) => page.evaluate((sel) => { const b = document.querySelector
 await page.evaluate(() => { for (const st of document.querySelectorAll('style')) if (st.textContent.startsWith('#dock,#floats')) st.remove(); });
 await press('#set-open');
 await page.waitForTimeout(300);
-const sea = () => page.evaluate(() => { const t = globalThis.__tidemote.eng.seaTune; return { height: t.height, view: t.view, pace: t.pace, follow: t.follow }; });
+const sea = () => page.evaluate(() => { const t = globalThis.__silt.eng.seaTune; return { height: t.height, view: t.view, pace: t.pace, follow: t.follow }; });
 console.log('default', JSON.stringify(await sea()));
 await page.screenshot({ path: path.join(v.out, 'panel.png') });
 for (const w of [0, 1, 3, 2]) {
@@ -23,6 +23,6 @@ for (const w of [0, 1, 3, 2]) {
   console.log('water', w, JSON.stringify(await sea()), 'wave row', await page.evaluate(() => !!document.querySelector('[data-o="waves"]')));
 }
 for (const m of [0, 2, 1]) { await press(`[data-o="waves"][data-v="${m}"]`); await page.waitForTimeout(150); console.log('waves', m, JSON.stringify(await sea())); }
-console.log('kept', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('tidemote.view') || '{}'); return JSON.stringify({ water: p.water, waves: p.waves }); }));
+console.log('kept', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('silt.view') || '{}'); return JSON.stringify({ water: p.water, waves: p.waves }); }));
 console.log('errors', JSON.stringify(errors));
 await close();

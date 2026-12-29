@@ -5,8 +5,8 @@
 // it shows: text nodes, translatable attributes, and what is drawn on canvases (fillText, caught as drawn).
 // With a marked build (node build.mjs --mark) each string carries its message id, and --shots also takes a
 // screenshot of each state with every message's box, which the text editor shows as where a message sits.
-//   npm run build && TIDEMOTE_VK=1 tools/capped.sh -m 900M node tools/i18n/tour.mjs --out runs/i18n/base
-//   [--page dist/tidemote.en-XA.html] [--shots] [--sizes laptop,phone] [--n 32768]
+//   npm run build && SILT_VK=1 tools/capped.sh -m 900M node tools/i18n/tour.mjs --out runs/i18n/base
+//   [--page dist/silt.en-XA.html] [--shots] [--sizes laptop,phone] [--n 32768]
 // Writes <out>/texts.json ({ states: { name: [{ s, el, attr?, box?, ids? }] } }) and with --shots <out>/<state>.png.
 // tools/i18n/textdiff.mjs compares two tours; tools/i18n/coverage.mjs reads a pseudo-locale's.
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http';
@@ -15,7 +15,7 @@ import { chromium } from 'playwright-core';
 import { vkOn as vk, retryAdapter } from '../vk.mjs';
 import { launchOptions } from '../lib/browser.mjs';
 
-const { values: opt } = parseArgs({ options: { out: { type: 'string', default: 'runs/i18n/tour' }, page: { type: 'string', default: 'dist/tidemote.html' },
+const { values: opt } = parseArgs({ options: { out: { type: 'string', default: 'runs/i18n/tour' }, page: { type: 'string', default: 'dist/silt.html' },
   shots: { type: 'boolean' }, sizes: { type: 'string', default: 'laptop,phone' }, n: { type: 'string', default: '16384' }, settle: { type: 'string', default: '12' } } });
 const out = path.resolve(opt.out);
 fs.mkdirSync(out, { recursive: true });
@@ -93,7 +93,7 @@ for (const size of opt.sizes.split(',')) {
     // as a visitor's browser, so the intro holds on Begin with its menu (the page lets an automated one's go by)
     Object.defineProperty(navigator, 'webdriver', { get: () => false });
     window.__MC_MAX = n;
-    if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('tidemote.sound', JSON.stringify({ on: false })); }
+    if (!sessionStorage.getItem('i')) { sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('silt.sound', JSON.stringify({ on: false })); }
     // canvas text, as it is drawn
     globalThis.__drawn = new Map();
     const P = CanvasRenderingContext2D.prototype, O = typeof OffscreenCanvasRenderingContext2D !== 'undefined' ? OffscreenCanvasRenderingContext2D.prototype : null;
@@ -108,7 +108,7 @@ for (const size of opt.sizes.split(',')) {
   const T = (f, a) => page.evaluate(f, a);
   const p = `${size}.`;
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250, timeout: 120000 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250, timeout: 120000 });
   await page.waitForFunction(() => document.getElementById('intro').classList.contains('ask'), null, { polling: 100, timeout: 120000 }).catch(() => {});
   await take(page, `${p}intro`);
   await step(page, `${p}menu-particles`, async () => { await page.click('#menu-n', { timeout: 4000 }); });
@@ -132,7 +132,7 @@ for (const size of opt.sizes.split(',')) {
   await T(() => document.querySelector('#lab-tabs [data-tab="census"]').click());
   if (touch) await page.keyboard.press('Escape');
   // a species, then a cell of it, each tab of each
-  const top = await T(() => [...globalThis.__tidemote.life().reg.values()].filter((x) => x.alive && x.established).sort((a, b) => b.pop - a.pop)[0]?.serial);
+  const top = await T(() => [...globalThis.__silt.life().reg.values()].filter((x) => x.alive && x.established).sort((a, b) => b.pop - a.pop)[0]?.serial);
   const specTabs = async (what) => {
     await T(() => { const m = document.getElementById('spec-more'); if (m && m.getAttribute('aria-expanded') === 'false' && m.offsetParent) m.click(); });
     for (const tab of await T(() => [...document.querySelectorAll('#spec-tabs [data-tab]')].map((b) => b.dataset.tab))) {
@@ -140,16 +140,16 @@ for (const size of opt.sizes.split(',')) {
     }
   };
   if (top != null) {
-    await step(page, `${p}species`, async () => { await T((s) => globalThis.__tidemote.openSpecies(s), top); await page.waitForTimeout(800); });
+    await step(page, `${p}species`, async () => { await T((s) => globalThis.__silt.openSpecies(s), top); await page.waitForTimeout(800); });
     await specTabs('species');
-    await step(page, `${p}cell`, async () => { await T((s) => globalThis.__tidemote.findMember(s), top); await page.waitForTimeout(2500); });
+    await step(page, `${p}cell`, async () => { await T((s) => globalThis.__silt.findMember(s), top); await page.waitForTimeout(2500); });
     await specTabs('cell');
     if (!touch) {
-      await step(page, `${p}card`, async () => { await T(() => globalThis.__tidemote.openSpecies([...globalThis.__tidemote.life().reg.values()].filter((x) => x.alive && x.established).sort((a, b) => b.pop - a.pop)[0].serial)); await page.waitForTimeout(500); await page.click('#spec-acts [data-act="save"]', { timeout: 3000 }); await page.waitForTimeout(4000); await page.click('#spec-acts [data-act="card"]', { timeout: 3000 }); await page.waitForTimeout(2500); });
+      await step(page, `${p}card`, async () => { await T(() => globalThis.__silt.openSpecies([...globalThis.__silt.life().reg.values()].filter((x) => x.alive && x.established).sort((a, b) => b.pop - a.pop)[0].serial)); await page.waitForTimeout(500); await page.click('#spec-acts [data-act="save"]', { timeout: 3000 }); await page.waitForTimeout(4000); await page.click('#spec-acts [data-act="card"]', { timeout: 3000 }); await page.waitForTimeout(2500); });
       await page.keyboard.press('Escape');
       await step(page, `${p}cabinet`, async () => { await page.keyboard.press('Escape'); await T(() => document.querySelector('#lab-tabs [data-tab="cabinet"]').click()); await page.waitForTimeout(800); });
     }
-    await T(() => globalThis.__tidemote.deselect());
+    await T(() => globalThis.__silt.deselect());
   }
   if (!touch) await step(page, `${p}help`, async () => { await page.keyboard.press('?'); });
   await page.keyboard.press('Escape');

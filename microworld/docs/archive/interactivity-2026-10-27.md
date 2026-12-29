@@ -1,4 +1,4 @@
-# A hand in the world: interaction for Tidemote, 2026-10-27
+# A hand in the world: interaction for SILT, 2026-10-27
 
 > **Archived.** Kept as a historical record of how the work was planned and measured, not as a description of the code now. See [docs/README.md](../README.md) for the current docs.
 
@@ -32,7 +32,7 @@ each a kind of hand the world already knows:
 | **the weather** | a global boundary condition: an era, a drought, a storm | Pool events, Start one now |
 | **the microscopist** | a local physical cause under the objective: a lamp, a heated stage, a needle, a pipette, a stir | nothing |
 | **an organism** | one cell's will among its drives, as fast as its genes allow, as hungry as its upkeep | the specimen panel's mind view (read-only) |
-| **the founder, the breeder, the vector** | abiogenesis with a plan, selection with a purpose, a current between worlds | names (`sp.given`), `.tidemote` saves, species cards |
+| **the founder, the breeder, the vector** | abiogenesis with a plan, selection with a purpose, a current between worlds | names (`sp.given`), `.silt` saves, species cards |
 | **the witness** | a commitment that costs nothing in the world and everything in attention: a name, a wager, a vigil, a note | names, Film, cards |
 
 The one principle that runs through everything below: **the hand does nothing the world cannot do by itself.**
@@ -269,7 +269,7 @@ dish's still water and die in the current, which is correct.
 
 ### 4.4 Carrying species between worlds: cards as seeds, the cabinet
 
-**Why.** Nothing in a world persists past its tab except a `.tidemote` file, and species are the unit people
+**Why.** Nothing in a world persists past its tab except a `.silt` file, and species are the unit people
 care about (they name them; the card exists for them). If a species can leave a world, the viewer becomes the
 vector between sealed worlds, which is what ballast water, birds' feet and a gardener's cuttings are, and the
 world of the day (the previous doc's 4.6) gains a currency that is a lineage rather than a save.

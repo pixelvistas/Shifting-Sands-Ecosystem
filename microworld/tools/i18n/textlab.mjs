@@ -25,7 +25,7 @@ const HERE = path.join(ROOT, 'tools/i18n/textlab');
 const CAT = catalogFile(L), REV = reviewFile(L);
 const JOURNAL = path.join(ROOT, 'locales/review', `${L}.journal.jsonl`);
 const SHOTS = path.join(ROOT, 'runs/i18n/shots');
-const PREVIEW = path.join(ROOT, 'dist/tidemote.textlab.html');
+const PREVIEW = path.join(ROOT, 'dist/silt.textlab.html');
 fs.mkdirSync(path.dirname(REV), { recursive: true });
 
 
@@ -116,12 +116,12 @@ function capture() {
     p.on('close', (c, signal) => (c !== 0 ? rej(new Error(`${cmd} exited ${signal || c}`)) : res()));
   });
   const wsl = (() => { try { return /microsoft/i.test(fs.readFileSync('/proc/version', 'utf8')); } catch { return false; } })();
-  const tour = ['tools/i18n/tour.mjs', '--page', 'dist/tidemote.textlab.capture.html', '--out', 'runs/i18n/shots', '--shots'];
-  run(process.execPath, ['build.mjs', '--mark', '--out', 'dist/tidemote.textlab.capture.html'])
+  const tour = ['tools/i18n/tour.mjs', '--page', 'dist/silt.textlab.capture.html', '--out', 'runs/i18n/shots', '--shots'];
+  run(process.execPath, ['build.mjs', '--mark', '--out', 'dist/silt.textlab.capture.html'])
     // (under WSL the tour runs in Windows Chrome on the GPU through Windows' node, tools/gpu-node.sh)
     // (on other Linux on the GPU through Vulkan, its memory capped by tools/capped.sh; on a Mac in its Chrome)
     .then(() => (wsl ? run('tools/gpu-node.sh', tour)
-      : process.platform === 'linux' ? run('tools/capped.sh', ['-m', '900M', process.execPath, ...tour], { TIDEMOTE_VK: '1' }) : run(process.execPath, tour)))
+      : process.platform === 'linux' ? run('tools/capped.sh', ['-m', '900M', process.execPath, ...tour], { SILT_VK: '1' }) : run(process.execPath, tour)))
     .then(() => { shots.load(); log.push('done'); })
     .catch((e) => { shots.job.error = e.message; log.push(`failed: ${e.message}`); })
     .finally(() => { shots.job.done = Date.now(); });
@@ -129,7 +129,7 @@ function capture() {
 
 let rebuilding = null;
 const rebuild = () => (rebuilding ||= new Promise((res, rej) => {
-  const p = spawn('node', ['build.mjs', '--mark', '--locale', L, '--out', 'dist/tidemote.textlab.html'], { cwd: ROOT });
+  const p = spawn('node', ['build.mjs', '--mark', '--locale', L, '--out', 'dist/silt.textlab.html'], { cwd: ROOT });
   let err = '';
   p.stderr.on('data', (d) => { err += d; });
   p.on('close', (c) => { rebuilding = null; c ? rej(new Error(err || `build exited ${c}`)) : res(); });

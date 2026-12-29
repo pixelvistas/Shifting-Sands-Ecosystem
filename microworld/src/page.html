@@ -14,49 +14,45 @@
      frame too, where they follow the light page around it (itch.io) and turned the Begin button olive -->
 <meta name="color-scheme" content="dark">
 <meta name="darkreader-lock">
-<title data-i18n="meta.title">Tidemote — artificial life evolving on your GPU</title>
+<title data-i18n="meta.title">SILT — artificial life evolving on your GPU</title>
 <meta data-i18n="meta.description" name="description" content="An artificial-life ecology of up to millions of particles on your GPU. Cells hunt and evolve into multicellular bodies, each species singing its own song.">
 <meta name="author" content="Tyler Hallada">
 <meta name="robots" content="index, follow, max-image-preview:large">
-<link rel="canonical" href="https://tidemote.com/">
-<link rel="icon" href="https://tidemote.com/favicon.ico" sizes="48x48">
-<link rel="icon" href="https://tidemote.com/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="https://tidemote.com/favicon-96.png" sizes="96x96" type="image/png">
-<link rel="apple-touch-icon" href="https://tidemote.com/apple-touch-icon.png">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-96.png" sizes="96x96" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="Tidemote">
+<meta name="apple-mobile-web-app-title" content="SILT">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Tidemote">
-<meta property="og:url" content="https://tidemote.com/">
-<meta data-i18n="meta.og-title" property="og:title" content="Tidemote — artificial life evolving on your GPU">
+<meta property="og:site_name" content="SILT">
+<meta data-i18n="meta.og-title" property="og:title" content="SILT — artificial life evolving on your GPU">
 <meta data-i18n="meta.og-description" property="og:description" content="An artificial-life ecology of up to millions of particles on your GPU. Cells hunt and evolve into multicellular bodies, each species singing its own song.">
-<meta property="og:image" content="https://tidemote.com/og.jpg">
+<meta property="og:image" content="og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta data-i18n="meta.og-image-alt" property="og:image:alt" content="Glowing colonies of cells, bonded into multicellular bodies, drifting in dark water.">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
-<meta data-i18n="meta.twitter-title" name="twitter:title" content="Tidemote — artificial life evolving on your GPU">
+<meta data-i18n="meta.twitter-title" name="twitter:title" content="SILT — artificial life evolving on your GPU">
 <meta data-i18n="meta.twitter-description" name="twitter:description" content="An artificial-life ecology of up to millions of particles on your GPU. Cells hunt and evolve into multicellular bodies, each species singing its own song.">
-<meta name="twitter:image" content="https://tidemote.com/og.jpg">
+<meta name="twitter:image" content="og.jpg">
 <meta data-i18n="meta.twitter-image-alt" name="twitter:image:alt" content="Glowing colonies of cells, bonded into multicellular bodies, drifting in dark water.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  "name": "Tidemote",
-  "url": "https://tidemote.com/",
+  "name": "SILT",
   "description": "A sealed ecosystem of up to millions of particles simulated on your GPU with WebGPU. Cells photosynthesize, graze, hunt and scavenge, mutate into new species and grow multicellular bodies while the climate turns.",
-  "image": "https://tidemote.com/og.jpg",
+  "image": "og.jpg",
   "applicationCategory": "Simulation",
   "genre": ["Artificial life", "Evolution simulation", "Particle life"],
   "operatingSystem": "Any",
   "browserRequirements": "Requires WebGPU: a current Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-  "author": { "@type": "Person", "name": "Tyler Hallada", "url": "https://www.hallada.net/" },
-  "codeRepository": "https://github.com/thallada/tidemote"
+  "author": { "@type": "Person", "name": "Tyler Hallada", "url": "https://www.hallada.net/" }
 }
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -126,7 +122,7 @@
 <div class="hud" id="hud">
   <!-- status rail: when and under what sky -->
   <header class="rail" id="rail">
-    <button data-i18n="rail.brand" type="button" class="brand" id="brand" data-act="menu" aria-label="Menu" aria-haspopup="dialog" aria-controls="gmenu" aria-expanded="false" data-hint="Menu · Esc"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">Tidemote</span></button>
+    <button data-i18n="rail.brand" type="button" class="brand" id="brand" data-act="menu" aria-label="Menu" aria-haspopup="dialog" aria-controls="gmenu" aria-expanded="false" data-hint="Menu · Esc"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">SILT</span></button>
     <div data-i18n="rail.clock" class="clock" role="timer" aria-label="Simulated time"><span data-i18n="rail.epoch" class="lbl">Time</span><b id="epoch" translate="no">0:00</b></div>
     <div class="era-box" id="era-box"><span data-i18n="rail.era-n" class="lbl" id="era-n">Era 01</span><b data-i18n="rail.era" id="era">The First Tides</b><span class="era-tide" id="era-tide" aria-hidden="true"><svg viewBox="0 0 60 6" preserveAspectRatio="none"><path/></svg><i></i></span></div>
     <div class="gauge term" data-tip="light" tabindex="0" id="g-light"><span data-i18n="rail.light" class="lbl">Light</span><span class="seg" id="light-seg" aria-hidden="true"></span><b id="light-v" translate="no">–</b></div>
@@ -207,7 +203,7 @@ Double-tap: real time"><span><span id="t-speed-v">×1</span></span><small id="t-
   <div data-i18n="gamemenu.panel" class="gmenu panel float" id="gmenu" hidden role="dialog" aria-label="Menu">
     <div class="sec-h" id="gm-head"></div>
     <div class="scroll" id="gm-body"></div>
-    <input type="file" id="w-file" accept=".tidemote" hidden>
+    <input type="file" id="w-file" accept=".silt,.tidemote" hidden>
   </div>
 
   <!-- the speed ladder: every speed on offer, the chip opens it -->
@@ -313,7 +309,7 @@ Double-tap: real time"><span><span id="t-speed-v">×1</span></span><small id="t-
 <div data-i18n="help.panel" class="help panel float" id="help" hidden role="dialog" aria-label="Controls">
   <div class="sec-h"><h2 data-i18n="help.heading">Controls</h2><button data-i18n="help.close" type="button" class="ghost" id="help-close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
   <div id="help-keys" class="help-keys"></div>
-  <p data-i18n="help.license" class="help-src">Free software under the <a class="sp" target="_blank" rel="noopener" href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a> · <a class="sp" target="_blank" rel="noopener" href="https://github.com/thallada/tidemote">Source code</a></p>
+  <p data-i18n="help.license" class="help-src">Free software under the <a class="sp" target="_blank" rel="noopener" href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a></p>
 </div>
 
 <!-- a species card: its portrait, sigil, song and story on one canvas, to save and share -->
@@ -356,14 +352,14 @@ Double-tap: real time"><span><span id="t-speed-v">×1</span></span><small id="t-
   <button data-i18n="intro.fs" type="button" class="ghost intro-fs" id="intro-fs" aria-label="Full screen" aria-pressed="false" data-hint="Full screen" hidden><svg><use href="#i-full"/></svg></button>
   <div class="intro-in">
     <canvas class="intro-anim" id="intro-anim" aria-hidden="true"></canvas>
-    <h1 translate="no">Tidemote</h1>
+    <h1 translate="no">SILT</h1>
     <div class="intro-rule" aria-hidden="true"><i></i></div>
     <p data-i18n="intro.tagline">A living world of evolving cells.</p>
     <div data-i18n="intro.calib" class="calib" id="calib" role="status">Starting the GPU</div>
     <!-- where shaders compile one at a time (Firefox) and loading runs long: that it is quicker elsewhere (main.js, slowNote) -->
-    <p data-i18n="intro.slow-firefox" class="intro-slow" id="intro-slow" hidden>Firefox compiles Tidemote's shaders one at a time, so its first start takes a minute or more. In Chrome or Edge it starts in seconds.</p>
+    <p data-i18n="intro.slow-firefox" class="intro-slow" id="intro-slow" hidden>Firefox compiles SILT's shaders one at a time, so its first start takes a minute or more. In Chrome or Edge it starts in seconds.</p>
     <button data-i18n="intro.begin" type="button" class="begin" id="begin">Begin</button>
-    <!-- for those who know Tidemote: the new world's particle count, or a saved world in its place (main.js, the menu) -->
+    <!-- for those who know SILT: the new world's particle count, or a saved world in its place (main.js, the menu) -->
     <div class="menu" id="menu" hidden>
       <div data-i18n="menu.row" class="menu-row" role="group" aria-label="World parameters">
         <button type="button" class="menu-tab go" id="menu-c" hidden><span data-i18n="menu.continue">Continue</span><b id="menu-c-v"></b></button>
@@ -371,17 +367,16 @@ Double-tap: real time"><span><span id="t-speed-v">×1</span></span><small id="t-
         <button type="button" class="menu-tab" id="menu-w" aria-expanded="false" aria-controls="menu-panel"><span data-i18n="menu.saved-worlds">Saved worlds</span><b id="menu-w-v"></b></button>
       </div>
       <div class="menu-panel" id="menu-panel" hidden></div>
-      <input type="file" id="menu-file" accept=".tidemote,application/gzip" hidden>
+      <input type="file" id="menu-file" accept=".silt,.tidemote,application/gzip" hidden>
     </div>
-    <!-- what Tidemote is, for a visitor waiting on it: the no-WebGPU page's summary, copied in at load (main.js) -->
+    <!-- what SILT is, for a visitor waiting on it: the no-WebGPU page's summary, copied in at load (main.js) -->
     <details class="intro-about" id="intro-about">
       <summary data-i18n="intro.about">What is this?</summary>
     </details>
   </div>
-  <!-- the desktop app's stores, and on a GPU short of a large world (a phone, or Auto's measure) what it gives up (main.js, stores.js) -->
+  <!-- on a GPU short of a large world (a phone, or Auto's measure), what it gives up (main.js) -->
   <div class="intro-note" id="intro-note" hidden>
-    <p data-i18n="intro.gpu-note" id="intro-gpu" hidden>Tidemote is best experienced with headphones on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.</p>
-    <div class="stores" id="intro-stores"></div>
+    <p data-i18n="intro.gpu-note" id="intro-gpu" hidden>SILT is best experienced with headphones on a computer with a dedicated graphics card. Phones and laptops will run with fewer particles and at a lower frame rate, and quality may degrade as the device warms up.</p>
   </div>
   <!-- error reports (src/reports.js), the same choice as Settings → Performance → Error reports; only in a build that can send them
        (main.js). The i opens the same glossary entry as the Settings row (data-tip, tip.js): on hover, focus or a tap -->
@@ -395,27 +390,19 @@ Double-tap: real time"><span><span id="t-speed-v">×1</span></span><small id="t-
   <img id="linked-img" alt="">
   <p class="linked-status" id="linked-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span></span></p>
   <p id="linked-note"></p>
-  <div class="linked-act"><button data-i18n="linked.go" type="button" class="btn go" id="linked-go">Open Tidemote</button><button data-i18n="linked.png" type="button" class="btn" id="linked-png">Save the card</button></div>
+  <div class="linked-act"><button data-i18n="linked.go" type="button" class="btn go" id="linked-go">Open SILT</button><button data-i18n="linked.png" type="button" class="btn" id="linked-png">Save the card</button></div>
 </div>
-<!-- shown when the world cannot run (no WebGPU, no JavaScript) or stops: says why, then what Tidemote is or what can be done -->
+<!-- shown when the world cannot run (no WebGPU, no JavaScript) or stops: says why, then what SILT is or what can be done -->
 <div class="nogpu" id="nogpu" hidden>
   <div class="nogpu-in">
-    <div class="lbl" translate="no">Tidemote</div>
+    <div class="lbl" translate="no">SILT</div>
     <h1 data-i18n="nogpu.title" id="nogpu-title">WebGPU unavailable</h1>
-    <p data-i18n="nogpu.detail" id="nogpu-detail">Tidemote simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.</p>
+    <p data-i18n="nogpu.detail" id="nogpu-detail">SILT simulates its world on your graphics card through WebGPU. JavaScript is required. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.</p>
     <button type="button" class="nogpu-more" id="nogpu-more" aria-controls="nogpu-detail" aria-expanded="false" hidden></button>
     <div class="nogpu-act" id="nogpu-act" hidden></div>
-    <!-- films of Tidemote running, for a browser that cannot run it: each a still and a link that src/main.js (watchFilms) turns into YouTube's player when clicked -->
-    <section class="watch" aria-labelledby="watch-h">
-      <h2 data-i18n="nogpu.watch.heading" id="watch-h">Watch it run</h2>
-      <div class="watch-row">
-        <a class="watch-film" href="https://youtu.be/plQ21heZye0" target="_blank" rel="noopener" data-yt="plQ21heZye0"><span class="watch-frame"><img src="https://i.ytimg.com/vi/plQ21heZye0/maxresdefault.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async"><i aria-hidden="true"></i></span><span data-i18n="nogpu.watch.trailer" class="watch-cap">The trailer</span></a>
-        <a class="watch-film" href="https://youtu.be/4n1aUnTQKTs" target="_blank" rel="noopener" data-yt="4n1aUnTQKTs"><span class="watch-frame"><img src="https://i.ytimg.com/vi/4n1aUnTQKTs/maxresdefault.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async"><i aria-hidden="true"></i></span><span data-i18n="nogpu.watch.hour" class="watch-cap">One world evolving for an hour, in 4K</span></a>
-      </div>
-    </section>
     <section class="about" aria-labelledby="about-h">
       <h2 data-i18n="nogpu.about.heading" id="about-h">Artificial life, evolving on your GPU</h2>
-      <p data-i18n="nogpu.about.p1">Tidemote is a sealed ecosystem of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.</p>
+      <p data-i18n="nogpu.about.p1">SILT is a sealed ecosystem of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view. Leave the simulation running and it keeps changing for hours.</p>
       <p data-i18n="nogpu.about.p2">No hand steers any of this: every ecological rule is local. The complex interacting colonies emerge from simple rules acting on the mutating genome each cell carries.</p>
       <ul>
         <li data-i18n="nogpu.about.li1">Food webs of producers, grazers, predators, and scavengers, evolving as you watch</li>
@@ -423,7 +410,7 @@ Double-tap: real time"><span><span id="t-speed-v">×1</span></span><small id="t-
         <li data-i18n="nogpu.about.li3">Climate eras of light, heat waves, cold snaps and tides</li>
         <li data-i18n="nogpu.about.li4">An auto camera that films and annotates the world, and a soundtrack played by the species themselves</li>
       </ul>
-      <p data-i18n="nogpu.about.source"><a class="sp" href="https://github.com/thallada/tidemote">Source code on GitHub</a> · free software under the <a class="sp" href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a></p>
+      <p data-i18n="nogpu.about.source">Free software under the <a class="sp" href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a></p>
     </section>
   </div>
 </div>

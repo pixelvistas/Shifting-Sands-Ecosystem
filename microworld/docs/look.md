@@ -100,7 +100,7 @@ shaded on the other; an achromatic objective fringes bright edges purple outside
 
 A temporary bench (a Settings tab with every tunable, presets and 3D LUTs) photographed each candidate across a 256k
 world calm and in each pool event and a 512k world, from the whole world to 400 px per unit (`tools/looklab.mjs`, which
-runs headless on Linux with `TIDEMOTE_VK=1`), measured per image (cells' chroma spread against the bare view, contrast
+runs headless on Linux with `SILT_VK=1`), measured per image (cells' chroma spread against the bare view, contrast
 of cells over water, levels) and by CLIP's zero-shot score for "darkfield micrograph" over "video game / CG": the bare
 view 0.82 to 0.91, darkfield 0.86 to 0.92 (real micrographs 0.995 and over). Darkfield kept 92 % of the species'
 color spread and took the water from L 0.23 to 0.17. Its values were then set by eye on the bench.
@@ -223,7 +223,7 @@ few pixels across got its cross well clear of it), and a point of light (brighte
 gradient) takes neither the rims nor the fringes (they lit every faint granule into a busy glitter and ringed each in
 color); Darkfield's rainbow rims went from 0.4 to 0.3 and its fringes from 0.2 to 0.1. (Taking the diagonals on every
 other pixel, a checkerboard, gave points a ring instead of a cross but every edge a pixel-scale salt.)
-`tools/celllab.mjs` photographs the same cells before and after; `~/.cache/tidemote-refs` holds the micrographs and
+`tools/celllab.mjs` photographs the same cells before and after; `~/.cache/silt-refs` holds the micrographs and
 `stats.py`, which measures both.
 
 ## Bonds
@@ -233,7 +233,7 @@ membrane shading and granules streaming, which read as unreal beside darkfield c
 by a handful of things, and in darkfield whatever joins two cells is either flush with them (a shared wall) or far
 fainter than they are and colorless (silica and chitin glow a cool blue-white); only a streaming pseudopodial net glows
 in the cells' color. So each species' bonds are drawn as one of eight kinds (`BOND_*` in DRAW_WGSL; the micrographs
-and what to aim for in each: `~/.cache/tidemote-refs/bonds/README.md`). A visual choice alone: bond physics, sharing
+and what to aim for in each: `~/.cache/silt-refs/bonds/README.md`). A visual choice alone: bond physics, sharing
 and breaking are the same whatever a bond is drawn as.
 
 `bondKind` picks the kind from both cells' genomes by `tight`, how far the lesser adhesion has closed the body toward

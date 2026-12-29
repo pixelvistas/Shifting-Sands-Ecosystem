@@ -9,7 +9,7 @@ Under WSL2, Linux Dawn sees only llvmpipe: Mesa's `dzn` (Vulkan over D3D12) is t
 WSL and Dawn rejects it for lacking `fullDrawIndexUint32`. The Windows build of Node can use Dawn's D3D12
 backend on the real GPU, and the `webgpu` package already ships `win32-x64/dawn.node`, so the repo's
 `node_modules` work unchanged from the WSL path. `tools/gpu-node.sh` runs the Windows Node (fetching a
-portable copy into `%LOCALAPPDATA%\tidemote-node` on first use) and is plain `node` outside WSL:
+portable copy into `%LOCALAPPDATA%\silt-node` on first use) and is plain `node` outside WSL:
 
 ```sh
 tools/gpu-node.sh tools/sim.mjs --n 32768 --minutes 30 --out run.json
@@ -101,7 +101,7 @@ monocultures can still look varied by labels.
 `--targets` reports each bound and exits 1 if one fails.
 
 Run long queues from a separate git worktree pinned to a commit (`git worktree add --detach
-../tidemote-wt/run <commit>`, then copy `node_modules` into it: Windows Node cannot follow a WSL
+../silt-wt/run <commit>`, then copy `node_modules` into it: Windows Node cannot follow a WSL
 symlink). Every seed starts a fresh `sim.mjs` that reads `src/` from disk, so editing the tree a queue
 runs from changes the remaining seeds mid-ensemble.
 
@@ -112,7 +112,7 @@ Candidate seeds can be the same as the baseline's (they share initial worlds, no
 
 `tools/farm.mjs` runs one ensemble's seeds on every GPU machine in a host list, then analyses and gates
 them with `ensemble.mjs --from`. The report and exit code are the same as a local gate. The host list
-lives outside the repo, at `~/.config/tidemote/farm.json` (or `--hosts FILE`, or `$TIDEMOTE_FARM`), so
+lives outside the repo, at `~/.config/silt/farm.json` (or `--hosts FILE`, or `$SILT_FARM`), so
 nothing about the machines is committed.
 
 ```sh
@@ -124,9 +124,9 @@ node tools/farm.mjs --clean                          # drop the farm's worktrees
 
 ```json
 { "hosts": {
-  "linux-box": { "hostname": "linux-box", "ssh": "user@linux-box", "repo": "~/src/tidemote", "slots": 4,
-                 "node": "node", "args": ["--chrome"], "env": { "TIDEMOTE_VK": "1" } },
-  "wsl-box":   { "hostname": "wsl-box", "ssh": "user@wsl-box", "repo": "~/src/tidemote", "slots": 4,
+  "linux-box": { "hostname": "linux-box", "ssh": "user@linux-box", "repo": "~/src/silt", "slots": 4,
+                 "node": "node", "args": ["--chrome"], "env": { "SILT_VK": "1" } },
+  "wsl-box":   { "hostname": "wsl-box", "ssh": "user@wsl-box", "repo": "~/src/silt", "slots": 4,
                  "node": "tools/gpu-node.sh", "path": ["/mnt/c/Windows/System32"] } } }
 ```
 
@@ -137,7 +137,7 @@ like.
 
 - **Which commit runs.** The farm runs one commit everywhere: HEAD by default, refused if tracked files
   have changes unless `--dirty` is passed. It pushes the commit to each host's `repo` as
-  `refs/farm/SHA` and checks it out there as a detached worktree in `~/.cache/tidemote-farm/worktrees/SHA`.
+  `refs/farm/SHA` and checks it out there as a detached worktree in `~/.cache/silt-farm/worktrees/SHA`.
   The branch checked out on each machine is never touched. `node_modules` is installed once per
   `package-lock.json` hash and hard-linked into the worktree, because Windows Node cannot follow WSL
   symlinks.
@@ -150,17 +150,17 @@ like.
   memory or GPU, for instance while something else runs there), down to one; after `--restore` minutes
   (10) without a failure the host gets a slot back, up to its `slots`. A host failing three times in a
   row with one slot rests `--cooldown` minutes (10) and then tries again; meanwhile its seeds go to the
-  others. Only failures with a single slot count against a seed's `--attempts`. The limit lives on the host (`~/.cache/tidemote-farm/limit`), so
+  others. Only failures with a single slot count against a seed's `--attempts`. The limit lives on the host (`~/.cache/silt-farm/limit`), so
   every farm sharing it obeys it. Seeds already in `--out` are kept, so rerunning the same
   command resumes, with the commit recorded in `--out/farm.json`.
-- **Sharing a machine's GPU.** Each running seed holds an flock on `~/.cache/tidemote-farm/slots/N` on
+- **Sharing a machine's GPU.** Each running seed holds an flock on `~/.cache/silt-farm/slots/N` on
   its host, so farms started from several places share a machine's slots instead of overloading its
   GPU. A plain `npm run gate` takes no slots.
 - **Stopping.** Ctrl-C kills this farm's sims on every host.
 - **Host-specific settings.** Under WSL, ssh sessions lack the Windows PATH that `gpu-node.sh` relies
-  on: add `/mnt/c/Windows/System32` with `path`. A host that sets a `TIDEMOTE_*` variable in `env`
+  on: add `/mnt/c/Windows/System32` with `path`. A host that sets a `SILT_*` variable in `env`
   refuses commits whose `sim.mjs` (or `tools/vk.mjs`) does not read it. For example, a Chrome host without
-  `TIDEMOTE_VK` would run silently on SwiftShader.
+  `SILT_VK` would run silently on SwiftShader.
 
 Each farmed seed records its host label, adapter and commit, and the report counts every host and
 adapter it saw. Different GPUs and drivers could shift the distribution of outcomes slightly, so gate a

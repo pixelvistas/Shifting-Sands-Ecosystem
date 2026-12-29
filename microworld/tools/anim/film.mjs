@@ -17,7 +17,7 @@ import { loadBinWorld, saveBinWorld } from '../lib/world.mjs';
 import { cliArgs } from '../lib/args.mjs';
 
 const args = cliArgs();
-const v = { world: 'w1', n: 262144, mature: 90, out: 'runs/anim/out/x', zoom: 450, secs: 6, speed: 1, spots: 3, target: 'events', k: '{}', pre: 2, w: 1200, h: 800, html: 'dist/tidemote.html', ...args };
+const v = { world: 'w1', n: 262144, mature: 90, out: 'runs/anim/out/x', zoom: 450, secs: 6, speed: 1, spots: 3, target: 'events', k: '{}', pre: 2, w: 1200, h: 800, html: 'dist/silt.html', ...args };
 const root = path.resolve('.');
 const worldDir = path.join(root, 'runs/anim/worlds');
 fs.mkdirSync(worldDir, { recursive: true });
@@ -41,11 +41,11 @@ page.on('console', (m) => { if (m.type() === 'error' || /WGSL|shader/i.test(m.te
 await page.addInitScript((view) => {
   if (sessionStorage.getItem('tm-init')) return;
   sessionStorage.setItem('tm-init', '1');
-  localStorage.setItem('tidemote.view', JSON.stringify(view));
-  localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0 }));
+  localStorage.setItem('silt.view', JSON.stringify(view));
+  localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0 }));
 }, viewPrefs({ particles: +v.n, auto: false, labOpen: false, trails: 0 }));
 await page.goto(`${base}/#k=${encodeURIComponent(v.k)}`);
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
 await page.keyboard.press('Shift');
 await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
 await page.mouse.move(v.w / 2, v.h / 2); await page.mouse.wheel(0, 100); // the camera is ours, not the director's
@@ -57,17 +57,17 @@ if (fs.existsSync(path.join(worldDir, file))) {
   console.log(`opened ${file}`);
 } else {
   console.log(`growing ${v.n} particles at Max for ${v.mature} s`);
-  await page.evaluate(() => globalThis.__tidemote.setSpeed(Infinity));
+  await page.evaluate(() => globalThis.__silt.setSpeed(Infinity));
   await page.waitForTimeout(+v.mature * 1000);
   const info = await saveBinWorld(page, `${base}/worlds/${file}`, { speed: 1 });
   console.log(`saved ${file} at ${info.simTime.toFixed(0)} sim s`);
 }
-await page.evaluate(() => globalThis.__tidemote.setSpeed(1));
+await page.evaluate(() => globalThis.__silt.setSpeed(1));
 await page.waitForTimeout(+v.pre * 1000);
 
 // Places where events happen: newborns, fresh husks (by cause), cysts, scored per patch of the world.
 const spots = await page.evaluate(async ([target, want]) => {
-  const T = globalThis.__tidemote, eng = T.eng;
+  const T = globalThis.__silt, eng = T.eng;
   const [W, H] = eng.grid;
   const res = await eng.requestPick([W / 2, H / 2], Math.hypot(W, H), 0xffffffff, { maxOut: eng.count, raw: true });
   const { u32, f32, count } = res.raw, PW = 12;
@@ -107,14 +107,14 @@ if (v.hunt) {
   // Hunt: from the first spot, jump the camera to each fresh event of this kind as it happens (births,
   // deaths, kills, cysts, wakes), hold it there for --hold real seconds, and log each jump.
   const s0 = spots[0];
-  await page.evaluate(([x, y, ppu, sp]) => { const T = globalThis.__tidemote, fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]); T.cam.x = x; T.cam.y = y; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = ppu / fit; T.setSpeed(sp); }, [s0.x, s0.y, +v.zoom, +v.speed]);
+  await page.evaluate(([x, y, ppu, sp]) => { const T = globalThis.__silt, fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]); T.cam.x = x; T.cam.y = y; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = ppu / fit; T.setSpeed(sp); }, [s0.x, s0.y, +v.zoom, +v.speed]);
   await page.waitForTimeout(800);
   const dir = path.join(v.out, 'hunt'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const times = [];
   const onFrame = (e) => { times.push(e.metadata.timestamp); fs.writeFileSync(path.join(dir, `f${String(times.length).padStart(4, '0')}.jpg`), Buffer.from(e.data, 'base64')); cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); };
   cdp.on('Page.screencastFrame', onFrame);
   await page.evaluate(([hunt, hold, photoOnly]) => {
-    const T = globalThis.__tidemote, eng = T.eng;
+    const T = globalThis.__silt, eng = T.eng;
     const photo = new Map();
     for (const sp of T.life().reg.values()) if (sp.alive) photo.set(sp.slot, sp.genome.photo);
     T._jumps = []; T._huntOn = true; T._seenH = new Map();
@@ -157,15 +157,15 @@ if (v.hunt) {
   await page.waitForTimeout(+v.secs * 1000);
   await cdp.send('Page.stopScreencast');
   cdp.off('Page.screencastFrame', onFrame);
-  const jumps = await page.evaluate(() => { const T = globalThis.__tidemote; T._huntOn = false; return T._jumps; });
+  const jumps = await page.evaluate(() => { const T = globalThis.__silt; T._huntOn = false; return T._jumps; });
   fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify(times));
   fs.writeFileSync(path.join(dir, 'jumps.json'), JSON.stringify(jumps));
   console.log(`hunt: ${jumps.length} ${v.hunt}, ${times.length} frames`);
   await ctx.close(); server.close(); process.exit(0);
 }
 for (const [n, s] of spots.entries()) {
-  await page.evaluate(([x, y, ppu]) => { const T = globalThis.__tidemote, fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]); T.cam.x = x; T.cam.y = y; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = ppu / fit; }, [s.x, s.y, +v.zoom]);
-  await page.evaluate((sp) => globalThis.__tidemote.setSpeed(sp), +v.speed);
+  await page.evaluate(([x, y, ppu]) => { const T = globalThis.__silt, fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]); T.cam.x = x; T.cam.y = y; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = ppu / fit; }, [s.x, s.y, +v.zoom]);
+  await page.evaluate((sp) => globalThis.__silt.setSpeed(sp), +v.speed);
   await page.waitForTimeout(1200);
   const dir = path.join(v.out, `spot${n}`); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const times = [];
@@ -174,7 +174,7 @@ for (const [n, s] of spots.entries()) {
   // log what happens in view: each particle's first sighting in a fresh state (newborn or woken,
   // just dead, just encysted, just eaten), with where it is on screen and when (wall clock, as frames)
   await page.evaluate(() => {
-    const T = globalThis.__tidemote, eng = T.eng;
+    const T = globalThis.__silt, eng = T.eng;
     T._ev = []; T._seen = new Map(); T._evOn = true; T._en = new Map();
     const photo = new Map();
     for (const sp of T.life().reg.values()) if (sp.alive) photo.set(sp.slot, sp.genome.photo);
@@ -215,7 +215,7 @@ for (const [n, s] of spots.entries()) {
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: v.w, maxHeight: v.h, everyNthFrame: 1 });
   await page.waitForTimeout(+v.secs * 1000);
   await cdp.send('Page.stopScreencast');
-  const events = await page.evaluate(() => { const T = globalThis.__tidemote; T._evOn = false; return T._ev; });
+  const events = await page.evaluate(() => { const T = globalThis.__silt; T._evOn = false; return T._ev; });
   fs.writeFileSync(path.join(dir, 'events.json'), JSON.stringify(events));
   cdp.off('Page.screencastFrame', onFrame);
   const fps = (times.length - 1) / (times.at(-1) - times[0]);

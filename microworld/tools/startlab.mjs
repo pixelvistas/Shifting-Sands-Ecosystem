@@ -1,12 +1,12 @@
-// Start lab: grow a fresh world (or load a saved .tidemote) under Dawn or headless Chromium, optionally
+// Start lab: grow a fresh world (or load a saved .silt) under Dawn or headless Chromium, optionally
 // kill off most of its life at a moment (a collapse without the climate), and record how diverse it is over
 // time: Hill numbers over species and over lineages (founders vs sparks of abiogenesis), guild shares and
 // evenness, and spatial turnover (effective species per region against the whole world). The simulation is
 // tools/startlab-core.js.
 //   tools/gpu-node.sh tools/startlab.mjs --n 524288 --minutes 30 --seed 3 --out runs/start/x.json
-//   tools/gpu-node.sh tools/startlab.mjs --load world.tidemote --minutes 20 --rep 1 --cull 0:0.98 --out y.json
+//   tools/gpu-node.sh tools/startlab.mjs --load world.silt --minutes 20 --rep 1 --cull 0:0.98 --out y.json
 //   ... --warm 120   (the first 2 minutes in 4-tick steps, as the page's warm-up at Max)
-//   TIDEMOTE_VK=1 node tools/startlab.mjs --chrome ...   (Linux + NVIDIA; no --load or --save)
+//   SILT_VK=1 node tools/startlab.mjs --chrome ...   (Linux + NVIDIA; no --load or --save)
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -54,14 +54,14 @@ async function runChrome() {
   const { build } = await import('esbuild');
   const { chromium } = await import('playwright-core');
   const bundle = await build({ entryPoints: [fileURLToPath(new URL('./startlab-core.js', import.meta.url))], bundle: true, format: 'iife', globalName: 'Lab', write: false });
-  const dir = fs.mkdtempSync(path.join(tmpdir(), 'tidemote-lab-'));
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'silt-lab-'));
   const browser = await chromium.launch(launchOptions({ browser: 'chromium', args: ['--enable-unsafe-webgpu'] }));
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(0);
     page.on('console', (m) => log(m.text()));
     const html = path.join(dir, 'index.html');
-    fs.writeFileSync(html, '<!doctype html><meta charset="utf-8"><title>Tidemote lab</title>');
+    fs.writeFileSync(html, '<!doctype html><meta charset="utf-8"><title>SILT lab</title>');
     await page.goto(pathToFileURL(html).href);
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     return await page.evaluate(async (cfg) => {

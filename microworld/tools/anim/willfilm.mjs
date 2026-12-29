@@ -17,7 +17,7 @@ import { cliArgs } from '../lib/args.mjs';
 
 const args = cliArgs();
 const v = { world: 'will1', n: 131072, mature: 1800, out: 'runs/anim/will/x', zoom: 200, secs: 12, spots: 4, pre: 3, speed: 1, photo: 0, w: 960, h: 720,
-  html: 'dist/tidemote.html', modes: '[["will",{}],["always",{"beatWill":0}]]', ...args };
+  html: 'dist/silt.html', modes: '[["will",{}],["always",{"beatWill":0}]]', ...args };
 const modes = JSON.parse(v.modes);
 const root = path.resolve('.');
 const worldDir = path.join(root, 'runs/anim/worlds');
@@ -46,11 +46,11 @@ for (const [mode, k] of modes) {
   await page.addInitScript((view) => {
     if (sessionStorage.getItem('tm-init')) return;
     sessionStorage.setItem('tm-init', '1');
-    localStorage.setItem('tidemote.view', JSON.stringify(view));
-    localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0 }));
+    localStorage.setItem('silt.view', JSON.stringify(view));
+    localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0 }));
   }, viewPrefs({ particles: +v.n, auto: false, labOpen: false, trails: 0 }));
   await page.goto(`${base}/#k=${encodeURIComponent(JSON.stringify(k))}`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
   await page.keyboard.press('Shift');
   await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
   await page.mouse.move(v.w / 2, v.h / 2); await page.mouse.wheel(0, 100); // the camera is ours, not the director's
@@ -61,17 +61,17 @@ for (const [mode, k] of modes) {
   } else {
     if (Object.keys(k).length) throw new Error('grow the world in a mode with the default tunables (list it first)');
     console.log(`[${mode}] growing ${v.n} particles at Max to ${v.mature} simulated s`);
-    await page.evaluate(() => globalThis.__tidemote.setSpeed(Infinity));
-    await page.waitForFunction((t) => globalThis.__tidemote.eng.simTime >= t, +v.mature, { polling: 200 });
+    await page.evaluate(() => globalThis.__silt.setSpeed(Infinity));
+    await page.waitForFunction((t) => globalThis.__silt.eng.simTime >= t, +v.mature, { polling: 200 });
     const info = await saveBinWorld(page, `${base}/worlds/${file}`, { speed: 1 });
     console.log(`[${mode}] saved ${file} at ${info.simTime.toFixed(0)} sim s, ${info.living} living, ${info.species} species`);
     await loadBinWorld(page, `${base}/worlds/${file}`); // every mode starts from the saved moment
   }
-  await page.evaluate(() => globalThis.__tidemote.setSpeed(1));
+  await page.evaluate(() => globalThis.__silt.setSpeed(1));
   // The beating cells in a circle (the page's own reading: species that beat and bond), with their will.
   await page.evaluate((photo) => {
     globalThis.__beaters = async (at, r) => {
-      const T = globalThis.__tidemote, eng = T.eng, beats = new Set();
+      const T = globalThis.__silt, eng = T.eng, beats = new Set();
       for (const sp of T.life().reg.values()) if (sp.alive && (sp.genome.beat?.[0] ?? 0) > 0.05 && (sp.genome.adhesion || 0) > eng.K.adhMin && (!photo || sp.genome.photo > 0.4)) beats.add(sp.slot);
       const res = await eng.requestPick(at, r, 0xffffffff, { maxOut: eng.count, raw: true });
       if (!res?.raw) return null; // a pick refused (another in flight)
@@ -90,7 +90,7 @@ for (const [mode, k] of modes) {
     spots = await page.evaluate(async (want) => {
       // a body: beating cells of one species within reach of one another; one cell of each of the largest, apart,
       // half of them resting and half beating where the world has both (in the will's mode they differ)
-      const [W, H] = globalThis.__tidemote.eng.grid;
+      const [W, H] = globalThis.__silt.eng.grid;
       let pts; while (!(pts = await globalThis.__beaters([W / 2, H / 2], Math.hypot(W, H)))) await new Promise((r) => setTimeout(r, 50));
       const d = (a, b) => Math.hypot(((a[0] - b[0]) % W + 1.5 * W) % W - W / 2, ((a[1] - b[1]) % H + 1.5 * H) % H - H / 2);
       const seen = new Set(), bodies = [];
@@ -113,12 +113,12 @@ for (const [mode, k] of modes) {
     // the other modes open the world again and start after the same wait
   } else await page.waitForTimeout(+v.pre * 1000);
   const cdp = await ctx.newCDPSession(page);
-  const startT = await page.evaluate(() => globalThis.__tidemote.eng.simTime);
+  const startT = await page.evaluate(() => globalThis.__silt.eng.simTime);
   for (const [n, s] of spots.entries()) {
-    await page.evaluate(([x, y, ppu]) => { const T = globalThis.__tidemote, fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]); T.cam.x = x; T.cam.y = y; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = ppu / fit; }, [s.x, s.y, +v.zoom]);
+    await page.evaluate(([x, y, ppu]) => { const T = globalThis.__silt, fit = Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]); T.cam.x = x; T.cam.y = y; T.cam.anchor = null; T.cam.zoom = T.cam.zoomTarget = ppu / fit; }, [s.x, s.y, +v.zoom]);
     await page.evaluate(([id, kind]) => {
       // follow the body: its cell by id while it lives, then its kind's nearest beating cell
-      const T = globalThis.__tidemote, [W, H] = T.eng.grid; T._follow = { id, kind, on: true, will: [] };
+      const T = globalThis.__silt, [W, H] = T.eng.grid; T._follow = { id, kind, on: true, will: [] };
       const step = async () => {
         const F = T._follow; if (!F.on) return;
         const pts = await globalThis.__beaters([T.cam.x, T.cam.y], 4);
@@ -136,7 +136,7 @@ for (const [mode, k] of modes) {
       };
       step();
     }, [s.id, s.kind]);
-    await page.evaluate((sp) => globalThis.__tidemote.setSpeed(sp), +v.speed);
+    await page.evaluate((sp) => globalThis.__silt.setSpeed(sp), +v.speed);
     await page.waitForTimeout(1200);
     const dir = path.join(v.out, mode, `spot${n}`); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
     const times = [], will = [];
@@ -145,12 +145,12 @@ for (const [mode, k] of modes) {
     await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: v.w, maxHeight: v.h, everyNthFrame: 1 });
     const t0 = Date.now();
     while (Date.now() - t0 < +v.secs * 1000) {
-      const b = await page.evaluate(() => globalThis.__tidemote._follow.last ?? null);
+      const b = await page.evaluate(() => globalThis.__silt._follow.last ?? null);
       will.push(b);
       await page.waitForTimeout(500);
     }
     await cdp.send('Page.stopScreencast');
-    await page.evaluate(() => { globalThis.__tidemote._follow.on = false; });
+    await page.evaluate(() => { globalThis.__silt._follow.on = false; });
     cdp.off('Page.screencastFrame', onFrame);
     fs.writeFileSync(path.join(dir, 'times.json'), JSON.stringify(times));
     fs.writeFileSync(path.join(dir, 'will.json'), JSON.stringify(will));

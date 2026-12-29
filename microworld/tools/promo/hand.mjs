@@ -6,7 +6,7 @@
 //   plow   one slow straight stroke through the crowd, the cells parting to either side and closing behind
 //   zigzag strokes turned back on themselves (each turn sends out a ring wave)
 //   eight  a wide figure eight, two vortices turning opposite ways
-//   tools/gpu-node.sh tools/promo/hand.mjs --out /mnt/d/tidemote-promo/lib2/h01 --mature 1500 [--moves tap,swirl,plow]
+//   tools/gpu-node.sh tools/promo/hand.mjs --out /mnt/d/silt-promo/lib2/h01 --mature 1500 [--moves tap,swirl,plow]
 import { cliArgs, aim, openOffline, MEDIA, S, timeline, ease } from './olab.mjs';
 
 const v = { out: MEDIA + '/h01', mature: 1500, moves: 'tap,swirl,plow,zigzag,eight', ...cliArgs() };
@@ -64,11 +64,11 @@ for (const name of v.moves.split(',')) {
   if (!best) continue;
   used.push(best);
   await aim(page, best, m.z); await wait(1);
-  await T((r) => { const t = globalThis.__tidemote; t.hand.set('touch'); t.hand.reach = r; }, m.reach);
+  await T((r) => { const t = globalThis.__silt; t.hand.set('touch'); t.hand.reach = r; }, m.reach);
   await page.mouse.move(...m.from); await wait(0.6);
   await P.shot(`hand_touch_${name}_z${m.z}`, S(m.secs), { pre: 30, meta: { cat: 'ui', speed: 1, what: `glass rod: ${name}`, zoom: m.z, reach: m.reach }, each: timeline(m.acts()) });
   await page.mouse.up().catch(() => {});
-  await T(() => globalThis.__tidemote.hand.set('none'));
+  await T(() => globalThis.__silt.hand.set('none'));
   log(`${name}: spot ${best.r.toFixed(2)}`);
   await wait(4); // the water settles before the next spot
 }

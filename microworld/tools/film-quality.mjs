@@ -4,7 +4,7 @@
 // 30th frame as a lossless PNG; the film is decoded, those frames found by their barcode, and each
 // compared with its original (SSIM and PSNR of luma, the barcode's strip left out). Also: frames kept a
 // second, MB a minute, and the page's fps while filming.
-//   npm run build && TIDEMOTE_VK=1 tools/capped.sh -m 900M node tools/film-quality.mjs --size 4k --seconds 30 --rounds 3 \
+//   npm run build && SILT_VK=1 tools/capped.sh -m 900M node tools/film-quality.mjs --size 4k --seconds 30 --rounds 3 \
 //     --variants '[{"name":"default"},{"name":"vp9","mime":"video/webm;codecs=vp9,opus","bps":7.5e6}]' --out runs/film/q
 // A variant: { name, mime, bps, kfi (keyframe interval, ms), look: false (the microscope's look, its grain,
 // off) }; the page's own for what it leaves out. --size phone|laptop|4k, --page FILE an older build.
@@ -15,7 +15,7 @@ import { arg, openPage, savedFilm } from './film-page.mjs';
 const size = arg('size', '4k'), secs = +arg('seconds', 30), rounds = +arg('rounds', 2), out = arg('out', 'runs/film/quality');
 const variants = JSON.parse(arg('variants', '[{"name":"default"}]'));
 fs.mkdirSync(out, { recursive: true });
-const { page, errs, close } = await openPage({ size, html: path.resolve(arg('page', 'dist/tidemote.html')), n: +arg('n', 16384) });
+const { page, errs, close } = await openPage({ size, html: path.resolve(arg('page', 'dist/silt.html')), n: +arg('n', 16384) });
 await page.keyboard.press('p'); // the auto camera: the view moves, as a film's usually does
 await page.waitForTimeout(5000);
 
@@ -46,15 +46,15 @@ for (let round = 0; round < rounds; round++) {
     const film = savedFilm(page, path.join(dir, 'film'));
     await page.evaluate((v) => {
       window.__FILM_OPTS = v; window.__FILM_PROBE = { refs: [] };
-      if (v.look === false) globalThis.__tidemote.look.off();
-      globalThis.__tidemote.filmAct();
+      if (v.look === false) globalThis.__silt.look.off();
+      globalThis.__silt.filmAct();
     }, v);
     const fps = [];
     for (let t = 0; t < secs; t += 5) { await page.waitForTimeout(5000); fps.push(await page.evaluate(() => +document.getElementById('sys-fps')?.textContent || 0)); }
-    const filmSize = await page.evaluate(() => globalThis.__tidemote.film.size());
-    await page.evaluate(() => globalThis.__tidemote.film.stop());
+    const filmSize = await page.evaluate(() => globalThis.__silt.film.size());
+    await page.evaluate(() => globalThis.__silt.film.stop());
     const video = await film;
-    await page.waitForFunction(() => globalThis.__tidemote.film.state === 'idle');
+    await page.waitForFunction(() => globalThis.__silt.film.state === 'idle');
     // the originals, one at a time (all at once runs a capped browser out of memory)
     const nref = await page.evaluate(() => window.__FILM_PROBE.refs.length);
     const refs = new Map();
@@ -67,7 +67,7 @@ for (let round = 0; round < rounds; round++) {
       refs.set(k, path.join(dir, `ref-${k}.png`));
       fs.writeFileSync(refs.get(k), Buffer.from(b64, 'base64'));
     }
-    await page.evaluate((v) => { window.__FILM_PROBE = null; window.__FILM_OPTS = null; if (v.look === false) globalThis.__tidemote.look.set(); }, v);
+    await page.evaluate((v) => { window.__FILM_PROBE = null; window.__FILM_OPTS = null; if (v.look === false) globalThis.__silt.look.set(); }, v);
     // the decoded frames those originals are, found by their barcodes and decoded in one pass
     const codes = barcodes(video), at = new Map(codes.map((c, i) => [c, i]));
     const pairs = [...refs].filter(([k]) => at.has(k));

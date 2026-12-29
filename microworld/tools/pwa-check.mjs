@@ -1,10 +1,10 @@
 // Checks the page as an installable web app (src/pwa.js, site/manifest.webmanifest, site/sw.js) in Chrome, served as
-// tidemote.com serves it (site/ with dist/tidemote.html at /, revalidated by ETag): Chrome finds the manifest and calls
+// silt.example serves it (site/ with dist/silt.html at /, revalidated by ETag): Chrome finds the manifest and calls
 // the page installable; the service worker takes the page; a reload offline opens the page kept; a new deploy reaches
 // the next load online; fresh-shaders.txt still reaches the server; the menu's Install row opens the browser's dialog;
 // and on an iPhone (its user agent) the row explains Share → Add to Home Screen.
 //   npm run build && tools/gpu-node.sh tools/pwa-check.mjs
-//   (on Linux without a display: TIDEMOTE_VK=1 tools/capped.sh node tools/pwa-check.mjs)
+//   (on Linux without a display: SILT_VK=1 tools/capped.sh node tools/pwa-check.mjs)
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 import { vkOn as vk, retryAdapter } from './vk.mjs';
@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   hits[p] = (hits[p] || 0) + 1;
   let body, type;
   if (p === '/' || p === '/index.html') {
-    body = Buffer.concat([fs.readFileSync(path.resolve('dist/tidemote.html')), Buffer.from(deploy > 1 ? `\n<!--deploy ${deploy}-->\n` : '')]);
+    body = Buffer.concat([fs.readFileSync(path.resolve('dist/silt.html')), Buffer.from(deploy > 1 ? `\n<!--deploy ${deploy}-->\n` : '')]);
     type = 'text/html';
   } else {
     const f = path.resolve('site', '.' + p);
@@ -36,8 +36,8 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch(launchOptions({ args: ['--enable-unsafe-webgpu'] }));
 let bad = 0;
 const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${extra}`); };
-const running = (page) => page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 200, timeout: 180000 });
-const quiet = () => { localStorage.setItem('tidemote.sound', JSON.stringify({ on: false })); };
+const running = (page) => page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 200, timeout: 180000 });
+const quiet = () => { localStorage.setItem('silt.sound', JSON.stringify({ on: false })); };
 
 try {
   // ---- a laptop's Chrome: the manifest, the worker, offline, a new deploy, the Install row
@@ -73,7 +73,7 @@ try {
     await page.evaluate(() => document.getElementById('gm-open').click());
     await page.waitForSelector('#gmenu:not([hidden])', { timeout: 5000 }).catch(() => {});
     const row = await page.$('#gmenu [data-g="install"]');
-    check('the menu shows Install Tidemote', !!row, row ? await row.textContent() : '');
+    check('the menu shows Install SILT', !!row, row ? await row.textContent() : '');
     if (row) {
       await row.click();
       await page.waitForTimeout(500);
@@ -113,7 +113,7 @@ try {
     await page.evaluate(() => document.getElementById('gm-open').click());
     await page.waitForSelector('#gmenu:not([hidden])', { timeout: 5000 }).catch(() => {});
     const row = await page.$('#gmenu [data-g="install"]');
-    check('iPhone: the menu shows Install Tidemote', !!row);
+    check('iPhone: the menu shows Install SILT', !!row);
     if (row) {
       await row.tap();
       await page.waitForTimeout(300);

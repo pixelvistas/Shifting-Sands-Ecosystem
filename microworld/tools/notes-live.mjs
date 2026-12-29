@@ -1,5 +1,5 @@
 // Film the auto camera with the interface and the live annotations showing (docs/annotations.md): a fresh world warmed
-// at Max, then a screenshot every few seconds and a log of what the notes held and cost (__tidemote.notes.debug()).
+// at Max, then a screenshot every few seconds and a log of what the notes held and cost (__silt.notes.debug()).
 //   tools/gpu-node.sh tools/notes-live.mjs --out runs/notes/a [--warm 60] [--secs 60] [--every 5] [--speed 1] [--zoom Z] [--phone] [--eval JS] [--audit]
 // --audit: how steadily the marks and labels ride the scene and any text that overlaps (src/noteaudit.js), in audit.json
 // --frames: the time between frames as the page draws them (requestAnimationFrame), its spread and its long ones, with
@@ -15,7 +15,7 @@ import { launchOptions, windowFlags } from './lib/browser.mjs';
 import { viewPrefs } from './lib/prefs.mjs';
 import { cliArgs } from './lib/args.mjs';
 const args = cliArgs();
-const v = { out: 'runs/notes/a', warm: 60, secs: 60, every: 5, speed: 1, n: 131072, w: 1440, h: 900, html: 'dist/tidemote.html', ...args };
+const v = { out: 'runs/notes/a', warm: 60, secs: 60, every: 5, speed: 1, n: 131072, w: 1440, h: 900, html: 'dist/silt.html', ...args };
 fs.mkdirSync(v.out, { recursive: true });
 const html = path.resolve(v.html);
 const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(html).pipe(res); });
@@ -32,29 +32,29 @@ page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') 
 await page.addInitScript((view) => {
   if (sessionStorage.getItem('tm-init')) return;
   sessionStorage.setItem('tm-init', '1');
-  localStorage.setItem('tidemote.view', JSON.stringify(view));
-  localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0 }));
+  localStorage.setItem('silt.view', JSON.stringify(view));
+  localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0 }));
 }, viewPrefs({ particles: +v.n, auto: false, labOpen: false }));
 await page.goto(`http://127.0.0.1:${server.address().port}`);
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
 await page.keyboard.press('Shift');
 await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
 if (!v.phone) await page.mouse.move(v.w - 2, v.h / 2);
 console.log(`warming at Max for ${v.warm} s`);
-await page.evaluate(() => globalThis.__tidemote.setSpeed(Infinity));
+await page.evaluate(() => globalThis.__silt.setSpeed(Infinity));
 await page.waitForTimeout(+v.warm * 1000);
-await page.evaluate((s) => globalThis.__tidemote.setSpeed(s), +v.speed);
+await page.evaluate((s) => globalThis.__silt.setSpeed(s), +v.speed);
 if (v.eval) await page.evaluate(v.eval);
 // --zoom Z: no auto camera, the annotations always on and the view held at that zoom (over the busiest part of the
 // world, as the director's survey last saw it, or where it is)
 if (v.zoom) await page.evaluate((z) => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   T.state.notes = 2;
   T.cam.zoom = T.cam.zoomTarget = z;
 }, +v.zoom);
-else await page.evaluate(() => { if (!globalThis.__tidemote.director.active) document.getElementById('auto-play').click(); });
-if (v.audit) await page.evaluate(() => globalThis.__tidemote.noteView.audit('reset'));
-if (v.notes != null) await page.evaluate((x) => { const T = globalThis.__tidemote; setTimeout(() => { T.state.notes = x; }, 100); }, +v.notes);
+else await page.evaluate(() => { if (!globalThis.__silt.director.active) document.getElementById('auto-play').click(); });
+if (v.audit) await page.evaluate(() => globalThis.__silt.noteView.audit('reset'));
+if (v.notes != null) await page.evaluate((x) => { const T = globalThis.__silt; setTimeout(() => { T.state.notes = x; }, 100); }, +v.notes);
 if (v.frames) await page.evaluate(() => {
   const F = (globalThis.__frames = { d: [], long: [] });
   let last = performance.now();
@@ -74,7 +74,7 @@ if (v.when) (async () => {
   let shots = 0, last = 0;
   while (!done && Date.now() - t0 < v.secs * 1000 && shots < 12) {
     await page.waitForTimeout(700).catch(() => {});
-    const on = await page.evaluate((ty) => globalThis.__tidemote.notes.notes.some((n) => n.type === ty && n.exitAt == null && performance.now() / 1000 - n.born > 1.5), v.when).catch(() => false);
+    const on = await page.evaluate((ty) => globalThis.__silt.notes.notes.some((n) => n.type === ty && n.exitAt == null && performance.now() / 1000 - n.born > 1.5), v.when).catch(() => false);
     if (on && Date.now() - last > 4000) { last = Date.now(); await page.screenshot({ path: path.join(v.out, `w-${String(shots++).padStart(2, '0')}.png`) }).catch(() => {}); }
   }
 })().catch(() => {});
@@ -98,13 +98,13 @@ if (v.profile) setTimeout(async () => {
 }, (+v.profileAt || 30) * 1000);
 while (Date.now() - t0 < v.secs * 1000) {
   await page.waitForTimeout(v.every * 1000);
-  const info = await page.evaluate(() => { const T = globalThis.__tidemote; return { sim: T.eng.simTime, fps: T.perf?.fps, notes: T.notes ? T.notes.debug() : null, why: T.director.shot?.why?.kind }; });
+  const info = await page.evaluate(() => { const T = globalThis.__silt; return { sim: T.eng.simTime, fps: T.perf?.fps, notes: T.notes ? T.notes.debug() : null, why: T.director.shot?.why?.kind }; });
   log.push(JSON.stringify({ k, ...info }));
   await page.screenshot({ path: path.join(v.out, `s${String(k).padStart(3, '0')}.png`) });
   k++;
 }
 if (v.audit) {
-  const a = await page.evaluate(() => globalThis.__tidemote.noteView.audit());
+  const a = await page.evaluate(() => globalThis.__silt.noteView.audit());
   fs.writeFileSync(path.join(v.out, 'audit.json'), JSON.stringify(a, null, 1));
   console.log(JSON.stringify({ frames: a.frames, overlapFrames: a.overlapFrames, jerk: a.jerk, offset: a.offset, swaps: a.swaps, hidden: a.hidden, blinks: a.blinks, blinked: a.blinked }, null, 1));
   console.log(a.examples.slice(0, 12).join('\n'));

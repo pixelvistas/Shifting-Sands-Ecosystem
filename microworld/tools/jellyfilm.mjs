@@ -3,7 +3,7 @@
 // zoom, and strangers pressed against a hull that cannot pierce it. Frames go to OUT/SPOT_zZOOM_fI.png, one sheet a
 // spot (OUT/SPOT.png), and OUT/spots.json says who each spot follows.
 //   tools/gpu-node.sh tools/jellyfilm.mjs --world runs/perf/worlds/jelly1m.bin --n 1048576 --out runs/jelly/film/NAME
-//     [--zoom 250,600] [--secs 3] [--every 0.25] [--spots 4] [--html dist/tidemote.html] [--k '{...}']
+//     [--zoom 250,600] [--secs 3] [--every 0.25] [--spots 4] [--html dist/silt.html] [--k '{...}']
 import fs from 'node:fs'; import path from 'node:path';
 import { cliArgs } from './lib/args.mjs';
 import { contactSheet } from './lib/sheet.mjs';
@@ -13,7 +13,7 @@ import { P_BYTES, FIRST_LIFE, CYST, DEFAULT_K } from '../src/shaders.js';
 import { readGenome, growPlan, sheathOf, pierceOf, divEnergy } from '../src/genome.js';
 
 const v = { world: 'runs/perf/worlds/jelly1m.bin', n: 1048576, out: 'runs/jelly/film/x', zoom: '250,600', secs: 3, every: 0.25, spots: 4,
-  html: 'dist/tidemote.html', k: '{"lowEras":0,"eventPlan":"none@1000000000"}', ...cliArgs() };
+  html: 'dist/silt.html', k: '{"lowEras":0,"eventPlan":"none@1000000000"}', ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
 const K = { ...DEFAULT_K, ...JSON.parse(v.k) };
 const zooms = String(v.zoom).split(',').map(Number);
@@ -68,9 +68,9 @@ console.log(`${jelly.length} jelly cells; ${inside.length} hungry piercers in or
 const { page, close } = await openPage({ ...v, mature: 1, tmp: 'jelly-' });
 const worldUrl = `data:application/octet-stream;base64,${fs.readFileSync(v.world).toString('base64')}`;
 await loadBinWorld(page, worldUrl);
-await page.evaluate(() => { const T = globalThis.__tidemote; T.setSpeed(0); T.look.set({ grain: 0 }, 1); });
+await page.evaluate(() => { const T = globalThis.__silt; T.setSpeed(0); T.look.set({ grain: 0 }, 1); });
 const locate = (s, at) => page.evaluate(async ([s, at]) => {
-  const T = globalThis.__tidemote, res = await T.eng.requestPick(at, 3, 0xffffffff, { maxOut: 20000, raw: true });
+  const T = globalThis.__silt, res = await T.eng.requestPick(at, 3, 0xffffffff, { maxOut: 20000, raw: true });
   const { u32, f32, count } = res.raw;
   for (let i = 0; i < count; i++) if (u32[i * 12 + 7] === s.id) return [f32[i * 12], f32[i * 12 + 1]];
   return null;
@@ -80,7 +80,7 @@ for (const s of picked.filter((s) => !v.only || new RegExp(v.only).test(s.name))
   for (const z of zooms) {
     // (each zoom from the saved moment again, so the zooms show the same seconds)
     await loadBinWorld(page, worldUrl);
-    await page.evaluate(() => globalThis.__tidemote.setSpeed(0));
+    await page.evaluate(() => globalThis.__silt.setSpeed(0));
     let at = [s.x, s.y];
     const frames = Math.round(+v.secs / +v.every);
     for (let f = 0; f <= frames; f++) {
@@ -92,7 +92,7 @@ for (const s of picked.filter((s) => !v.only || new RegExp(v.only).test(s.name))
       await page.screenshot({ path: path.join(v.out, file) });
       shots.push({ spot: s.name, z, f, file, found: !!now });
       await page.evaluate(async (dt) => {
-        const T = globalThis.__tidemote, t0 = T.eng.simTime;
+        const T = globalThis.__silt, t0 = T.eng.simTime;
         T.setSpeed(1);
         while (T.eng.simTime < t0 + dt) await new Promise((r) => setTimeout(r, 15));
         T.setSpeed(0);

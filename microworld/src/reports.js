@@ -10,15 +10,15 @@ import { createClient, sendFeedback as sendFeedbackNow } from './sentry-client.j
 import { reportsOn, keepReports, scrubEvent, scrubBreadcrumb, bareUrl, failFingerprint, createLimiter, gpuContext, automated, reportable, foreignEvent } from './telemetry.js';
 import { LOCALE } from './i18n.js';
 
-/* global __TIDEMOTE_SENTRY__ */
+/* global __SILT_SENTRY__ */
 // { dsn, release, environment, line, debugId } from build.mjs, or null
-const CFG = typeof __TIDEMOTE_SENTRY__ === 'object' ? __TIDEMOTE_SENTRY__ : null;
+const CFG = typeof __SILT_SENTRY__ === 'object' ? __SILT_SENTRY__ : null;
 /** Whether this build can report at all (and so shows the choice). */
 export const canReport = !!(CFG && createClient);
 const MAX_EVENTS = 25; // reports one page sends at most
 const store = () => { try { return localStorage; } catch { return null; } };
 // the desktop shell's side (desktop/preload.cjs reports; absent on the web and in older shells)
-const desk = globalThis.tidemoteDesktop || null;
+const desk = globalThis.siltDesktop || null;
 const shellCall = (fn, ...a) => { try { return Promise.resolve(desk?.reports?.[fn]?.(...a)).catch(() => null); } catch { return Promise.resolve(null); } };
 
 let api = null, sent = 0, worldOf = null, gpu = null, told = false;
@@ -66,7 +66,7 @@ export function startReports() {
       },
       beforeBreadcrumb: (b) => scrubBreadcrumb(b),
     });
-  } catch (e) { console.warn('[tidemote] error reports did not start:', e); api = null; return; }
+  } catch (e) { console.warn('[silt] error reports did not start:', e); api = null; return; }
   api.scope.setTags({ app: desk ? 'desktop' : 'web', locale: LOCALE, ...(desk ? { process: 'renderer' } : {}) });
   if (desk && !shell) shellCall('info').then((i) => { if (i) shell = i; });
   if (gpu) describeGpuNow();
@@ -126,7 +126,7 @@ export const canFeedback = !!(CFG && sendFeedbackNow);
 /** Sends feedback: kind (bug, performance, idea, other; crash from the error screen), message, email (optional, for a reply), files
  *  ([{ filename, data, contentType }]), more (contexts to add: { name: {...} }), eventId (an error report's, to link
  *  them). Resolves to { ok, id, status }.
- *  In an automated browser nothing is sent: the report is kept as globalThis.__tidemoteFeedback for a check to read. */
+ *  In an automated browser nothing is sent: the report is kept as globalThis.__siltFeedback for a check to read. */
 export async function sendFeedback({ kind, message, email = '', files = [], more = {}, eventId = null }) {
   if (!canFeedback) return { ok: false, status: 'unavailable' };
   if (fed >= MAX_FEEDBACK) return { ok: false, status: 'limit' };
@@ -147,7 +147,7 @@ export async function sendFeedback({ kind, message, email = '', files = [], more
   const params = { message: `[${kind}] ${message}`, email: email || undefined, url: page, source: kind === 'crash' ? 'error-screen' : 'menu', associatedEventId: eventId || undefined };
   const attachments = files.map((f) => ({ filename: f.filename, data: f.data, contentType: f.contentType || 'application/json' }));
   if (automated()) {
-    globalThis.__tidemoteFeedback = { params, tags, contexts, attachments: attachments.map((a) => ({ filename: a.filename, bytes: a.data.length })) };
+    globalThis.__siltFeedback = { params, tags, contexts, attachments: attachments.map((a) => ({ filename: a.filename, bytes: a.data.length })) };
     fed++;
     return { ok: true, id: 'automated', status: 'automated' };
   }

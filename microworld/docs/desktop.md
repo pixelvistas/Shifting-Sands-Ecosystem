@@ -3,18 +3,18 @@
 Releases (CI builds for every OS, Steam branches, itch.io) are in docs/release.md.
 
 `desktop/` wraps the built page in Electron, its own npm package so the sim's dependencies stay as
-they are. `scripts/stage.mjs` runs `build.mjs` and copies `dist/tidemote.html` to
-`desktop/page/index.html`, which `main.js` serves from `app://tidemote/` (an origin of its own, so
+they are. `scripts/stage.mjs` runs `build.mjs` and copies `dist/silt.html` to
+`desktop/page/index.html`, which `main.js` serves from `app://silt/` (an origin of its own, so
 localStorage settings persist in Electron's userData directory).
 
-The page finds the shell as `window.tidemoteDesktop` (`preload.cjs`; every call goes to the main
+The page finds the shell as `window.siltDesktop` (`preload.cjs`; every call goes to the main
 process, which passes Steam's on to the Steam helper, below) and is otherwise the same page as on the web:
 
 - `worlds`: the saved-world store (list/put/get/remove, as `createWorldStore` in `src/worlds.js`),
   as files (`desktop/worlds.js`), with the Workshop's subscribed worlds listed among them.
 - `steam()`: `{ on, appId, cloud, user }`; without Steam the page hides what needs it.
 - `achieve(id)`, `workshop.share(id, { title, description })`, `workshop.browse()`, `workshop.open(item)`.
-- `film`: a film written as it is made into `Videos/Tidemote` (`open(name)` → `{ id, free }`, `write`,
+- `film`: a film written as it is made into `Videos/SILT` (`open(name)` → `{ id, free }`, `write`,
   `patch`, `close` → its path, `abort`), as `NAME.part` until it is closed (docs/film.md).
 - `fullscreen`: `toggle()`, `get()`, `on(fn)` and `forced()` (true under gamescope, where the page hides its
   full-screen button).
@@ -28,7 +28,7 @@ window whatever was kept and keeps nothing, for the scripts that drive the app (
 
 ## Saves and Steam Cloud
 
-Each save is three files in `userData/worlds/`: `ID.tidemote` (the world, as `encodeWorld` writes it),
+Each save is three files in `userData/worlds/`: `ID.silt` (the world, as `encodeWorld` writes it),
 `ID.jpg` (a 1024² picture of the view, drawn offscreen by the card portrait's renderer, `takeView`
 in `src/main.js`) and `ID.json` (its meta, written last so a list never shows a save half written).
 Each is written to `.part` and renamed.
@@ -58,8 +58,8 @@ would take 5% more off at ten times the time, and browsers do not read it.
 
 ## Quitting and the last session
 
-The menu (Esc once nothing is left to close, ≡ on a controller, the TIDEMOTE wordmark; `gameMenu` in `src/main.js`)
-ends with **Quit Tidemote**, the window's only way out from inside the app, which opens full screen. When the world
+The menu (Esc once nothing is left to close, ≡ on a controller, the SILT wordmark; `gameMenu` in `src/main.js`)
+ends with **Quit SILT**, the window's only way out from inside the app, which opens full screen. When the world
 has run since it was last saved or loaded (`unsaved()`), Quit asks: **Save and quit** keeps it as the *last session*,
 **Quit without saving**, or Cancel; otherwise it quits at once. The last session is one save, `w-last` (meta
 `last: true`), written over each time, which Steam Cloud syncs like any other; the opening menu shows **Continue**
@@ -67,7 +67,7 @@ has run since it was last saved or loaded (`unsaved()`), Quit asks: **Save and q
 
 Closing the window (its ✕, Alt+F4) does the same without asking: the main process holds the window (`close`
 prevented) and sends `closing`, the page keeps the last session if the world has run since its last save, then calls
-`tidemoteDesktop.quit()`. It waits at most `CLOSE_WAIT_MS` (30 s, room for a large world to be read back and encoded);
+`siltDesktop.quit()`. It waits at most `CLOSE_WAIT_MS` (30 s, room for a large world to be read back and encoded);
 a second close, a page that never registered (`onClosing`) or one whose renderer is gone closes at once. A
 world still on the opening menu, never begun, is not kept. The browser build has no Quit (a page cannot close its
 own tab). `desktop/scripts/launch-check.mjs` checks Quit → Save and quit after its launch check: the app exits by
@@ -98,18 +98,18 @@ can tell before reading the world). A save opens only in a version of its own ma
   absent or false otherwise).
 - patch: fixes that change nothing a reader sees.
 
-The menu's Save and load lists a save of another major as "Needs a newer Tidemote" or "From an older
-Tidemote", without Load or Share. Files from before versions ('TMW1', 'TMW2') count as older.
+The menu's Save and load lists a save of another major as "Needs a newer SILT" or "From an older
+SILT", without Load or Share. Files from before versions ('TMW1', 'TMW2') count as older.
 
 Steam Cloud keeps that folder by Auto-Cloud, with no API calls. In Steamworks → Application →
 Steam Cloud, set a quota (a few GB, a few hundred files: saves are large) and, under Auto-Cloud,
-one root per OS, subdirectory `Tidemote/worlds`, patterns `*.tidemote`, `*.json`, `*.jpg`:
+one root per OS, subdirectory `SILT/worlds`, patterns `*.silt`, `*.json`, `*.jpg`:
 
 | OS | Root |
 | --- | --- |
-| Windows | `WinAppDataRoaming` (`%APPDATA%\Tidemote\worlds`) |
-| Linux | `LinuxXdgConfigHome` (`~/.config/Tidemote/worlds`) |
-| macOS | `MacAppSupport` (`~/Library/Application Support/Tidemote/worlds`) |
+| Windows | `WinAppDataRoaming` (`%APPDATA%\SILT\worlds`) |
+| Linux | `LinuxXdgConfigHome` (`~/.config/SILT/worlds`) |
+| macOS | `MacAppSupport` (`~/Library/Application Support/SILT/worlds`) |
 
 The Worlds tab says "Kept on this computer and in Steam Cloud" when Cloud is on for the account and
 the app.
@@ -117,7 +117,7 @@ the app.
 ## Workshop
 
 A save's share button (the menu's Save and load, shown with Steam running) asks first, then makes a Workshop
-item (public) holding `world.tidemote` and `world.json`, the save's preview as its picture, and opens
+item (public) holding `world.silt` and `world.json`, the save's preview as its picture, and opens
 its page in Steam (where the sharer can change its words and visibility, and accepts the Workshop
 agreement if Steam asks). The save remembers its item (`meta.workshop`), so sharing it again updates
 it. Worlds subscribed to list under "From the Workshop" once Steam has downloaded them (the tab
@@ -157,11 +157,11 @@ and comebacks come every few minutes; a held one is earned when its story or num
 which for these is soon. Rare and viewer achievements are never held. A story that would earn an
 achievement not yet earned (`worthy`) is told soon after it happens (the chronicler ranks it above its
 borrowing bar, `T.worthy`), so the achievement arrives with the story in the log; once Steam has
-taken an achievement (kept in localStorage, `tidemote.achieved`) its stories are told as any others.
+taken an achievement (kept in localStorage, `silt.achieved`) its stories are told as any others.
 
 Measured with `tools/achievelab.mjs` (the built page headless at Max with the chronicler's real-time
 gap off, recording every story weighed and told, the world's numbers each minute and the page's own
-unlocks, collected through `__tidemote.achLog` without the desktop app) over many worlds, summed by
+unlocks, collected through `__silt.achLog` without the desktop app) over many worlds, summed by
 `node tools/achievelab-report.mjs runs/ach/X/*.json` (`--replay` scores recorded worlds against the
 module's present thresholds and pacing). Check threshold changes with it. `test/achievements.test.js`
 and the chronicler tests check the mapping.
@@ -195,14 +195,14 @@ steamworks.js into `resources/app.asar.unpacked/`, so the helper runs from real 
   nothing but steamworks.js and Node built-ins. `scripts/launch-check.mjs` checks on Linux that the app's
   own process never maps `steam_api`.
 
-What a separate process changes, and what is still unchecked because it needs Tidemote's own app id and a
+What a separate process changes, and what is still unchecked because it needs SILT's own app id and a
 Steam client:
 
 - **Who calls `SteamAPI_Init`.** The helper does, as a child of the process Steam launched. That process
   passes down its environment, which includes `SteamAppId` and `SteamGameId`. This is the usual launcher
   pattern: Steam starts one program, and a child of it initializes the API. steamshim inverts it (its
   helper is the parent Steam launches and the game is its child), but either way the process that holds
-  the SDK is not the GPL program. Not yet verified: that Steam shows Tidemote as running and counts its
+  the SDK is not the GPL program. Not yet verified: that Steam shows SILT as running and counts its
   playtime for the whole session, that achievements unlock under its app id, and that the floating
   keyboard shows on the Deck. It all worked in-process as Spacewar (Status below). Playtime should follow
   the launched process (the app) rather than the helper, but that is unconfirmed.
@@ -216,19 +216,19 @@ Steam client:
 
 ## Steam app id
 
-`APP_ID` in `desktop/steam.js` is 0 until Steamworks gives Tidemote one; then a release build
+`APP_ID` in `desktop/steam.js` is 0 until Steamworks gives SILT one; then a release build
 relaunches through Steam when started directly. Until then Steam starts only when the app is launched
-by Steam or with `TIDEMOTE_STEAM_APPID` (480, Valve's Spacewar, for testing).
+by Steam or with `SILT_STEAM_APPID` (480, Valve's Spacewar, for testing).
 
 ```
 cd desktop && npm install
 npm start                                            # build, stage, run in Electron
-npm run package -- --platform win32 --arch x64       # out/Tidemote-win32-x64/, a Steam depot's contents
-tools/gpu-node.sh desktop/scripts/smoke.mjs --exe 'C:\...\Tidemote.exe'   # adapter, fps, screenshot
+npm run package -- --platform win32 --arch x64       # out/SILT-win32-x64/, a Steam depot's contents
+tools/gpu-node.sh desktop/scripts/smoke.mjs --exe 'C:\...\SILT.exe'   # adapter, fps, screenshot
 tools/gpu-node.sh desktop/scripts/smoke.mjs --exe '...' --steam 480          # and the shell, as Spacewar
 ```
 
-Under WSL, copy a Windows package to a Windows path (`%LOCALAPPDATA%\tidemote-desktop`) before
+Under WSL, copy a Windows package to a Windows path (`%LOCALAPPDATA%\silt-desktop`) before
 running it; the smoke check drives it with Playwright's Electron launcher and writes
 `runs/desktop/smoke/{report.json,window.png}`. With `--steam APPID` it also checks Steam's status, a
 save through the menu's Save and load (its files and preview, read back, deleted), an achievement call and
@@ -256,7 +256,7 @@ Settings → Performance → Copy profile). Why an update undid that (Chromium s
 - The disk cache (blockfile, also 6 MiB, no entry over 768 KiB) trims only after five minutes of
   browser uptime, so an old version's pipelines stay.
 
-Tidemote's compiled set is about 5–6 MiB of that (47 entries, the largest `lifeMain` at 550 KiB), so
+SILT's compiled set is about 5–6 MiB of that (47 entries, the largest `lifeMain` at 550 KiB), so
 after an update old plus new no longer fit, and every load compiled the newest, largest pipelines again
 (about 3 s), indefinitely. It was measured with `runs/perf/cpu/cache-probe.mjs`, a one-off kept outside the
 repo (fresh Chrome per load, one profile; `STEPS` of builds and `#k=` hashes, the cache folder after each).
@@ -264,10 +264,10 @@ repo (fresh Chrome per load, one profile; `STEPS` of builds and `#k=` hashes, th
 - The desktop app empties `DawnWebGPUCache` when the page's hash differs from the last launch's
   (`shader-cache-page` in userData), before Chromium opens it: the first launch of each version
   compiles, the rest find everything.
-- The web page keeps the hash of its shader sources (`__TIDEMOTE_SHADERS__`, `build.mjs`); when it
+- The web page keeps the hash of its shader sources (`__SILT_SHADERS__`, `build.mjs`); when it
   changes, it fetches `fresh-shaders.txt`, which answers `Clear-Site-Data: "cache"` (`site/_headers`).
   That empties the profile's shader caches (every site's; Chromium ignores the origin there) and
-  Tidemote's HTTP cache, not its saves or settings. The GPU process keeps what it loaded at startup,
+  SILT's HTTP cache, not its saves or settings. The GPU process keeps what it loaded at startup,
   before any page or header can act, so the first visit after an update compiles what changed (about
   3 s), the second what the clear took (about 3.5 s), and loads are back to 0.6 s from the third.
   Measured: without it 4.6, 3.1, 3.0 s on, never better.
@@ -275,7 +275,7 @@ repo (fresh Chrome per load, one profile; `STEPS` of builds and `#k=` hashes, th
   kernels) would leave room for an update and for other sites' WebGPU.
 
 The desktop app was measured with `runs/perf/cpu/boot-read.mjs`, also a one-off outside the repo (it reads
-`__tidemote.boot` from an app started with `--remote-debugging-port`, attaching after it started:
+`__silt.boot` from an app started with `--remote-debugging-port`, attaching after it started:
 Playwright's own launch attaches DevTools early and changes the cache's keys).
 
 ## Error reports
@@ -311,7 +311,7 @@ with what was known then). It starts first thing in `main.js`, before any child 
   with every package's source maps and type declarations. If `@sentry/electron` is missing altogether, `errors.js`
   says so on the console and the app runs as before.
 - Electron's own frames in a minidump symbolicate from Sentry's built-in Electron symbol server (docs/release.md,
-  Setting up Sentry); Tidemote ships no native code of its own.
+  Setting up Sentry); SILT ships no native code of its own.
 
 ## Switches
 
@@ -333,7 +333,7 @@ with what was known then). It starts first thing in `main.js`, before any child 
 - Steam (steamworks.js 0.4.0), checked as Spacewar on Windows when the SDK still loaded in the main
   process: status (Cloud on), a save as files with its preview, read back and deleted, the achievement
   call refused for an id Spacewar lacks. Not yet run: a Workshop upload or download, an achievement Steam
-  accepts (both need Tidemote's own app id and its Steamworks setup above).
+  accepts (both need SILT's own app id and its Steamworks setup above).
 - The Steam helper (2026-11-20): a Linux package's launch check passes. The helper starts as its own
   process from `app.asar.unpacked`, loads the addon and reports Steam not running, and the app's process
   never maps `steam_api`. Not yet run with Steam: `smoke.mjs --steam 480` on Windows, and Steam
@@ -367,7 +367,7 @@ still open on our side. Valve's own pages are the authority for their rules and 
 [Uploading to Steam](https://partner.steamgames.com/doc/sdk/uploading).
 
 1. **Steamworks account and app id.** Join the Steamworks partner program (identity, bank and tax
-   forms; onboarding takes a few weeks) and pay the Steam Direct fee for Tidemote ($100, recouped
+   forms; onboarding takes a few weeks) and pay the Steam Direct fee for SILT ($100, recouped
    once the game has earned $1,000). There is a 30-day wait between paying it and the first release,
    so this starts the clock. The fee gives the app id.
 2. **Wire in the app id.** `APP_ID` in `desktop/steam.js`; run `smoke.mjs --steam APPID` against a
@@ -408,5 +408,5 @@ still open on our side. Valve's own pages are the authority for their rules and 
    and mark it ready for review (3–5 business days; plan for 7). Updates can still go up during and
    after the review.
 9. **Release.** Approved games do not release themselves: press Release App, then Publish Now, in
-   Steamworks. Later updates go up through SteamPipe the same way; the web version at tidemote.com
+   Steamworks. Later updates go up through SteamPipe the same way; the web version at silt.example
    stays free alongside.

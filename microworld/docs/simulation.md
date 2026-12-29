@@ -1,6 +1,6 @@
 # How the simulation works
 
-Tidemote is a particle simulation on the GPU. Every particle is a living cell, a husk (a dead body or dung), a
+SILT is a particle simulation on the GPU. Every particle is a living cell, a husk (a dead body or dung), a
 grain of silt or a grain of stone, and every living cell carries a genome. All of the ecology comes from local
 rules acting on those genomes: nothing reads a global count to steer the world. This page is the overview; each
 part links to the doc that covers it in depth.

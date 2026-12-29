@@ -1,9 +1,9 @@
 // Farm one ensemble's seeds out to several machines (this one and others over ssh), then analyze and gate
 // them with ensemble.mjs --from. Every host runs the same commit from its own worktree
-// (~/.cache/tidemote-farm/worktrees/SHA), never the checkout that is there, so branches can differ between
+// (~/.cache/silt-farm/worktrees/SHA), never the checkout that is there, so branches can differ between
 // machines and editing src/ never changes a running farm. Hosts live outside the repo, in
-// ~/.config/tidemote/farm.json (or --hosts / $TIDEMOTE_FARM); see docs/headless-gpu.md for the format:
-//   { "hosts": { "LABEL": { "hostname": "...", "ssh": "user@host", "repo": "~/path/to/tidemote", "slots": 4,
+// ~/.config/silt/farm.json (or --hosts / $SILT_FARM); see docs/headless-gpu.md for the format:
+//   { "hosts": { "LABEL": { "hostname": "...", "ssh": "user@host", "repo": "~/path/to/silt", "slots": 4,
 //                           "node": "node", "args": [], "env": {}, "path": [] }, ... } }
 // The host whose hostname is this machine's runs without ssh; labels are what runs record as their host.
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ const { values: v } = parseArgs({ options: {
   k: { type: 'string', default: '{}' }, 'no-eras': { type: 'boolean' }, step: { type: 'string', default: '1' },
   temp: { type: 'string' }, sample: { type: 'string', default: '5' },
   out: { type: 'string' }, commit: { type: 'string' }, dirty: { type: 'boolean' },
-  hosts: { type: 'string', default: process.env.TIDEMOTE_FARM ?? path.join(os.homedir(), '.config/tidemote/farm.json') },
+  hosts: { type: 'string', default: process.env.SILT_FARM ?? path.join(os.homedir(), '.config/silt/farm.json') },
   only: { type: 'string' }, attempts: { type: 'string', default: '3' }, clean: { type: 'boolean' },
   name: { type: 'string' }, baseline: { type: 'string' }, targets: { type: 'string' }, 'save-baseline': { type: 'string' },
   alpha: { type: 'string' }, wait: { type: 'string', default: '3' }, restore: { type: 'string', default: '10' },
@@ -31,7 +31,7 @@ if (v.help || (!v.out && !v.clean)) {
                           As ensemble.mjs; each seed is one sim.mjs run on whichever host has a free slot
   --commit REF            Commit to run (default HEAD; a resumed --out keeps the commit it started with)
   --dirty                 Run HEAD plus the uncommitted changes to tracked files (git stash create)
-  --hosts FILE            Host list (default ~/.config/tidemote/farm.json or $TIDEMOTE_FARM)
+  --hosts FILE            Host list (default ~/.config/silt/farm.json or $SILT_FARM)
   --only a,b              Use only these hosts
   --attempts 3            Tries per seed before giving up on it (any host)
   --wait 3                Seconds before trying a host again whose slots another farm holds (so farms run at once
@@ -43,7 +43,7 @@ if (v.help || (!v.out && !v.clean)) {
                           Passed to ensemble.mjs --from, which writes report.json and sets the exit code
   --clean                 Remove the farm's worktrees, refs and node_modules on every host (none running)
 Seeds already in --out are kept, so rerunning the same command resumes. Each host holds its slots with
-flock in ~/.cache/tidemote-farm/slots, so farms started from several places share a GPU.`);
+flock in ~/.cache/silt-farm/slots, so farms started from several places share a GPU.`);
   process.exit(0);
 }
 
@@ -64,7 +64,7 @@ const children = new Set();
 function sh(h, script) {
   return new Promise((resolve) => {
     const c = h.local ? spawn('bash', ['-s'])
-      : spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ControlMaster=auto', '-o', `ControlPath=${path.join(os.tmpdir(), 'tidemote-farm-%C')}`, '-o', 'ControlPersist=120', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', h.ssh, 'bash -s']);
+      : spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ControlMaster=auto', '-o', `ControlPath=${path.join(os.tmpdir(), 'silt-farm-%C')}`, '-o', 'ControlPersist=120', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4', h.ssh, 'bash -s']);
     children.add(c);
     const out = [];
     let err = '';
@@ -76,7 +76,7 @@ function sh(h, script) {
     c.stdin.end(script);
   });
 }
-const FARM = 'FARM="$HOME/.cache/tidemote-farm"';
+const FARM = 'FARM="$HOME/.cache/silt-farm"';
 const prelude = (h) => `set -euo pipefail
 ${FARM}; REPO=${hq(h.repo)}; SHA=${sha}; WT="$FARM/worktrees/$SHA"
 ${h.path?.length ? `export PATH="$PATH"${h.path.map((p) => ':' + hq(p)).join('')}` : ''}
@@ -159,7 +159,7 @@ if [ ! -e "$WT/.farm-ready" ]; then
   cp -al "$NM/node_modules" "$WT/node_modules"
   touch "$WT/.farm-ready"
 fi
-${Object.keys(h.env ?? {}).filter((key) => key.startsWith('TIDEMOTE_')).map((key) =>
+${Object.keys(h.env ?? {}).filter((key) => key.startsWith('SILT_')).map((key) =>
   `grep -qs ${key} "$WT/tools/sim.mjs" "$WT/tools/vk.mjs" || { echo "sim.mjs at $SHA does not read ${key}" >&2; exit 3; }`).join('\n')}`);
     if (r.code) h.down = `setup failed: ${r.stderr.trim()}`;
   }));

@@ -9,17 +9,17 @@ import { viewPrefs } from './lib/prefs.mjs';
 
 export { cliArgs } from './lib/args.mjs';
 
-export async function openPage({ html = 'dist/tidemote.html', k = '{}', n = 262144, w = 1280, h = 800, mature = 120, tmp = 'page-', prefs = {}, headless = false }) {
+export async function openPage({ html = 'dist/silt.html', k = '{}', n = 262144, w = 1280, h = 800, mature = 120, tmp = 'page-', prefs = {}, headless = false }) {
   const file = path.resolve(html);
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(file).pipe(res); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  // on Linux without a display (TIDEMOTE_VK=1): Playwright's Chromium, headless, on the GPU through Vulkan (tools/vk.mjs)
+  // on Linux without a display (SILT_VK=1): Playwright's Chromium, headless, on the GPU through Vulkan (tools/vk.mjs)
   // (the browser's profile, removed on close: on Linux the temporary directory is often memory, kept until deleted)
   const profile = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), tmp));
   // (headless: installed Chrome drawing off any screen, for a machine whose display is off or disconnected, where a shown
   // window's canvas comes out blank)
   const hl = !!headless && !vkOn;
-  const ctx = await chromium.launchPersistentContext(profile, { ...launchOptions({ args: [...windowFlags(w, h), ...(process.env.TIDEMOTE_CHROME_ARGS ? process.env.TIDEMOTE_CHROME_ARGS.split(' ') : [])], headless: hl || undefined }), viewport: vkOn || hl ? { width: +w, height: +h } : null });
+  const ctx = await chromium.launchPersistentContext(profile, { ...launchOptions({ args: [...windowFlags(w, h), ...(process.env.SILT_CHROME_ARGS ? process.env.SILT_CHROME_ARGS.split(' ') : [])], headless: hl || undefined }), viewport: vkOn || hl ? { width: +w, height: +h } : null });
   const page = ctx.pages()[0];
   if (vkOn) await page.addInitScript(retryAdapter);
   page.setDefaultTimeout(0);
@@ -28,24 +28,24 @@ export async function openPage({ html = 'dist/tidemote.html', k = '{}', n = 2621
   await page.addInitScript((view) => {
     if (sessionStorage.getItem('tm-init')) return;
     sessionStorage.setItem('tm-init', '1');
-    localStorage.setItem('tidemote.view', JSON.stringify(view));
-    localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0 }));
+    localStorage.setItem('silt.view', JSON.stringify(view));
+    localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0 }));
   }, viewPrefs({ particles: +n, auto: false, labOpen: false, trails: 0, ...prefs }));
   await page.goto(`http://127.0.0.1:${server.address().port}/#k=${encodeURIComponent(k)}`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
   await page.keyboard.press('Shift');
   await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
   await page.mouse.move(w / 2, h / 2); await page.mouse.wheel(0, 100);
   await page.addStyleTag({ content: '#dock,#floats,#hud,#flash,#caption,#feed,#lab,.rail{display:none!important}' }); await page.mouse.move(w - 2, 2);
-  const simTime = () => page.evaluate(() => globalThis.__tidemote.eng.simTime);
-  const setSpeed = (s) => page.evaluate((s) => globalThis.__tidemote.setSpeed(s), s);
+  const simTime = () => page.evaluate(() => globalThis.__silt.eng.simTime);
+  const setSpeed = (s) => page.evaluate((s) => globalThis.__silt.setSpeed(s), s);
   /** Run at `speed` until simulated time t, then hold still. */
   const runTo = async (t, speed) => {
     await setSpeed(speed);
     while (await simTime() < t) await page.waitForTimeout(250);
     await setSpeed(0);
   };
-  const evalCode = (code) => page.evaluate((code) => { const T = globalThis.__tidemote; return eval(code); }, code);
+  const evalCode = (code) => page.evaluate((code) => { const T = globalThis.__silt; return eval(code); }, code);
   await runTo(+mature, Infinity);
   return { ctx, page, simTime, setSpeed, runTo, evalCode, close: async () => { await ctx.close(); server.close(); fs.rmSync(profile, { recursive: true, force: true }); } };
 }
@@ -56,7 +56,7 @@ export async function openPage({ html = 'dist/tidemote.html', k = '{}', n = 2621
  * world unit, or 'fit' (the whole world), never wider than the page lets a viewer see. Returns the spot.
  */
 export const aim = (page, at, zoom = 'fit', off = [0, 0]) => page.evaluate(([at, z, off]) => {
-  const T = globalThis.__tidemote, e = T.eng, g = e.grid;
+  const T = globalThis.__silt, e = T.eng, g = e.grid;
   let [x, y] = [g[0] / 2, g[1] / 2];
   const near = (f, lv) => {
     let best = Infinity;

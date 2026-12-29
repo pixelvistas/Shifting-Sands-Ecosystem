@@ -4,14 +4,14 @@
 // measured opens and begins; a click outside an open panel and Escape close it without beginning; Tab and Shift
 // do not begin, another key does; and at phone and laptop sizes the open panels fit the screen.
 //   npm run build && tools/gpu-node.sh tools/menu-check.mjs [--out DIR for screenshots]
-//   (on Linux without a display: TIDEMOTE_VK=1 tools/capped.sh node tools/menu-check.mjs)
+//   (on Linux without a display: SILT_VK=1 tools/capped.sh node tools/menu-check.mjs)
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http';
 import { chromium } from 'playwright-core';
 import { vkOn as vk, retryAdapter } from './vk.mjs';
 import { launchOptions } from './lib/browser.mjs';
 const outAt = process.argv.indexOf('--out'), out = outAt > 0 ? process.argv[outAt + 1] : null;
 if (out) fs.mkdirSync(out, { recursive: true });
-const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve('dist/tidemote.html')).pipe(res); });
+const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve('dist/silt.html')).pipe(res); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch(launchOptions({ args: ['--enable-unsafe-webgpu'] }));
@@ -27,13 +27,13 @@ for (const size of [{ tag: 'laptop', viewport: { width: 1366, height: 768 } }, {
     Object.defineProperty(navigator, 'webdriver', { get: () => false });
     window.__MC_MAX = 65536;
     if (sessionStorage.getItem('i')) return;
-    sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('tidemote.sound', JSON.stringify({ on: false }));
+    sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('silt.sound', JSON.stringify({ on: false }));
   });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
-  const st = () => page.evaluate(() => ({ phase: __tidemote.state.phase, n: __tidemote.eng.count, live: document.body.classList.contains('live'), paused: __tidemote.state.paused, kept: __tidemote.state.perf.particles, open: !document.getElementById('menu-panel').hidden }));
+  const st = () => page.evaluate(() => ({ phase: __silt.state.phase, n: __silt.eng.count, live: document.body.classList.contains('live'), paused: __silt.state.paused, kept: __silt.state.perf.particles, open: !document.getElementById('menu-panel').hidden }));
   const shot = (name) => out && page.screenshot({ path: path.join(out, `${tag}-${name}.png`) });
-  const held = () => page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running' && document.getElementById('intro').classList.contains('ask'), null, { polling: 100, timeout: 120000 });
+  const held = () => page.waitForFunction(() => globalThis.__silt?.state.phase === 'running' && document.getElementById('intro').classList.contains('ask'), null, { polling: 100, timeout: 120000 });
   const measuring = () => page.waitForFunction(() => /Measuring/.test(document.getElementById('calib').textContent), null, { polling: 50, timeout: 120000 });
   // the open panel within the screen, and nothing in it wider than it
   const fits = () => page.evaluate(() => {
@@ -45,7 +45,7 @@ for (const size of [{ tag: 'laptop', viewport: { width: 1366, height: 768 } }, {
   // a first visit, left alone: measured, then held on Begin
   await page.goto(url);
   // the corner's full screen button, there before the world is (while the shaders compile)
-  const early = await page.waitForSelector('#intro-fs', { state: 'visible', timeout: 5000 }).then(() => page.evaluate(() => !globalThis.__tidemote?.state)).catch(() => false);
+  const early = await page.waitForSelector('#intro-fs', { state: 'visible', timeout: 5000 }).then(() => page.evaluate(() => !globalThis.__silt?.state)).catch(() => false);
   check(`${tag} full screen shown while compiling`, early);
   await held();
   await page.waitForTimeout(1000);
@@ -63,13 +63,13 @@ for (const size of [{ tag: 'laptop', viewport: { width: 1366, height: 768 } }, {
   check(`${tag} particles panel fits`, f.inView && !f.over, JSON.stringify(f));
   check(`${tag} Auto shows the measured count`, /\d/.test(await page.textContent('[data-n="auto"]')));
   await shot('particles');
-  await page.evaluate(() => __tidemote.saveWorld('Measured pool'));
+  await page.evaluate(() => __silt.saveWorld('Measured pool'));
 
   // a count chosen while the GPU is measured
   await page.reload();
   await measuring();
   await page.click('#menu-n'); await page.click('[data-n="16384"]');
-  await page.waitForFunction(() => __tidemote.eng.count === 16384 && document.getElementById('intro').classList.contains('ask'), null, { polling: 50, timeout: 60000 });
+  await page.waitForFunction(() => __silt.eng.count === 16384 && document.getElementById('intro').classList.contains('ask'), null, { polling: 50, timeout: 60000 });
   s = await st();
   check(`${tag} a count cuts the measuring and is seeded, held`, s.n === 16384 && s.kept === 16384 && !s.live && s.paused, JSON.stringify(s));
   await page.click('#begin');
@@ -84,7 +84,7 @@ for (const size of [{ tag: 'laptop', viewport: { width: 1366, height: 768 } }, {
   check(`${tag} the kept count is used`, s.n === 16384 && !(await page.textContent('#calib')).includes('Measuring'), JSON.stringify(s));
 
   // a saved world chosen while measured opens and begins
-  await page.evaluate(() => localStorage.removeItem('tidemote.view'));
+  await page.evaluate(() => localStorage.removeItem('silt.view'));
   await page.reload();
   await measuring();
   await page.click('#menu-w');

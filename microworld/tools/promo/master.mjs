@@ -67,11 +67,11 @@ if (bad >= 0) throw new Error(`the track is not finite from ${bad.toFixed(2)} s 
 // as big as the master, so the disk needs room for the 4K deliverable alone)
 stamp('4k');
 for (const f of ['cut.mp4', 'video.mp4']) fs.rmSync(path.join(OUT, f), { force: true });
-const o = overlays(edl, T, W, H), k4 = path.join(OUT, 'tidemote-promo-4k.mp4');
+const o = overlays(edl, T, W, H), k4 = path.join(OUT, 'silt-promo-4k.mp4');
 await run('nice', ['-n', '12', 'ffmpeg', '-loglevel', 'error', '-y', '-hwaccel', 'cuda', '-f', 'concat', '-safe', '0', '-i', path.join(OUT, 'list.txt'), ...o.inputs,
   '-i', path.join(OUT, 'track/track.wav'), ...o.map, '-map', `${1 + (edl.titles || []).length}:a`, '-t', o.end.toFixed(3),
   '-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-profile:v', 'high', '-rc', 'constqp', '-qp', '15', '-bf', '2', '-g', '30', '-pix_fmt', 'yuv420p', '-r', String(FPS),
   '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
   '-c:a', 'aac', '-b:a', '320k', '-ar', '48000', '-movflags', '+faststart', '-shortest', k4]);
-await run('nice', ['-n', '12', 'ffmpeg', '-loglevel', 'error', '-y', '-hwaccel', 'cuda', '-i', k4, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', path.join(OUT, 'tidemote-promo-1080p.mp4')]);
+await run('nice', ['-n', '12', 'ffmpeg', '-loglevel', 'error', '-y', '-hwaccel', 'cuda', '-i', k4, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', path.join(OUT, 'silt-promo-1080p.mp4')]);
 stamp(`done: ${k4}`);

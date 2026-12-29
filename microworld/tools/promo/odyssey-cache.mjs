@@ -1,7 +1,7 @@
 // Step 1: Grow a splendid, richly diverse 1M-particle mature world and save its full GPU state
 // (+ full-world poster JPEG) so our Odyssey director script can reload it in 2 seconds across takes.
 // Run via Windows node (GPU):
-//   WSL_INTEROP=/run/WSL/1394065_interop /mnt/c/Users/tyler/AppData/Local/tidemote-node/node-v22.20.0-win-x64/node.exe tools/promo/odyssey-cache.mjs
+//   WSL_INTEROP=/run/WSL/1394065_interop /mnt/c/Users/tyler/AppData/Local/silt-node/node-v22.20.0-win-x64/node.exe tools/promo/odyssey-cache.mjs
 import fs from 'node:fs';
 import { openOffline, winPath, cliArgs } from './olab.mjs';
 
@@ -10,9 +10,9 @@ const toWin = (p) => process.platform === 'win32'
   : p;
 
 const args = cliArgs();
-const outDir = args.out || '/mnt/d/tidemote-promo/_odyssey_cache';
+const outDir = args.out || '/mnt/d/silt-promo/_odyssey_cache';
 const mature = +(args.mature ?? 1100);
-const html = args.html || 'dist/tidemote.html';
+const html = args.html || 'dist/silt.html';
 
 fs.mkdirSync(toWin(outDir), { recursive: true });
 console.error('[cache] Opening offline WebGPU page, maturing to', mature, 's...');
@@ -34,7 +34,7 @@ await wait(2);
 
 // Inspect world richness: species count, jellies, hunters, reefs, grid size
 const info = await T(() => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   const reg = [...T.life().reg.values()].filter((x) => x.alive && x.pop >= 15);
   const jellies = reg.filter((x) => x.genome?.photo > 0.55 && (x.genome?.jelly || 0) >= 0.5);
   const hunters = reg.filter((x) => x.genome?.dFlesh > 0.5 && x.genome?.photo < 0.2);
@@ -65,7 +65,7 @@ console.log('[cache] World info:', JSON.stringify(info, null, 2));
 
 // Capture a full-world screenshot so we can visually inspect its colors, reefs, and life density!
 await T(() => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   T.cam.x = T.eng.grid[0] / 2;
   T.cam.y = T.eng.grid[1] / 2;
   T.cam.zoom = T.cam.zoomTarget = 1;
@@ -80,7 +80,7 @@ console.log('[cache] Top Sea-of-Life spots:', topSpots.map((s) => `[${s[0].toFix
 // Save the complete GPU state (parts, genomes, intent, ledger, thermal) + cpu metadata
 console.log('[cache] Reading GPU state...');
 const meta = await T(async () => {
-  const st = await globalThis.__tidemote.eng.readState();
+  const st = await globalThis.__silt.eng.readState();
   globalThis.__savedState = st;
   const sizes = {};
   for (const [k, buf] of Object.entries(st.gpu)) sizes[k] = buf.byteLength;

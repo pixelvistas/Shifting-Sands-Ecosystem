@@ -1,11 +1,11 @@
-// SILT: the participants' hands over the sandbox, as Tidemote's hand (SILT's docs/PROCESS_NOTES.md, "microworld step
+// SILT: the participants' hands over the sandbox, as SILT's hand (SILT's docs/PROCESS_NOTES.md, "microworld step
 // 4"). SILT finds the hands in its height map and sends each with its fingertip, the tip's height above the sand, its
 // palm and its size, and where it touches the sand and how widely (src/sand.js).
 //
 // - touching the sand or the water: every hand touching is a Touch rod of its own, as wide as its contact with the
 //   sand, pushing cells and grains aside and stirring the water with the rod's wake (hand.setRods);
 //
-// One hand at a time is followed for the rest (Tidemote's hand words hold one tool):
+// One hand at a time is followed for the rest (SILT's hand words hold one tool):
 //
 // - hovering over the sand: the shade, under the palm, the hand's size; every hovering hand casts one, not only the one
 //   followed (hand.setShades: up to 8, each taking more of the light the lower the palm);

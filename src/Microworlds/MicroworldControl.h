@@ -1,6 +1,6 @@
 /***********************************************************************
 MicroworldControl.h - SILT's Microworld window: the microworld program
-(microworld/, Tidemote) driven from SILT's ImGui interface
+(microworld/, SILT) driven from SILT's ImGui interface
 
 Commands go to the microworld as JSON text messages over the sand link
 (SandBridge's WebSocket); the microworld answers with its status twice

@@ -299,9 +299,9 @@ The marks ride the scene as what they mark does, however the auto camera pans an
 
 `node --test test/notes.test.js` (the ring's wrap, the view's columns, each story, the budget).
 `tools/gpu-node.sh tools/notes-live.mjs --out runs/notes/NAME --warm 60 --secs 180` films the auto camera with
-the interface showing and logs what the notes held and what they cost (`__tidemote.notes.debug()`: ms spent reading,
+the interface showing and logs what the notes held and what they cost (`__silt.notes.debug()`: ms spent reading,
 finding and drawing; events the ring overwrote before they were read). With `--audit` it also measures, every frame
-(`src/noteaudit.js`, `__tidemote.noteView.audit()`), how steadily the marks ride the scene (the second difference of
+(`src/noteaudit.js`, `__silt.noteView.audit()`), how steadily the marks ride the scene (the second difference of
 each anchor's, label's, glyph's and zone corner's screen place from frame to frame, against a fixed world point's, the
 camera's own; a label's on the screen, where it is meant to hold still), how far a shape about cells (a community, a
 range, a front, the stranded, a scalding species' ground) had come to lie from them by the time a new look found them
@@ -359,4 +359,4 @@ Measured 2026-11-03 on an RTX 4070 Ti (Windows Chrome): the step's passes with t
 build before (`tools/perf/plans/step.json`, two runs each): `lifeMain` 1.70–1.96 ms before and 1.92–1.98 after on a
 1M world, 5.75 and 5.71–5.75 on 4M; `resolveCount` 0.19 both: within the runs' own spread. Nothing is written while
 the annotations are off (`sim.watch` empty). With them on, a 131k world under the auto camera at 1× kept its 73 fps;
-the page spends about 0.2 ms a frame reading the readbacks and finding stories, and 0.6–0.8 ms drawing with notes up (`__tidemote.notes.debug().ms`, by part). Ring overflow (`lost`) stayed at 0 through 1×, 4× and 16× once the bite share settled.
+the page spends about 0.2 ms a frame reading the readbacks and finding stories, and 0.6–0.8 ms drawing with notes up (`__silt.notes.debug().ms`, by part). Ring overflow (`lost`) stayed at 0 through 1×, 4× and 16× once the bite share settled.

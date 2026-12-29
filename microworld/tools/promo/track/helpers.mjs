@@ -1,4 +1,4 @@
-// Shared composition helpers for Tidemote promo track and ambient interludes.
+// Shared composition helpers for SILT promo track and ambient interludes.
 export const midicps = (m) => 440 * Math.pow(2, (m - 69) / 12);
 export const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 export const lerp = (a, b, t) => a + (b - a) * t;

@@ -21,7 +21,7 @@ Where those seconds go (a sink), the first that works:
 
 | sink | where | limit (`filmLimit`) |
 |---|---|---|
-| `desktop` | the desktop app: `Videos/Tidemote/NAME.part`, renamed when it closes (`window.tidemoteDesktop.film`, docs/desktop.md) | half the free disk, at most 8 GB |
+| `desktop` | the desktop app: `Videos/SILT/NAME.part`, renamed when it closes (`window.siltDesktop.film`, docs/desktop.md) | half the free disk, at most 8 GB |
 | `disk` | the browser's private files (OPFS, `createWritable`), downloaded when the film ends; the copy goes at the next film or ten minutes later | half the origin's free quota, at most 8 GB |
 | `memory` | the recorder's chunks kept as Blobs until it ends | 1 GB; 300 MB on a phone or a machine with 4 GB or less |
 
@@ -133,7 +133,7 @@ and on a phone the rail overflowed (430 px in 390) onto the clock (`runs/film/ui
 
 ## Checking it
 
-`TIDEMOTE_VK=1 tools/capped.sh -m 900M node tools/film-check.mjs --size laptop|phone|4k --minutes N --out runs/film/NAME`
+`SILT_VK=1 tools/capped.sh -m 900M node tools/film-check.mjs --size laptop|phone|4k --minutes N --out runs/film/NAME`
 films the built page headless (`--opts '{"mime":...,"bps":...}'` another format or rate) and prints, every ten seconds, the bytes written, the size the strip
 shows, the browser's memory (PSS of its processes) and what it put on disk; then probes the film with
 ffprobe (duration, frames a second) and times a seek to 90% (and how many bytes ffmpeg read for it).

@@ -1,4 +1,4 @@
-"""SILT organism catalogue, draft 6: draft 5's colour genes, with Tidemote's level-of-detail rule for walls (a small
+"""SILT organism catalogue, draft 6: draft 5's colour genes, with SILT's level-of-detail rule for walls (a small
 organism's outline is ~85 % its species' colour, whitening toward a pale darkfield rim, ~45 % colour, only once its
 interior resolves) and pigment chroma raised to the target's range (0.14-0.17)."""
 import math

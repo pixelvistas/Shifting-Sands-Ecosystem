@@ -1,4 +1,4 @@
-"""A mean-field model of the Tidemote food web, calibrated to the measured default world.
+"""A mean-field model of the SILT food web, calibrated to the measured default world.
 
 Densities are cells per particle slot (32768 slots): P producers, G grazers, H hunters, S scavengers,
 D husks. Energy is in the ledger's units per minute per cell. Every rate is taken from the measured late

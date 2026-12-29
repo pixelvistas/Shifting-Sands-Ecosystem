@@ -11,5 +11,5 @@ open(f,'w').write(s)
 try:
   r=subprocess.run(['npm','run','build'],cwd=R,capture_output=True,text=True)
   if r.returncode: print(r.stdout[-800:],r.stderr[-800:]); sys.exit(1)
-  shutil.copy(R+'dist/tidemote.html',R+f'runs/perf/pages/{name}.html'); print('built',name)
+  shutil.copy(R+'dist/silt.html',R+f'runs/perf/pages/{name}.html'); print('built',name)
 finally: open(f,'w').write(orig)

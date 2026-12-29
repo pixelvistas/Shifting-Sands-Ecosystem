@@ -1,11 +1,11 @@
-# Developing Tidemote
+# Developing SILT
 
 Building the page, where the code lives, testing, and running the ecology headlessly. `docs/dev-tools.md` lists
 every check and lab tool with the command that runs it; this page is the orientation.
 
 ## Building
 
-The source is a handful of ES modules in `src/`. `build.mjs` uses esbuild to bundle `src/main.js` into a readable IIFE, inserts it into `src/page.html`, and writes `dist/tidemote.html`:
+The source is a handful of ES modules in `src/`. `build.mjs` uses esbuild to bundle `src/main.js` into a readable IIFE, inserts it into `src/page.html`, and writes `dist/silt.html`:
 
 ```sh
 npm install
@@ -14,7 +14,7 @@ npm run build
 
 esbuild preserves module scope, so top-level names can be reused across files.
 
-`npm run build:site` also copies the page into `site/` for tidemote.com ([web.md](web.md)), and
+`npm run build:site` also copies the page into `site/` for silt.example ([web.md](web.md)), and
 `node build.mjs --locale L` builds it in another locale's words ([i18n.md](i18n.md)). The desktop app is its own
 package in `desktop/` ([desktop.md](desktop.md), [release.md](release.md)).
 

@@ -21,7 +21,7 @@ function fakePad() {
  * scale (device pixels per CSS px, for screenshots), browser ('chromium': Playwright's, SwiftShader without a GPU; lib/browser.mjs) }. Resolves to
  * { page, browser, check, done, T(fn), pad: { plug, press, hold, down, up, stick, trig, idle } } once the world runs.
  */
-export async function openPage({ size = { width: 1366, height: 768 }, intro = false, file = 'dist/tidemote.html', max = 65536, scale = 1, browser: browserName = 'chrome' } = {}) {
+export async function openPage({ size = { width: 1366, height: 768 }, intro = false, file = 'dist/silt.html', max = 65536, scale = 1, browser: browserName = 'chrome' } = {}) {
   const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve(file)).pipe(res); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch(launchOptions({ args: ['--enable-unsafe-webgpu'], browser: browserName }));
@@ -32,12 +32,12 @@ export async function openPage({ size = { width: 1366, height: 768 }, intro = fa
     if (intro) Object.defineProperty(navigator, 'webdriver', { get: () => false });
     window.__MC_MAX = max;
     if (sessionStorage.getItem('i')) return;
-    sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('tidemote.sound', JSON.stringify({ on: false }));
+    sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('silt.sound', JSON.stringify({ on: false }));
   }, { intro, max });
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250, timeout: 180000 });
+  await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250, timeout: 180000 });
   if (!intro) {
     if (vk) await page.keyboard.press('Shift');
     await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250, timeout: 120000 });

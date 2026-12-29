@@ -49,7 +49,7 @@ const driven = () => {
 function begin() {
   if (sdk || !cfg?.dsn || driven()) return;
   let S;
-  try { S = require('@sentry/electron/main'); } catch (e) { console.warn('[tidemote] error reports: @sentry/electron did not load:', e.message); return; } // i18n-ignore (main process)
+  try { S = require('@sentry/electron/main'); } catch (e) { console.warn('[silt] error reports: @sentry/electron did not load:', e.message); return; } // i18n-ignore (main process)
   const scrub = scrubber(homedir());
   try {
     S.init({
@@ -82,7 +82,7 @@ function begin() {
       beforeBreadcrumb: (b) => mainBreadcrumb(b, { scrub }),
     });
     sdk = S;
-  } catch (e) { console.warn('[tidemote] error reports did not start:', e.message); } // i18n-ignore (main process)
+  } catch (e) { console.warn('[silt] error reports did not start:', e.message); } // i18n-ignore (main process)
 }
 
 /** The page's choice (preload.cjs reports.set, as the page starts and whenever it changes): kept for the next launch

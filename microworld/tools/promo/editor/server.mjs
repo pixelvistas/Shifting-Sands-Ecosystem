@@ -65,7 +65,7 @@ function render(kind, name) {
   const edl = path.join(EDLS, name + '.json');
   if (!fs.existsSync(edl)) throw new Error('save the EDL first');
   const out = path.join(RENDERS, `${name}-${kind}`);
-  job = { kind, name, out, log: '', code: null, t0: Date.now(), file: kind === 'master' ? path.join(out, 'tidemote-promo-4k.mp4') : path.join(out, 'draft.mp4') };
+  job = { kind, name, out, log: '', code: null, t0: Date.now(), file: kind === 'master' ? path.join(out, 'silt-promo-4k.mp4') : path.join(out, 'draft.mp4') };
   const p = spawn('node', [path.join(PROMO, kind === 'master' ? 'master.mjs' : 'draft.mjs'), edl, out], { cwd: REPO });
   const add = (d) => { job.log += d; if (job.log.length > 200000) job.log = job.log.slice(-150000); };
   p.stdout.on('data', add); p.stderr.on('data', add);

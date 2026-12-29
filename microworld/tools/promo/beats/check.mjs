@@ -2,7 +2,7 @@
 // (exactly what the editor shows), finds the cuts in the picture (ffmpeg scdet), and asks of each cut whether it falls on
 // the biggest hit of the low end within 200 ms either side, from the audio itself (beats/onsets.py; no grid or score).
 // A cut beside a bigger hit is the one that feels off the beat.
-//   node tools/promo/beats/check.mjs /mnt/d/tidemote-promo/edl/v10-onbeat.json [-v]
+//   node tools/promo/beats/check.mjs /mnt/d/silt-promo/edl/v10-onbeat.json [-v]
 import fs from 'node:fs'; import { spawnSync } from 'node:child_process';
 import { spans, FPS } from '../editor/edlcore.mjs';
 import { plan } from '../editor/preview.mjs';

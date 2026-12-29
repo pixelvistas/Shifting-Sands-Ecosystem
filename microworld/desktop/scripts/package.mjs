@@ -1,4 +1,4 @@
-// Packages the desktop shell into out/Tidemote-PLATFORM-ARCH/, an unpacked app directory, which is
+// Packages the desktop shell into out/SILT-PLATFORM-ARCH/, an unpacked app directory, which is
 // what a Steam depot holds (Steam installs and updates it; no installer).
 //   node scripts/package.mjs [--platform win32|linux|darwin] [--arch x64|arm64|universal]
 //                            [--app-version 1.2.3] [--build-version 1.2.3.45]
@@ -21,13 +21,13 @@ const notRun = /^\/node_modules\/.+\.(map|d\.[cm]?ts)$/;
 const paths = await packager({
   dir: fileURLToPath(new URL('..', import.meta.url)),
   out: fileURLToPath(new URL('../out', import.meta.url)),
-  name: 'Tidemote',
-  executableName: 'Tidemote',
+  name: 'SILT',
+  executableName: 'SILT',
   platform,
   arch: arg('arch', process.arch),
   appVersion: arg('app-version'),
   buildVersion: arg('build-version'),
-  appBundleId: 'io.github.thallada.tidemote',
+  appBundleId: 'org.pixelvistas.silt',
   appCategoryType: 'public.app-category.simulation-games',
   // icon/icon.ico on Windows, icon/icon.icns on macOS (the extension follows the platform); Linux takes
   // its icon from the window (main.js). scripts/icon.mjs renders them from icon/icon.svg.
@@ -37,6 +37,6 @@ const paths = await packager({
   asar: true,
   ignore: [/^\/out($|\/)/, /^\/scripts($|\/)/, /^\/\.gitignore$/, buildOnly, notRun],
   appCopyright: 'Copyright Tyler Hallada. GPL-3.0-or-later.',
-  win32metadata: { CompanyName: 'Tyler Hallada', ProductName: 'Tidemote', FileDescription: 'Tidemote' },
+  win32metadata: { CompanyName: 'Tyler Hallada', ProductName: 'SILT', FileDescription: 'SILT' },
 });
 console.log(paths.join('\n'));

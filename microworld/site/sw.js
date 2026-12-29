@@ -1,12 +1,12 @@
-// Tidemote's service worker (registered by src/pwa.js on tidemote.com): the page installs as an app and opens offline.
+// SILT's service worker (registered by src/pwa.js on silt.example): the page installs as an app and opens offline.
 // The page is one unversioned file, so it is fetched from the network first (a cheap 304 when unchanged, site/_headers)
 // and kept here for when the network is gone; a network slower than NET_WAIT with a copy kept serves the copy and
 // keeps the new one for next time. The icons and manifest are served from here and refreshed behind, and so is the
 // page's typeface (Saira, from Google Fonts: its stylesheet refreshed behind, its font files kept as they came, since
 // their addresses change with their contents), so an app opened offline keeps its lettering. Everything else
 // (fresh-shaders.txt and its Clear-Site-Data header most of all, error reports) goes to the network untouched.
-const CACHE = 'tidemote-2';
-const FONTS = 'tidemote-fonts-1';
+const CACHE = 'silt-2';
+const FONTS = 'silt-fonts-1';
 const PAGE = '/';
 const SHELL = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png',
   '/favicon.ico', '/favicon.svg', '/favicon-48.png', '/favicon-96.png'];
@@ -19,7 +19,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('tidemote-') && k !== CACHE && k !== FONTS).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('silt-') && k !== CACHE && k !== FONTS).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

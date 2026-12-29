@@ -70,7 +70,7 @@ merged to main: these rules are now always on, and only their strengths remain t
 
 ## Measurements (runs/crowd, runs/recur; scripts in runs/crowd are not committed)
 
-On `runs/perf/worlds/slow.tidemote`, 60 simulated s after loading, at equal population:
+On `runs/perf/worlds/slow.silt`, 60 simulated s after loading, at equal population:
 
 | | main | tissue set |
 |---|---|---|

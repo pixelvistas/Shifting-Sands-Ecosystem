@@ -74,7 +74,7 @@ test('a world comes back as it was saved', async () => {
 });
 
 test('a file that is not a world is refused', async () => {
-  await assert.rejects(decodeWorld(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]).buffer), /Not a Tidemote world/);
+  await assert.rejects(decodeWorld(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]).buffer), /Not a SILT world/);
 });
 
 test('records kept by columns come back, floats cut only as far as asked', async () => {

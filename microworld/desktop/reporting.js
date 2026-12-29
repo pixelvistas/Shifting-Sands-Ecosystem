@@ -4,7 +4,7 @@
 // tests (test/desktop-reporting.test.js) run it under plain Node.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 
-// The choice is the page's (localStorage `tidemote.reports`, src/telemetry.js), told to this process over the
+// The choice is the page's (localStorage `silt.reports`, src/telemetry.js), told to this process over the
 // bridge (preload.cjs reports.set) and kept here as userData/reports.json, so a launch knows it before any page has
 // loaded, the native crash handler included: { "on": false } off, anything else (no file, unreadable) on, as the
 // page's own default is.
@@ -47,7 +47,7 @@ export function processOf(tags) {
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A text scrubber: the home folder (either slash, any case) becomes ~, and the page's addresses lose their query
- *  and hash (a #k= or #c= payload; app://tidemote/#k=... -> app://tidemote/). */
+ *  and hash (a #k= or #c= payload; app://silt/#k=... -> app://silt/). */
 export function scrubber(home = '') {
   const parts = String(home).split(/[\\/]+/).filter(Boolean);
   // (C:\Users\me from its drive; /home/me from its first slash)
@@ -57,7 +57,7 @@ export function scrubber(home = '') {
     let t = String(s);
     if (homeRe) t = t.replace(homeRe, '~');
     // (a payload runs to the next space: JSON tunables hold quotes)
-    return t.replace(/(app:\/\/tidemote\/[^\s?#'"]*)[?#]\S*/g, '$1');
+    return t.replace(/(app:\/\/silt\/[^\s?#'"]*)[?#]\S*/g, '$1');
   };
 }
 

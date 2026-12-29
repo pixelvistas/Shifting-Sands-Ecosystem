@@ -447,7 +447,7 @@ export function createCards(api) {
   }
   const fileName = (ext) => {
     const name = saved ? saved.name : reg().get(cur)?.name || 'species';
-    return `${name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-tidemote.${ext}`;
+    return `${name.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-silt.${ext}`;
   };
   // the name: given as typed (and kept), cleared back to its binomial
   function rename() {

@@ -1,4 +1,4 @@
-# Tidemote
+# SILT
 
 ![Cells of many species under a darkfield microscope](docs/media/hero.jpg)
 
@@ -14,8 +14,8 @@ for hours.
 No hand steers any of this: every ecological rule is local. The colonies and food webs emerge from simple rules
 acting on the mutating genome each cell carries.
 
-**Play it at [tidemote.com](https://tidemote.com)**, or install it from there as an app. A desktop app for Steam and
-itch.io is built from the same page ([docs/desktop.md](docs/desktop.md)).
+SILT's microworld runs as its desktop app, fed by SILT's sandbox ([docs/desktop.md](docs/desktop.md)). It has no
+public web site.
 
 <table>
 <tr>
@@ -41,13 +41,13 @@ See [docs/playing.md](docs/playing.md) for the controls and everything on the pa
 
 ## Running it locally
 
-Open `dist/tidemote.html` in a browser with WebGPU (a current Chrome or Edge, Safari on macOS 26 or iOS 26, or
+Open `dist/silt.html` in a browser with WebGPU (a current Chrome or Edge, Safari on macOS 26 or iOS 26, or
 Firefox on Windows). It is a single self-contained file. If the browser blocks WebGPU on `file://` pages, serve the
 folder with `python3 -m http.server -d dist 8000`. To build it from source:
 
 ```sh
 npm install
-npm run build   # writes dist/tidemote.html
+npm run build   # writes dist/silt.html
 npm test
 ```
 
@@ -78,4 +78,4 @@ Older plans and studies are kept in [docs/archive/](docs/archive/README.md); the
 
 Tidemote is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see [LICENSE](LICENSE).
 
-The soundtrack's unit generators (`src/audio/ugens.js`, and the band-limited saw in `src/audio/voices.js`) are translated from [SuperCollider](https://github.com/supercollider/supercollider) 3.13.0's server plugins, Copyright (c) 2002 James McCartney and the SuperCollider contributors (MoogFF ported to C++ by Dan Stowell from Java code by Federico Fontana), licensed under the GNU GPL, version 2 or any later version. The voices themselves are translations of tidemote's own SuperCollider score.
+The soundtrack's unit generators (`src/audio/ugens.js`, and the band-limited saw in `src/audio/voices.js`) are translated from [SuperCollider](https://github.com/supercollider/supercollider) 3.13.0's server plugins, Copyright (c) 2002 James McCartney and the SuperCollider contributors (MoogFF ported to C++ by Dan Stowell from Java code by Federico Fontana), licensed under the GNU GPL, version 2 or any later version. The voices themselves are translations of silt's own SuperCollider score.

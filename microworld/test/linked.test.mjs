@@ -15,7 +15,7 @@ import { vkOn, vkLaunch, retryAdapter } from '../tools/vk.mjs';
 // The card page (a card's link opened, as a phone's camera opens its QR code; docs/hand.md, The cabinet), on the page
 // as built: the card at once, drawn without the GPU; its portrait drawn in the studio and swapped in, each stage said
 // under the card; with no GPU an alert and why; the card's QR code reading back its link, its PNG its genome; Save and
-// Open; a broken link passed over. On the GPU with TIDEMOTE_VK=1 (tools/vk.mjs), else SwiftShader (slow to compile).
+// Open; a broken link passed over. On the GPU with SILT_VK=1 (tools/vk.mjs), else SwiftShader (slow to compile).
 test('the card page shows a card at once, then its portrait, and says why when it cannot', { timeout: 300_000 }, async (t) => {
   if (!existsSync(chromium.executablePath())) { t.skip(`Playwright's Chromium is not installed (${chromium.executablePath()}): npx playwright install chromium`); return; }
   const html = await buildPage();
@@ -92,7 +92,7 @@ test('the card page shows a card at once, then its portrait, and says why when i
     const saved = readFileSync(await dl.path());
     assert.deepEqual(decodeCard(cardFromPng(new Uint8Array(saved))).words, words);
     assert.ok(differ(portraitOf(saved), portraitOf(last)) < 0.01, 'the card saved as shown');
-    // Open Tidemote: the card put aside (the world starts)
+    // Open SILT: the card put aside (the world starts)
     await page.click('#linked-go');
     await page.waitForFunction(() => document.getElementById('linked').hidden);
     assert.deepEqual(errors, []);

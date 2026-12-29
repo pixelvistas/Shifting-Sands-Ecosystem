@@ -1,6 +1,6 @@
 # The food-web model
 
-A mean-field model of Tidemote's food web, fitted to GPU ensembles, used to try changes in seconds before
+A mean-field model of SILT's food web, fitted to GPU ensembles, used to try changes in seconds before
 spending GPU hours on them (docs/ecosystem.md has the results). Python lives in `.venv` (numpy, scipy):
 `python3 -m venv tools/ecomodel/.venv && tools/ecomodel/.venv/bin/pip install numpy scipy`.
 

@@ -45,7 +45,7 @@ export function canvasCaps(device) {
     let ok = false;
     try { ctx.configure({ device, ...cfg }); ok = check(); } catch { ok = false; }
     try { ctx.unconfigure(); } catch { /* (never configured) */ }
-    device.popErrorScope().then((e) => { if (e) console.info('[tidemote] canvas probe refused:', e.message); }, () => {});
+    device.popErrorScope().then((e) => { if (e) console.info('[silt] canvas probe refused:', e.message); }, () => {});
     return ok;
   };
   return {

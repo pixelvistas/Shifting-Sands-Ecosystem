@@ -66,7 +66,7 @@ jobs:
             echo "prerelease=$prerelease"
             echo "desc=$desc"
           } >> "$GITHUB_OUTPUT"
-          echo "### Tidemote $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "### SILT $version" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: version
@@ -74,14 +74,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, platform: linux, arch: x64, folder: linux, exe: Tidemote, gpu: --need-gpu, display: xvfb-run -a -s '-screen 0 1280x800x24' }
-          - { os: windows-2025, platform: win32, arch: x64, folder: windows, exe: Tidemote.exe, gpu: --need-gpu, display: '' }
-          - { os: macos-15, platform: darwin, arch: universal, folder: mac, exe: Tidemote.app/Contents/MacOS/Tidemote, gpu: --need-gpu, display: '' }
+          - { os: ubuntu-24.04, platform: linux, arch: x64, folder: linux, exe: SILT, gpu: --need-gpu, display: xvfb-run -a -s '-screen 0 1280x800x24' }
+          - { os: windows-2025, platform: win32, arch: x64, folder: windows, exe: SILT.exe, gpu: --need-gpu, display: '' }
+          - { os: macos-15, platform: darwin, arch: universal, folder: mac, exe: SILT.app/Contents/MacOS/SILT, gpu: --need-gpu, display: '' }
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      OUT: desktop/out/Tidemote-${{ matrix.platform }}-${{ matrix.arch }}
-      ARCHIVE: Tidemote-${{ needs.version.outputs.version }}-${{ matrix.folder }}-${{ matrix.arch }}
+      OUT: desktop/out/SILT-${{ matrix.platform }}-${{ matrix.arch }}
+      ARCHIVE: SILT-${{ needs.version.outputs.version }}-${{ matrix.folder }}-${{ matrix.arch }}
     defaults:
       run:
         shell: bash
@@ -106,18 +106,18 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts
         working-directory: desktop
-      # Error reports (README, Error reports): the page's build has Tidemote's DSN (build.mjs), named for this release,
+      # Error reports (README, Error reports): the page's build has SILT's DSN (build.mjs), named for this release,
       # and stage.mjs hands the same to the main process (page/sentry.json, desktop/errors.js); the release (its
       # commits, source map, finalized, a deploy to the environment) is sent once, from the Linux job, where the
       # SENTRY_AUTH_TOKEN secret exists (else skipped; a Sentry failure never fails the job)
       - name: Package
         working-directory: desktop
         env:
-          SENTRY_RELEASE: tidemote@${{ needs.version.outputs.version }}
+          SENTRY_RELEASE: silt@${{ needs.version.outputs.version }}
           SENTRY_ENVIRONMENT: ${{ needs.version.outputs.tag && 'desktop' || 'desktop-dev' }}
           SENTRY_AUTH_TOKEN: ${{ matrix.platform == 'linux' && secrets.SENTRY_AUTH_TOKEN || '' }}
           SENTRY_ORG: hallada
-          SENTRY_PROJECT: tidemote
+          SENTRY_PROJECT: silt
         run: |
           node scripts/stage.mjs
           node scripts/package.mjs --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} \
@@ -127,8 +127,8 @@ jobs:
       - name: Sign (ad hoc)
         if: matrix.platform == 'darwin'
         run: |
-          codesign --force --deep --sign - "$OUT/Tidemote.app"
-          codesign --verify --deep --strict --verbose=2 "$OUT/Tidemote.app"
+          codesign --force --deep --sign - "$OUT/SILT.app"
+          codesign --verify --deep --strict --verbose=2 "$OUT/SILT.app"
           lipo -archs "$OUT/${{ matrix.exe }}"
       # the app starts, its Steam helper process loads the Steam addon (never the app itself), and WebGPU
       # compiles the world and steps it (Linux and Windows: the software adapter, SwiftShader; macOS: the runner's
@@ -164,7 +164,7 @@ jobs:
   steam:
     needs: [version, build]
     if: >-
-      vars.STEAM_APP_ID != '' && github.repository == 'thallada/tidemote' &&
+      vars.STEAM_APP_ID != '' && github.repository == 'pixelvistas/shifting-sands-ecosystem' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     environment: steam
@@ -174,7 +174,7 @@ jobs:
           sparse-checkout: desktop/scripts
       - uses: actions/download-artifact@v8
         with:
-          pattern: Tidemote-*
+          pattern: SILT-*
           path: artifacts
           merge-multiple: true
           # the archives as they are: v8 unzips a .zip artifact otherwise, and the Windows and Mac zips went missing
@@ -221,7 +221,7 @@ jobs:
   itch:
     needs: [version, build]
     if: >-
-      vars.ITCH_GAME != '' && github.repository == 'thallada/tidemote' &&
+      vars.ITCH_GAME != '' && github.repository == 'pixelvistas/shifting-sands-ecosystem' &&
       startsWith(github.ref, 'refs/tags/v') && needs.version.outputs.prerelease == 'false'
     runs-on: ubuntu-24.04
     environment: itch
@@ -232,24 +232,24 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
-      # the page played in itch.io's page: the same single file as tidemote.com, as the zip's index.html (itch
+      # the page played in itch.io's page: the same single file as silt.example, as the zip's index.html (itch
       # serves it in an iframe from its own domain; docs/release.md, Setting up itch.io). Its error reports are
       # named for this release in the environment `itch`; the release is sent too where SENTRY_AUTH_TOKEN is set.
       - name: Build the web page
         env:
-          SENTRY_RELEASE: tidemote@${{ needs.version.outputs.version }}
+          SENTRY_RELEASE: silt@${{ needs.version.outputs.version }}
           SENTRY_ENVIRONMENT: itch
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: hallada
-          SENTRY_PROJECT: tidemote
+          SENTRY_PROJECT: silt
         run: |
           npm ci --ignore-scripts
           node build.mjs
           mkdir -p content/html
-          cp dist/tidemote.html content/html/index.html
+          cp dist/silt.html content/html/index.html
       - uses: actions/download-artifact@v8
         with:
-          pattern: Tidemote-*
+          pattern: SILT-*
           path: artifacts
           merge-multiple: true
           # the archives as they are: v8 unzips a .zip artifact otherwise, and the Windows and Mac zips went missing
@@ -280,7 +280,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: Tidemote-*
+          pattern: SILT-*
           path: artifacts
           merge-multiple: true
           # the archives as they are: v8 unzips a .zip artifact otherwise, and the Windows and Mac zips went missing
@@ -291,8 +291,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          n=$(find artifacts -type f -name 'Tidemote-*' | wc -l)
+          n=$(find artifacts -type f -name 'SILT-*' | wc -l)
           [ "$n" -eq 3 ] || { echo "::error::expected the three archives, found $n"; find artifacts; exit 1; }
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes \
-            --title "Tidemote ${TAG#v}" $([ "${{ needs.version.outputs.prerelease }}" = true ] && echo --prerelease) \
-            $(find artifacts -type f -name 'Tidemote-*')
+            --title "SILT ${TAG#v}" $([ "${{ needs.version.outputs.prerelease }}" = true ] && echo --prerelease) \
+            $(find artifacts -type f -name 'SILT-*')

@@ -1,4 +1,4 @@
-/* Tidemote: an instrument bench around a live world.
+/* SILT: an instrument bench around a live world.
    Hairline cyan rules, thin wide type, figures in pale yellow, orange only for what is picked or hot. */
 :root {
   --bg: #06090a;
@@ -1364,7 +1364,7 @@ canvas.niches { width: 100%; height: 160px; display: block; }
 .begin { display: none; height: 44px; padding: 0 28px; color: var(--bg); background: var(--sun); border-color: var(--sun); font-size: 12px; letter-spacing: .3em; text-transform: uppercase; font-weight: 600; font-stretch: 118%; }
 .begin:hover { color: var(--bg); background: #fff3c0; }
 .intro.ask .begin { display: block; }
-/* The menu: under Begin, two buttons for those who know Tidemote (the new world's particle count, the saved
+/* The menu: under Begin, two buttons for those who know SILT (the new world's particle count, the saved
    worlds), each framed with a caret like a select and opening a framed panel; opened, the reticle and the line
    under the title fold away so the panel takes their room and the whole stays centered */
 .intro.menu-open .intro-anim, .intro.menu-open .intro-in > p, .intro.menu-open .intro-note { display: none; }
@@ -1376,7 +1376,7 @@ canvas.niches { width: 100%; height: 160px; display: block; }
 /* the error-report choice (src/reports.js) at the very foot, as quiet as the note */
 /* where loading runs long in Firefox: that Chrome is quicker, as quiet as the note */
 .intro p.intro-slow { font-size: 12px; color: var(--ink-3); line-height: 1.5; max-width: 52ch; }
-/* what Tidemote is: a quiet disclosure under the menu, the no-WebGPU page's summary inside, left-aligned to read */
+/* what SILT is: a quiet disclosure under the menu, the no-WebGPU page's summary inside, left-aligned to read */
 .intro-about { width: min(560px, 100%); color: var(--ink-3); font-size: 12px; }
 .intro-about summary { display: inline-flex; align-items: center; gap: var(--s1); min-height: 28px; padding: 0 var(--s2); cursor: pointer; letter-spacing: .2em; text-transform: uppercase; font-weight: 500; font-stretch: 112%; list-style: none; }
 .intro-about summary::-webkit-details-marker { display: none; }

@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 test('headless ecology produces living cells and samples', { timeout: 120_000 }, async (t) => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'tidemote-sim-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'silt-sim-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const out = path.join(dir, 'run.json');
   const executable = process.env.PLAYWRIGHT_CHROMIUM || chromium.executablePath();

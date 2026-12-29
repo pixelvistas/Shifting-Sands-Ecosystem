@@ -9,15 +9,15 @@ import { fileURLToPath } from 'node:url';
 import { launchOptions } from '../lib/browser.mjs';
 import { viewPrefs } from '../lib/prefs.mjs';
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.join(root, process.argv[2] || 'dist/tidemote.html')).pipe(res); });
+const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.join(root, process.argv[2] || 'dist/silt.html')).pipe(res); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const dir = fs.mkdtempSync(path.join(process.env.TEMP || '/tmp', 'tm-flash-'));
 const ctx = await chromium.launchPersistentContext(dir, { ...launchOptions({ args: ['--window-size=1600,900', '--autoplay-policy=no-user-gesture-required'], vk: false }), viewport: null });
 const page = ctx.pages()[0];
-await page.addInitScript((view) => { localStorage.setItem('tidemote.view', JSON.stringify(view)); localStorage.setItem('tidemote.sound', '{"on":false}'); },
+await page.addInitScript((view) => { localStorage.setItem('silt.view', JSON.stringify(view)); localStorage.setItem('silt.sound', '{"on":false}'); },
   viewPrefs({ particles: 1048576, trails: 2, auto: false, labOpen: false }));
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running');
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running');
 await page.waitForTimeout(6000);
 const { PNG } = await import('pngjs');
 const cdp = await ctx.newCDPSession(page);
@@ -34,7 +34,7 @@ const out = {};
 for (const mode of process.argv[3] ? process.argv[3].split(',') : ['immediate', 'queued']) {
   frames.length = 0;
   const marks = await page.evaluate(async (mode) => {
-    const T = globalThis.__tidemote, raf = () => new Promise((r) => requestAnimationFrame(r)), marks = [];
+    const T = globalThis.__silt, raf = () => new Promise((r) => requestAnimationFrame(r)), marks = [];
     for (let k = 0; k < 10; k++) {
       for (let i = 0; i < 30; i++) await raf();
       const v = k % 2 ? 1 : 0.7;

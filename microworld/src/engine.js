@@ -71,7 +71,7 @@ export { MAXK, FIRST_LIFE, DEFAULT_K };
 const mix = (a, b, t) => a + (b - a) * t;
 // (SILT: a multiple of 256 that holds the Sim uniform, SIM_BYTES)
 const SIM_STRIDE = 1792;
-// the Sim uniform's size (simWGSL): Tidemote's 912 bytes, then SILT's copepods (pods, POD_MAX of them) and rods
+// the Sim uniform's size (simWGSL): SILT's 912 bytes, then SILT's copepods (pods, POD_MAX of them) and rods
 // (siltRods, siltRodR); 1584 bytes with 32 copepods, well inside a uniform buffer
 // (and SILT's hovering hands' shades, sim.siltShades: SILT_SHADES discs)
 const SIM_BYTES = 912 + 16 * POD_MAX + 16 * SILT_RODS + 4 * SILT_RODS + 16 * SILT_SHADES;
@@ -114,7 +114,7 @@ export async function casWorks(device) {
     await device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code, label: 'casProbe' }), entryPoint: 'main' }, label: 'casProbe' });
     return true;
   } catch (e) {
-    console.warn('[tidemote] atomicCompareExchangeWeak does not compile here; claims take atomicMax instead:', String(e?.message || e).slice(-300));
+    console.warn('[silt] atomicCompareExchangeWeak does not compile here; claims take atomicMax instead:', String(e?.message || e).slice(-300));
     return false;
   }
 }
@@ -365,13 +365,13 @@ export class Engine {
     // flipping: _fadeFx; the close-up keeps the look whole, so a card's portrait never has it faded)
     this.fxFade = { bloom: 1, sea: 1, look: 1, t: null };
     this.simData = new ArrayBuffer(SIM_BYTES);
-    // SILT's copepods (sim.pods: mouth, reach, sensing range), set by the page (setPods); zero in Tidemote
+    // SILT's copepods (sim.pods: mouth, reach, sensing range), set by the page (setPods); zero in SILT
     this.pods = new Float32Array(4 * POD_MAX);
     // SILT's hands touching the sand, each a Touch rod (sim.siltRods: center, where it was when the world last
-    // stepped; sim.siltRodR: radius), set by the page (setSiltRods); zero in Tidemote
+    // stepped; sim.siltRodR: radius), set by the page (setSiltRods); zero in SILT
     this.siltRods = new Float32Array(5 * SILT_RODS);
     // SILT's hovering hands' shades (sim.siltShades, Post.shades: center, radius, the share of the light taken), set by
-    // the page (setSiltShades); zero in Tidemote
+    // the page (setSiltShades); zero in SILT
     this.siltShades = new Float32Array(4 * SILT_SHADES);
     // SILT's light history (_siltLight): per grid cell the light the shades leave now, that light smoothed over
     // LIGHT_TAU s, and their difference (SILT_LIGHT, which the simulation reads); the shade smoothed over SHADE_TAU s
@@ -1151,7 +1151,7 @@ export class Engine {
         } while (j.descOf && fmt !== this.format);
         j.set(p);
         this._rebindLate();
-      } catch (e) { console.error('[tidemote] pipeline', (j.desc ?? j.descOf(this.format)).label, e?.message || e); }
+      } catch (e) { console.error('[silt] pipeline', (j.desc ?? j.descOf(this.format)).label, e?.message || e); }
       this.late.done++;
       if (j.need) this.late.needDone++;
       this.onLate?.(this.late);
@@ -1428,7 +1428,7 @@ export class Engine {
       for (const k of names) { b[k]?.destroy(); b[k] = null; }
       // Nothing may bind them after this: the late pipelines landing (their set: _cpBind) and _rebindLate make bind
       // groups from _cpRes and _mk outside any error scope, and each raised an uncaptured validation error over the
-      // failed buffers (TIDEMOTE-19, an Intel ChromeOS laptop whose every count down to MIN_PARTICLES ran out of
+      // failed buffers (SILT-19, an Intel ChromeOS laptop whose every count down to MIN_PARTICLES ran out of
       // memory). The next allocate that succeeds makes them anew.
       this._cpRes = null;
       this._mk = null;
@@ -2738,7 +2738,7 @@ export class Engine {
   }
 
   /**
-   * SILT, a development check (tools only, through the page's __tidemote.eng; no setting): every producer's colour
+   * SILT, a development check (tools only, through the page's __silt.eng; no setting): every producer's colour
    * (p.col, a genome's photo above 0.55, as lifeMain's shade dimming takes it) multiplied by f once, its gut byte kept,
    * so a frame drawn after it shows whether the drawing keeps a producer's brightness. Returns how many were dimmed.
    */

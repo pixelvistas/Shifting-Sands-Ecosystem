@@ -10,6 +10,6 @@ import { sentryConfig } from '../../build.mjs';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 execFileSync(process.execPath, ['build.mjs'], { cwd: repo, stdio: 'inherit' });
 await mkdir(new URL('../page/', import.meta.url), { recursive: true });
-await copyFile(new URL('../../dist/tidemote.html', import.meta.url), new URL('../page/index.html', import.meta.url));
+await copyFile(new URL('../../dist/silt.html', import.meta.url), new URL('../page/index.html', import.meta.url));
 const sentry = sentryConfig();
 await writeFile(new URL('../page/sentry.json', import.meta.url), `${JSON.stringify(sentry && { dsn: sentry.dsn, release: sentry.release, environment: sentry.environment })}\n`);

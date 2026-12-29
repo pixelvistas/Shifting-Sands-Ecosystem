@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The release workflow's archives (Tidemote-VERSION-OS-ARCH.zip or .tar.gz, each one top folder, anywhere
+# The release workflow's archives (SILT-VERSION-OS-ARCH.zip or .tar.gz, each one top folder, anywhere
 # under ARTIFACTS) unpacked as CONTENT/windows/, CONTENT/mac/, CONTENT/linux/: what goes into each Steam
 # depot and itch.io channel.
 #   bash desktop/scripts/unpack-artifacts.sh ARTIFACTS CONTENT
@@ -20,8 +20,8 @@ while IFS= read -r -d '' a; do
   rmdir "$tmp"
   found=$((found + 1))
   echo "$os: $name, $(find "$dst/$os" -type f | wc -l) files, $(du -sh "$dst/$os" | cut -f1)"
-done < <(find "$src" -type f \( -name 'Tidemote-*.zip' -o -name 'Tidemote-*.tar.gz' \) -print0)
-[ "$found" -gt 0 ] || { echo "no Tidemote archives under $src" >&2; exit 1; }
+done < <(find "$src" -type f \( -name 'SILT-*.zip' -o -name 'SILT-*.tar.gz' \) -print0)
+[ "$found" -gt 0 ] || { echo "no SILT archives under $src" >&2; exit 1; }
 # every OS or none: a store given two of three builds would ship without the third, unnoticed
 for os in windows mac linux; do
   [ -d "$dst/$os" ] || { echo "$os: no archive under $src" >&2; exit 1; }

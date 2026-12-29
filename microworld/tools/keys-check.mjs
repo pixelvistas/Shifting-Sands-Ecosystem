@@ -5,17 +5,17 @@
 // its order, the arrows moving focus in a panel, Tab left to the browser, and no shortcut acting behind the card or
 // in a text field.
 //   npm run build && tools/gpu-node.sh tools/keys-check.mjs
-//   (on Linux without a display: TIDEMOTE_VK=1 tools/capped.sh node tools/keys-check.mjs)
+//   (on Linux without a display: SILT_VK=1 tools/capped.sh node tools/keys-check.mjs)
 import { openPage } from './lib/inputpage.mjs';
 
 const { page, check, done, T, frames } = await openPage();
 const kb = page.keyboard;
 const press = async (k) => { await kb.press(k); await frames(3); };
-const S = () => T(() => { const t = __tidemote, s = t.state; return { trails: t.eng.settings.trails, bloom: t.eng.settings.bloom, look: s.look, map: s.map, currents: s.currents, hud: s.hud, ui: s.ui,
+const S = () => T(() => { const t = __silt, s = t.state; return { trails: t.eng.settings.trails, bloom: t.eng.settings.bloom, look: s.look, map: s.map, currents: s.currents, hud: s.hud, ui: s.ui,
   paused: s.paused, speed: s.speed, tool: t.hand.tool, reach: t.hand.reach, mag: s.loupeMag, auto: t.director.active, zoomT: t.cam.zoomTarget, x: t.cam.x, y: t.cam.y,
   follow: s.follow, ride: t.ride.state.on, sel: !!t.ride.sel(), ...t.input.open() }; });
 await page.waitForTimeout(3000);
-await T(() => __tidemote.setSpeed(1));
+await T(() => __silt.setSpeed(1));
 
 // the view's toggles
 let a = await S(); await press('t'); let b = await S();
@@ -69,8 +69,8 @@ await kb.down('a'); await page.waitForTimeout(150); await kb.up('a'); b = await 
 check('panning takes the camera back', !b.auto);
 
 // riding: the movement keys steer it, and never start it
-const serial = await T(() => { const sps = [...__tidemote.life().reg.values()].filter((x) => x.alive && x.pop > 0).sort((p, q) => q.pop - p.pop); return sps[0]?.serial; });
-await T((s) => __tidemote.findMember(s), serial); await page.waitForTimeout(2500);
+const serial = await T(() => { const sps = [...__silt.life().reg.values()].filter((x) => x.alive && x.pop > 0).sort((p, q) => q.pop - p.pop); return sps[0]?.serial; });
+await T((s) => __silt.findMember(s), serial); await page.waitForTimeout(2500);
 b = await S(); check('a member found and ridden', b.ride && b.sel, JSON.stringify({ ride: b.ride, sel: b.sel }));
 await press('Enter'); b = await S(); check('Enter gets off', !b.ride && b.sel);
 a = b; await kb.down('w'); await page.waitForTimeout(400); await kb.up('w'); b = await S();
@@ -125,7 +125,7 @@ await T(() => document.activeElement?.blur());
 
 // no shortcut behind the card, or in a text field
 await press('v');
-await T(() => { const t = __tidemote; t.input.act('settings'); });
+await T(() => { const t = __silt; t.input.act('settings'); });
 await T(() => document.activeElement?.blur());
 a = await S();
 const tf = await T(() => { const i = document.createElement('input'); i.id = 'kc-text'; document.body.append(i); i.focus(); return !!i; });

@@ -11,13 +11,13 @@
 // in as given, unescaped, exactly as the template literals they replace did: escape names with esc().
 import { IntlMessageFormat } from 'intl-messageformat';
 
-/* global __TIDEMOTE_MESSAGES__, __TIDEMOTE_LOCALE__, __TIDEMOTE_I18N_MARK__ */
-const CATALOG = typeof __TIDEMOTE_MESSAGES__ !== 'undefined' ? __TIDEMOTE_MESSAGES__ : {};
+/* global __SILT_MESSAGES__, __SILT_LOCALE__, __SILT_I18N_MARK__ */
+const CATALOG = typeof __SILT_MESSAGES__ !== 'undefined' ? __SILT_MESSAGES__ : {};
 /** The locale the build speaks: numbers, plurals and dates follow it. */
-export const LOCALE = typeof __TIDEMOTE_LOCALE__ !== 'undefined' ? __TIDEMOTE_LOCALE__ : 'en';
+export const LOCALE = typeof __SILT_LOCALE__ !== 'undefined' ? __SILT_LOCALE__ : 'en';
 // The text editor's build (tools/i18n/textlab.mjs) marks each message with its id in invisible characters,
 // so an Alt-click on any text on the page can find which message it is.
-const MARK = typeof __TIDEMOTE_I18N_MARK__ !== 'undefined' && __TIDEMOTE_I18N_MARK__;
+const MARK = typeof __SILT_I18N_MARK__ !== 'undefined' && __SILT_I18N_MARK__;
 
 const compiled = new Map();
 const own = (tag) => (chunks) => `<${tag}>${chunks.join('')}</${tag}>`;

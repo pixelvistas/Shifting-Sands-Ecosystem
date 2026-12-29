@@ -1,6 +1,6 @@
 // Saved worlds as files, for the desktop shell: the page's world store (src/worlds.js has the browser's,
 // in IndexedDB) with the same list/put/get/remove. Each save is three files in userData/worlds:
-// ID.tidemote (the world), ID.jpg (a preview) and ID.json (its meta, written last so a list never shows
+// ID.silt (the world), ID.jpg (a preview) and ID.json (its meta, written last so a list never shows
 // a save half written). (SILT: Steam Cloud and the Workshop are not part of this build.)
 import { app } from 'electron';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -33,7 +33,7 @@ async function own() {
 async function put(meta, bytes, preview) {
   const id = check(meta?.id);
   await mkdir(dir(), { recursive: true });
-  await writeAtomic(join(dir(), `${id}.tidemote`), Buffer.from(bytes));
+  await writeAtomic(join(dir(), `${id}.silt`), Buffer.from(bytes));
   if (preview) await writeAtomic(join(dir(), `${id}.jpg`), Buffer.from(preview));
   await writeAtomic(join(dir(), `${id}.json`), JSON.stringify({ ...meta, preview: !!preview || existsSync(join(dir(), `${id}.jpg`)) }));
 }
@@ -44,11 +44,11 @@ export const worlds = {
   },
   put,
   async get(id) {
-    return readFile(join(dir(), `${check(id)}.tidemote`));
+    return readFile(join(dir(), `${check(id)}.silt`));
   },
   async remove(id) {
     check(id);
     // the meta first: a save with its meta gone no longer lists, whatever else is left
-    for (const ext of ['json', 'tidemote', 'jpg']) await rm(join(dir(), `${id}.${ext}`), { force: true });
+    for (const ext of ['json', 'silt', 'jpg']) await rm(join(dir(), `${id}.${ext}`), { force: true });
   },
 };

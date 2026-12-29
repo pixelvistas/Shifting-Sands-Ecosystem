@@ -12,7 +12,7 @@ own GitHub runners, checks each build launches, and ships it:
 | Run workflow (Actions tab) | as for its ref | the branch typed in, or the usual one | — | — |
 
 Each run's **Artifacts** (at the foot of its page in the Actions tab, for anyone signed in to GitHub) are
-the three archives themselves: `Tidemote-VERSION-windows-x64.zip`, `-mac-universal.zip` and
+the three archives themselves: `SILT-VERSION-windows-x64.zip`, `-mac-universal.zip` and
 `-linux-x64.tar.gz`, each one folder holding the app.
 
 A release, then: bump the version (next section), or by hand `git tag v1.2.3 && git push origin v1.2.3`
@@ -31,7 +31,7 @@ in `desktop/package.json` (the app's version; the root `package.json` has none):
 
 ```sh
 cd desktop && npm version 0.2.0 --no-git-tag-version   # package.json and package-lock.json together
-git commit -am "Tidemote 0.2.0" && git push
+git commit -am "SILT 0.2.0" && git push
 ```
 
 It then tags the pushed commit `v0.2.0`, runs Desktop at that tag (a dispatch: a tag made with the
@@ -66,7 +66,7 @@ releases: its channels are public downloads, so whatever is pushed is what playe
 ## The checks
 
 - **Launch check** (every OS, every run): `desktop/scripts/launch-check.mjs` starts the packaged app with
-  Playwright and fails unless the page is served from `app://tidemote`, the `tidemoteDesktop` bridge is
+  Playwright and fails unless the page is served from `app://silt`, the `siltDesktop` bridge is
   there, the Steam helper process started and loaded steamworks.js's native addon (`status().loaded`; Steam
   itself is not running on a runner, so Steam stays off with the reason) while the app's own process never
   loaded it (Linux), and WebGPU compiled the world and stepped it (`--need-gpu`; each outcome is also an annotation on the
@@ -83,7 +83,7 @@ releases: its channels are public downloads, so whatever is pushed is what playe
   code 2, Chromium's `RESULT_CODE_HUNG`), which failed about half of Linux's Quit checks (the page loses its
   device and its error screen covers the menu). On these software GPUs a frame takes
   about a second, so the Quit check takes minutes, and keeping a world takes about 40 s, longer than the
-  30 s a closed window waits for the page (`TIDEMOTE_CLOSE_WAIT_MS` lengthens it for the check). Each OS's
+  30 s a closed window waits for the page (`SILT_CLOSE_WAIT_MS` lengthens it for the check). Each OS's
   result is a line
   in the run's summary; its report and screenshot are kept as an artifact only when it fails.
 - **macOS**: an ad-hoc signature, verified with `codesign --verify --deep --strict`, and `lipo -archs`
@@ -98,9 +98,9 @@ releases: its channels are public downloads, so whatever is pushed is what playe
 
 1. In Steamworks, the app and three depots, one per OS, each with its OS set (Depots: Operating System).
    Set `APP_ID` in `desktop/steam.js` to the app's id (until then the shell starts Steam only with
-   `TIDEMOTE_STEAM_APPID`).
-2. Installation → General: a launch option for each OS: `Tidemote.exe` (Windows), `Tidemote.app` (macOS),
-   `Tidemote` (Linux).
+   `SILT_STEAM_APPID`).
+2. Installation → General: a launch option for each OS: `SILT.exe` (Windows), `SILT.app` (macOS),
+   `SILT` (Linux).
 3. SteamPipe → Builds → branches: `dev` and `staging`, each with a password, so only you (and anyone
    given it) see them.
 4. A **build account**: a separate Steam account added to the partner group with only Edit App Metadata
@@ -150,11 +150,11 @@ will not start from Steam, add `--no-sandbox` to the Linux launch option's argum
 
 The job installs butler from itch's own distribution (broth) and pushes each OS's folder to a channel
 (`windows`, `mac`, `linux`; itch tags a channel's platform from its name), then the page: `npm run
-build`'s `dist/tidemote.html` as `index.html`, alone in the `html` channel (one self-contained file, so
+build`'s `dist/silt.html` as `index.html`, alone in the `html` channel (one self-contained file, so
 nothing relative to resolve). itch plays it in a cross-origin iframe on `*.itch.zone`: WebGPU works there
-as on tidemote.com (no cross-origin isolation needed), the page keeps no service worker or install offer
+as on silt.example (no cross-origin isolation needed), the page keeps no service worker or install offer
 in a frame (`src/pwa.js`), its intro does not link to itch.io (`src/stores.js`), and its saves live in
-that frame's own storage, apart from tidemote.com's (a browser that partitions third-party storage keeps
+that frame's own storage, apart from silt.example's (a browser that partitions third-party storage keeps
 them per embedding site; move a world as a downloaded file). butler uploads only the
 difference from the channel's last build (wharf), and the itch app patches installs the same way;
 browser downloads get the whole archive itch makes. `butler status user/project` lists each channel's
@@ -162,24 +162,24 @@ build and version.
 
 ## Setting up Sentry (error reports)
 
-The project is `hallada/tidemote` (US region); its DSN is built into every page by default (`build.mjs`
-`SENTRY_DSN_DEFAULT`), and `desktop/scripts/stage.mjs` hands the same DSN, release and environment to the desktop
-app's main process (`page/sentry.json`), so every build reports. What needs setting up:
+SILT has no Sentry project, and no build reports by default ([error-reports.md](error-reports.md)). For a project
+of SILT's own: its DSN goes in `SENTRY_DSN` at build time, and `desktop/scripts/stage.mjs` hands the same DSN,
+release and environment to the desktop app's main process (`page/sentry.json`). What it would need:
 
 1. In Sentry, make an organization auth token (Settings → Auth Tokens). Under Project → Settings → Security &
-   Privacy, Allowed Domains must allow `*` or list both `tidemote.com` and `app://tidemote` (the desktop app's
+   Privacy, Allowed Domains must allow `*` or list both `silt.example` and `app://silt` (the desktop app's
    page); turning on Prevent Storing of IP Addresses there too costs nothing (neither half asks for one).
-2. GitHub: the repository secret `SENTRY_AUTH_TOKEN`. Desktop builds are named `tidemote@VERSION` (environment
+2. GitHub: the repository secret `SENTRY_AUTH_TOKEN`. Desktop builds are named `silt@VERSION` (environment
    `desktop` for tags, `desktop-dev` for main) and the Linux job sends the release.
-3. Cloudflare (tidemote.com): `SENTRY_AUTH_TOKEN` as a Workers Builds secret; each deploy's build
-   (`tidemote@VERSION+COMMIT`, `production`, or `preview` off main) sends its release.
-4. Suspect commits: Sentry → Settings → Integrations → GitHub, installed with access to `thallada/tidemote`
+3. Cloudflare (silt.example): `SENTRY_AUTH_TOKEN` as a Workers Builds secret; each deploy's build
+   (`silt@VERSION+COMMIT`, `production`, or `preview` off main) sends its release.
+4. Suspect commits: Sentry → Settings → Integrations → GitHub, installed with access to `pixelvistas/shifting-sands-ecosystem`
    (Settings → Repositories then lists it). With it, each
    release's `set-commits --auto` finds the commits since the previous release from the build's commit (the
    checkout's `GITHUB_SHA` or Cloudflare's), and issues name the commit that likely caused them; without it the
    CLI warns and falls back to the checkout's own history (one commit in CI's shallow clone), and the build goes on.
 5. Native crashes (the desktop app's minidumps) symbolicate Electron's own frames from Sentry's Electron symbol
-   server: Project → Settings → Debug Files → Built-in Repositories, add Electron if it is not listed. Tidemote
+   server: Project → Settings → Debug Files → Built-in Repositories, add Electron if it is not listed. SILT
    ships no native code of its own (the Steam helper is a separate plain-Node process), so nothing else needs
    uploading; for the addon's frames, `npx @sentry/cli debug-files upload` the steamworks.js `.node` files and
    Valve's libraries from a packaged build.
@@ -204,11 +204,11 @@ the Linux job packages, before the stores have it.
   of the ad-hoc step.
 - **Windows**: unsigned, SmartScreen warns on a browser download ("Windows protected your PC"); Steam's
   installs do not. Azure Artifact Signing (formerly Trusted Signing, a monthly fee, open to individuals in
-  some countries) or an OV/EV certificate signs `Tidemote.exe` in the Windows job.
+  some countries) or an OV/EV certificate signs `SILT.exe` in the Windows job.
 
 ## License
 
-Tidemote is GPL-3.0-or-later, and not all of it is the owner's to relicense. The soundtrack's synthesis
+SILT is GPL-3.0-or-later, and not all of it is the owner's to relicense. The soundtrack's synthesis
 (`src/audio/ugens.js`, parts of `src/audio/voices.js`) is translated from SuperCollider, GPL code by other
 copyright holders. Valve says that copyleft code must not be combined with the proprietary Steamworks SDK
 ([Distributing Open Source Applications on Steam](https://partner.steamgames.com/doc/sdk/uploading/distributing_opensource)).

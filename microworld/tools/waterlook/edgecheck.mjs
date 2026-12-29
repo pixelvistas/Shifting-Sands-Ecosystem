@@ -3,7 +3,7 @@
 // own, edge easing and all) read back for a while each, and its slope across the grid (how much the view stretches:
 // 0 none) taken in the band by the frame's edge (a tenth of its height) and inside it. A storm's waves passing should
 // stretch the band no more than the inside. --html an older build to compare.
-//   tools/gpu-node.sh tools/waterlook/edgecheck.mjs [--html dist/tidemote.html] [--zooms 30,150,600] [--secs 6]
+//   tools/gpu-node.sh tools/waterlook/edgecheck.mjs [--html dist/silt.html] [--zooms 30,150,600] [--secs 6]
 import { cliArgs, openPage } from '../pagelab.mjs';
 
 const v = { n: 32768, mature: 40, zooms: '30,150,600', secs: 6, ...cliArgs() };
@@ -16,14 +16,14 @@ const f = (x) => x.toFixed(3);
 console.log('zoom  where   stretch p50   p99    max   |bend| px mean');
 for (const z of String(v.zooms).split(',').map(Number)) {
   await page.evaluate((z) => {
-    const T = globalThis.__tidemote, g = T.eng.grid, fit = Math.max(innerWidth / g[0], innerHeight / g[1]);
+    const T = globalThis.__silt, g = T.eng.grid, fit = Math.max(innerWidth / g[0], innerHeight / g[1]);
     T.cam.x = g[0] * 0.37; T.cam.y = g[1] * 0.41; T.cam.anchor = null;
     T.cam.zoom = T.cam.zoomTarget = Math.max(z / fit, 1);
   }, z);
   await setSpeed(1);
   await page.waitForTimeout(1500);
   const got = await page.evaluate(async ([secs, W, H]) => {
-    const e = globalThis.__tidemote.eng, out = { edge: [], inner: [], edgeD: [], innerD: [] };
+    const e = globalThis.__silt.eng, out = { edge: [], inner: [], edgeD: [], innerD: [] };
     let last = null;
     for (const end = performance.now() + secs * 1000; performance.now() < end;) {
       await new Promise((r) => setTimeout(r, 50));

@@ -9,7 +9,7 @@ import { Engine } from './voices.js';
 import { Conductor } from './conductor.js';
 import { BS } from './ugens.js';
 
-class TidemoteSound extends AudioWorkletProcessor {
+class SILTSound extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const seed = (options.processorOptions && options.processorOptions.seed) || 1;
@@ -59,4 +59,4 @@ class TidemoteSound extends AudioWorkletProcessor {
   }
 }
 const VOICES = [16, 72, 96]; // the voice limit's floor, start and ceiling
-registerProcessor('tidemote-sound', TidemoteSound);
+registerProcessor('silt-sound', SILTSound);

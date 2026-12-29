@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Run a command with its memory capped, so a runaway browser or tool is killed instead of taking the
 # machine (or WSL's VM) down with it.
-#   tools/capped.sh [-m SIZE] command...      SIZE as systemd takes it: 600M, 4G (default $TIDEMOTE_CAP or 4G)
+#   tools/capped.sh [-m SIZE] command...      SIZE as systemd takes it: 600M, 4G (default $SILT_CAP or 4G)
 # It runs ~/.local/bin/capped (a personal wrapper some machines have) when that exists; else a user
 # systemd scope with MemoryMax=SIZE and no swap (MemorySwapMax=0: with swap allowed, a scope over its
 # cap only swaps); else the command uncapped, saying so on stderr. The command's exit status is kept.
-#   TIDEMOTE_VK=1 tools/capped.sh -m 900M node tools/i18n/tour.mjs --out runs/i18n/base
+#   SILT_VK=1 tools/capped.sh -m 900M node tools/i18n/tour.mjs --out runs/i18n/base
 set -euo pipefail
-SIZE=${TIDEMOTE_CAP:-4G}
+SIZE=${SILT_CAP:-4G}
 ARGS=()
 if [[ "${1:-}" == "-m" ]]; then
   [[ $# -ge 2 ]] || { echo "usage: tools/capped.sh [-m SIZE] command..." >&2; exit 2; }

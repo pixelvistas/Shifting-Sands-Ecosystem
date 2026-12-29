@@ -3,7 +3,7 @@
 // the inside of the edge (the field above its level, fsJellyRim's) is compared with the frames before. The world runs
 // at 1x in real time and the needle is pressed by the pointer as a finger would, with a tremor, so it is what a viewer
 // sees on the page, not a stepped world.
-//   tools/gpu-node.sh tools/jellyhold.mjs [--html dist/tidemote.html] [--at 0.1] [--tremor 2] [--secs 6] [--out runs/jelly/hold/X]
+//   tools/gpu-node.sh tools/jellyhold.mjs [--html dist/silt.html] [--at 0.1] [--tremor 2] [--secs 6] [--out runs/jelly/hold/X]
 // --at D: the needle's point D world units out from a middling jelly body's edge cell (away from its middle; less than
 // zero, inside); --tremor PX: the finger's tremor, CSS px (a wander about the point, Ornstein-Uhlenbeck, PX its spread);
 // --shots 1|follow: photographs of the page about the point (follow: carried on with the body, by the cell nearest it) (--shotPx half a side, CSS px) before the press and 0.1-5 s after;
@@ -23,7 +23,7 @@ import { loadBinWorld, unpackWorld } from './lib/world.mjs';
 import { P_BYTES, FIRST_LIFE, CYST, DEFAULT_K } from '../src/shaders.js';
 import { readGenome, growPlan, sheathOf } from '../src/genome.js';
 const v = { world: 'runs/perf/worlds/jelly1m.bin', n: 1048576, out: 'runs/jelly/hold/x', zoom: 0, secs: 6, control: 3, at: 0.1, tremor: 2, hz: 120,
-  mode: 'hold', win: 1, strip: 48, html: 'dist/tidemote.html', k: '{"lowEras":0,"eventPlan":"none@1000000000"}', pick: 0, ...cliArgs() };
+  mode: 'hold', win: 1, strip: 48, html: 'dist/silt.html', k: '{"lowEras":0,"eventPlan":"none@1000000000"}', pick: 0, ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
 const K = { ...DEFAULT_K, ...JSON.parse(v.k) };
 const world = unpackWorld(fs.readFileSync(v.world));
@@ -77,7 +77,7 @@ console.log(`body of ${body.n} jelly cells, ${body.R.toFixed(2)} across from its
 
 const { page, close } = await openPage({ ...v, mature: 1, tmp: 'hold-', prefs: { scale: 1, density: 1, adapt: false, fps: 'auto' } });
 await loadBinWorld(page, `data:application/octet-stream;base64,${fs.readFileSync(v.world).toString('base64')}`);
-await page.evaluate(() => { const T = globalThis.__tidemote; T.setSpeed(0); T.look.set({ grain: 0 }, 1); });
+await page.evaluate(() => { const T = globalThis.__silt; T.setSpeed(0); T.look.set({ grain: 0 }, 1); });
 await aim(page, [body.x, body.y], zoom);
 await page.waitForTimeout(1500);
 const vp = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio }));
@@ -86,7 +86,7 @@ const sx = vp.width / 2 + (tip[0] - body.x) * zoom / vp.dpr, sy = vp.height / 2 
 // The capture, in the page: the field's texture made copyable (made again with COPY_SRC), copied after the field is
 // drawn each frame into a buffer of a pool, mapped once the frame is submitted, and the window about the point read.
 await page.evaluate(([win, linkR, at, v]) => {
-  const T = globalThis.__tidemote, eng = T.eng, dev = eng.device, q = dev.queue;
+  const T = globalThis.__silt, eng = T.eng, dev = eng.device, q = dev.queue;
   const ct = dev.createTexture.bind(dev);
   dev.createTexture = (d) => ct(d.label === 'jelly' ? { ...d, usage: d.usage | GPUTextureUsage.COPY_SRC } : d);
   if (eng.jelly[0]) { eng.jelly[0].tex.destroy(); eng.jelly[0] = null; }
@@ -119,7 +119,7 @@ await page.evaluate(([win, linkR, at, v]) => {
     const j = this.jelly[0], v = new Float32Array(data);
     if (!this.sceneBG[0].jelly?.on || !j) { C.frames.push({ phase: C.phase, t: this.simTime, off: 1 }); return; }
     // (the window about the point, in the field's texels: the view's cam at its middle)
-    const ppu = v[6], step = ppu >= 400 ? 8 : 4, cx = (v[4] / 2 + (at[0] - globalThis.__tidemote.cam.x) * ppu) / step, cy = (v[5] / 2 + (at[1] - globalThis.__tidemote.cam.y) * ppu) / step;
+    const ppu = v[6], step = ppu >= 400 ? 8 : 4, cx = (v[4] / 2 + (at[0] - globalThis.__silt.cam.x) * ppu) / step, cy = (v[5] / 2 + (at[1] - globalThis.__silt.cam.y) * ppu) / step;
     const r = Math.ceil(win * ppu / step), x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
     const ww = Math.min(j.w, Math.ceil(cx + r)) - x0, hh = Math.min(j.h, Math.ceil(cy + r)) - y0;
     if (ww <= 0 || hh <= 0) return;
@@ -195,22 +195,22 @@ await page.evaluate(([win, linkR, at, v]) => {
 // --still 1: the water's currents stilled (the tide's waves' strength held at 0 each frame), so a body stays where it
 // is and where the jelly opened can be told against where the needle was pressed
 if (v.still) await page.evaluate(() => {
-  const T = globalThis.__tidemote, up = T.hand.update.bind(T.hand);
+  const T = globalThis.__silt, up = T.hand.update.bind(T.hand);
   T.hand.update = (...a) => { up(...a); for (let k = 0; k < 4; k++) T.eng.waves[k * 4 + 3] = 0; };
 });
 // --split 1: 2-tick steps spread over two frames and drawn in between (perf.split: a phone whose GPU cannot fit a
 // 1/60 s step and the drawing in a frame takes them at real time), held on whatever the page's pacing would choose
-if (v.split) await page.evaluate(() => { const T = globalThis.__tidemote; Object.defineProperty(T.perf, 'split', { get: () => true, set() {}, configurable: true }); });
+if (v.split) await page.evaluate(() => { const T = globalThis.__silt; Object.defineProperty(T.perf, 'split', { get: () => true, set() {}, configurable: true }); });
 // (the bonds the needle's stroke cut, as the page hears them: Engine.onCut)
-await page.evaluate(() => { const T = globalThis.__tidemote, was = T.eng.onCut; globalThis.__cuts = 0; T.eng.onCut = (n) => { globalThis.__cuts += n; was?.(n); }; });
+await page.evaluate(() => { const T = globalThis.__silt, was = T.eng.onCut; globalThis.__cuts = 0; T.eng.onCut = (n) => { globalThis.__cuts += n; was?.(n); }; });
 const phase = (name, keep = 0) => page.evaluate(([name, keep]) => { const C = globalThis.__hold; C.on = true; C.phase = name; C.keep = keep; }, [name, keep]);
-await page.evaluate(() => globalThis.__tidemote.setSpeed(1));
+await page.evaluate(() => globalThis.__silt.setSpeed(1));
 await page.waitForTimeout(500);
 // the world alone first (the control: what a hull's own drift and its cells' motion give)
 await phase('control');
 await page.waitForTimeout(+v.control * 1000);
 // then the needle, pressed at the point, a finger's tremor about it
-if (v.mode !== 'none') await page.evaluate(() => globalThis.__tidemote.hand.set('needle'));
+if (v.mode !== 'none') await page.evaluate(() => globalThis.__silt.hand.set('needle'));
 await page.mouse.move(sx, sy);
 // (--shots: the page itself photographed about the point, just before the press and at these seconds after it)
 const SHOTS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5], half = +(v.shotPx || 160), shots = [];
@@ -220,7 +220,7 @@ const cellAt = (id) => page.evaluate(async ([id, at]) => {
   const C = globalThis.__hold;
   while (C.picking) await new Promise((r) => setTimeout(r, 5));
   C.picking = true;
-  const res = await globalThis.__tidemote.eng.requestPick(at, 1, 0xffffffff, { maxOut: 20000, raw: true });
+  const res = await globalThis.__silt.eng.requestPick(at, 1, 0xffffffff, { maxOut: 20000, raw: true });
   C.picking = false;
   if (!res) return null;
   const { u32, f32, count } = res.raw;
@@ -241,7 +241,7 @@ const shoot = async (label) => {
     cx = Math.min(vp.width - half, Math.max(half, cx)); cy = Math.min(vp.height - half, Math.max(half, cy));
   }
   await page.screenshot({ path: file, clip: { x: Math.round(cx - half), y: Math.round(cy - half), width: 2 * half, height: 2 * half } });
-  shots.push({ file, label, cam: await page.evaluate(() => { const T = globalThis.__tidemote; return [T.cam.x, T.cam.y, T.cam.zoom, T.state.follow, T.state.selected ?? null]; }) });
+  shots.push({ file, label, cam: await page.evaluate(() => { const T = globalThis.__silt; return [T.cam.x, T.cam.y, T.cam.zoom, T.state.follow, T.state.selected ?? null]; }) });
 };
 if (v.shots) await shoot('before');
 if (v.mode === 'hold') await page.mouse.down();
@@ -262,7 +262,7 @@ while (Date.now() - t0 < +v.secs * 1000) {
 await page.evaluate(() => { globalThis.__hold.on = false; });
 // (what the needle did: cells torn and pierced within --win of the point, at its end)
 const torn = await page.evaluate(async ([at, r]) => {
-  const res = await globalThis.__tidemote.eng.requestPick(at, r, 0xffffffff, { maxOut: 20000, raw: true });
+  const res = await globalThis.__silt.eng.requestPick(at, r, 0xffffffff, { maxOut: 20000, raw: true });
   const { u32, count } = res.raw;
   let torn = 0, pierced = 0, cells = 0;
   for (let i = 0; i < count; i++) { if (u32[i * 12 + 4] < 5) continue; cells++; const info = u32[i * 12 + 9]; if (info & (1 << 30)) { torn++; if (info >>> 31) pierced++; } }

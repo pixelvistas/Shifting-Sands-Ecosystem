@@ -3,7 +3,7 @@
 // best of each, with its score). docs/chronicler.md.
 //
 // usage: node tools/chronicle.mjs [--n 131072] [--minutes 60] [--speed 16|Infinity] [--k '{...}'] [--out stories.json]
-// On Linux without a display set TIDEMOTE_VK=1 (docs/headless-gpu.md) to run on the GPU; otherwise Playwright's
+// On Linux without a display set SILT_VK=1 (docs/headless-gpu.md) to run on the GPU; otherwise Playwright's
 // Chromium uses SwiftShader, which is slow but works at small sizes.
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -13,14 +13,14 @@ import { launchOptions } from './lib/browser.mjs';
 import { viewPrefs } from './lib/prefs.mjs';
 
 import { arg } from './lib/args.mjs';
-const html = path.resolve(arg('html', fileURLToPath(new URL('../dist/tidemote.html', import.meta.url))));
+const html = path.resolve(arg('html', fileURLToPath(new URL('../dist/silt.html', import.meta.url))));
 const n = +arg('n', 131072), minutes = +arg('minutes', 60);
 const speed = arg('speed', '16') === 'Infinity' ? Infinity : +arg('speed', '16');
 const W = +arg('w', 1280), H = +arg('h', 800);
 const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(html).pipe(res); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const args = ['--enable-unsafe-webgpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'];
-const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'tidemote-chronicle-')),
+const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'silt-chronicle-')),
   { viewport: { width: W, height: H }, ...launchOptions({ browser: 'chromium', args }) });
 const page = ctx.pages()[0] || await ctx.newPage();
 page.setDefaultTimeout(0);
@@ -30,23 +30,23 @@ await page.addInitScript(retryAdapter);
 await page.addInitScript((view) => {
   if (sessionStorage.getItem('tm-init')) return;
   sessionStorage.setItem('tm-init', '1');
-  localStorage.setItem('tidemote.view', JSON.stringify(view));
-  localStorage.setItem('tidemote.sound', JSON.stringify({ on: false, volume: 0 }));
+  localStorage.setItem('silt.view', JSON.stringify(view));
+  localStorage.setItem('silt.sound', JSON.stringify({ on: false, volume: 0 }));
 }, viewPrefs({ particles: n, auto: false, labOpen: false }));
 await page.goto(`http://127.0.0.1:${server.address().port}/${arg('k') ? `#k=${encodeURIComponent(arg('k'))}` : ''}`);
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250 });
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250 });
 await page.keyboard.press('Shift'); // without a gesture the page holds the world on its intro
 await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250 });
 const t0 = Date.now();
-await page.evaluate((s) => { globalThis.__tidemote.chronDebug = []; globalThis.__tidemote.setSpeed(s); }, speed);
+await page.evaluate((s) => { globalThis.__silt.chronDebug = []; globalThis.__silt.setSpeed(s); }, speed);
 let lastPrint = 0;
 for (;;) {
-  const st = await page.evaluate(() => { const T = globalThis.__tidemote, L = T.life(); return { t: T.eng.simTime, living: L.counts[3], thriving: L.thriving, stories: L.chronicle.filter((e) => e.type === 'story').length, all: L.chronicle.length }; });
+  const st = await page.evaluate(() => { const T = globalThis.__silt, L = T.life(); return { t: T.eng.simTime, living: L.counts[3], thriving: L.thriving, stories: L.chronicle.filter((e) => e.type === 'story').length, all: L.chronicle.length }; });
   if (Date.now() - lastPrint > 30000) { lastPrint = Date.now(); console.log(`${(st.t / 60).toFixed(1)} min  living ${st.living}  thriving ${st.thriving}  stories ${st.stories} of ${st.all} entries`); }
   if (st.t >= minutes * 60) break;
   await page.waitForTimeout(2000);
 }
-const { log, debug } = await page.evaluate(() => { const T = globalThis.__tidemote; T.setSpeed(1); return { log: T.life().chronicle.slice().reverse().map((e) => ({ t: e.t, type: e.type, text: e.text })), debug: T.chronDebug }; });
+const { log, debug } = await page.evaluate(() => { const T = globalThis.__silt; T.setSpeed(1); return { log: T.life().chronicle.slice().reverse().map((e) => ({ t: e.t, type: e.type, text: e.text })), debug: T.chronDebug }; });
 const kinds = {};
 for (const d of debug) for (const [k, r, txt] of d.all) { const e = (kinds[k] ||= { n: 0, max: 0, best: '' }); e.n++; if (r > e.max) { e.max = r; e.best = txt; } }
 console.log('\ncandidates weighed, by kind (ticks proposed, best score, its words):');

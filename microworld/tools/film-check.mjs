@@ -1,7 +1,7 @@
 // Films the built page headless and measures what filming costs: the bytes the encoder hands over (MB a
 // minute), the memory of the browser's processes as the film grows, what it put on disk (its blob store,
 // its private files), and the film it saves, probed with ffmpeg (duration, frames, a seek's bytes). docs/film.md.
-//   npm run build && TIDEMOTE_VK=1 tools/capped.sh -m 900M node tools/film-check.mjs --size laptop --minutes 5 --out runs/film/NAME
+//   npm run build && SILT_VK=1 tools/capped.sh -m 900M node tools/film-check.mjs --size laptop --minutes 5 --out runs/film/NAME
 // --size phone|laptop|4k (tools/film-page.mjs), --page FILE an older build, --n particles (16384), --memory
 // without the private files (the memory sink), --cap BYTES a lower limit (to see it stop itself), --opts JSON
 // the recorder's format and bitrate ({ mime, bps, kfi }). Writes NAME/SIZE.json and the film beside it.
@@ -14,7 +14,7 @@ const minutes = +arg('minutes', 5), out = arg('out', 'runs/film/check');
 const opts = { ...JSON.parse(arg('opts', '{}')), ...(arg('cap') ? { cap: +arg('cap') } : {}) };
 fs.mkdirSync(out, { recursive: true });
 
-const { page, prof, errs, close } = await openPage({ size, html: path.resolve(arg('page', 'dist/tidemote.html')), n: +arg('n', 16384),
+const { page, prof, errs, close } = await openPage({ size, html: path.resolve(arg('page', 'dist/silt.html')), n: +arg('n', 16384),
   initArg: [memory, opts],
   init: ([memory, opts]) => {
     window.__FILM_OPTS = opts;
@@ -42,22 +42,22 @@ const fps = () => page.evaluate(() => +document.getElementById('sys-fps')?.textC
 await page.waitForTimeout(8000);
 const fps0 = await fps();
 const film = savedFilm(page, path.join(out, tag));
-await page.evaluate(() => globalThis.__tidemote.filmAct());
+await page.evaluate(() => globalThis.__silt.filmAct());
 const samples = [], t0 = Date.now(), base = pss();
 console.log(`${tag}: ${fps0} fps before filming; filming ${minutes} min`);
 while ((Date.now() - t0) / 60000 < minutes) {
   await page.waitForTimeout(10000);
-  const s = await page.evaluate(() => ({ state: globalThis.__tidemote.film.state, bytes: window.__chunks.reduce((a, x) => a + x, 0), shown: globalThis.__tidemote.film.bytes?.() ?? 0 }));
+  const s = await page.evaluate(() => ({ state: globalThis.__silt.film.state, bytes: window.__chunks.reduce((a, x) => a + x, 0), shown: globalThis.__silt.film.bytes?.() ?? 0 }));
   const row = { t: Math.round((Date.now() - t0) / 1000), fps: await fps(), ...s, pss: pss(), blobDir: du(path.join(prof, 'Default', 'blob_storage')), opfs: du(path.join(prof, 'Default', 'File System')) };
   samples.push(row);
   console.log(`  ${row.t}s  ${row.fps} fps  film ${MB(row.bytes)} MB  shown ${MB(row.shown)}  browser PSS ${MB(row.pss)} MB (+${MB(row.pss - base)})  blob dir ${MB(row.blobDir)}  private files ${MB(row.opfs)}  ${s.state}`);
   if (s.state === 'idle') break; // stopped itself at its limit
 }
-const info = await page.evaluate(() => ({ mime: window.__mr?.mime, vbps: window.__mr?.vbps, filmSize: globalThis.__tidemote.film.size?.() }));
-await page.evaluate(() => { if (globalThis.__tidemote.film.state === 'recording') globalThis.__tidemote.film.stop(); });
+const info = await page.evaluate(() => ({ mime: window.__mr?.mime, vbps: window.__mr?.vbps, filmSize: globalThis.__silt.film.size?.() }));
+await page.evaluate(() => { if (globalThis.__silt.film.state === 'recording') globalThis.__silt.film.stop(); });
 const saved = await film;
-await page.waitForFunction(() => globalThis.__tidemote.film.state === 'idle');
-const shown = await page.evaluate(() => globalThis.__tidemote.film.bytes?.() ?? 0);
+await page.waitForFunction(() => globalThis.__silt.film.state === 'idle');
+const shown = await page.evaluate(() => globalThis.__silt.film.bytes?.() ?? 0);
 const flashed = await page.evaluate(() => document.getElementById('flash')?.textContent || '');
 const last = samples.at(-1) || { t: 1, bytes: 0 };
 const res = { size, ...info, fps0, mbPerMin: +(last.bytes / 1e6 / (last.t / 60)).toFixed(1), samples, errs, saved, shown, fileBytes: fs.statSync(saved).size, flashed };

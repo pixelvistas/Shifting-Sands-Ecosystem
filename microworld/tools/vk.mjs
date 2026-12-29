@@ -1,6 +1,6 @@
 // Playwright Chromium on the real GPU through Vulkan, on Linux without a display (docs/headless-gpu.md):
-// TIDEMOTE_VK=1 turns it on. Headless Chrome needs the driver's VK_EXT_headless_surface (NVIDIA 595 and later).
-export const vkOn = !!process.env.TIDEMOTE_VK;
+// SILT_VK=1 turns it on. Headless Chrome needs the driver's VK_EXT_headless_surface (NVIDIA 595 and later).
+export const vkOn = !!process.env.SILT_VK;
 
 /** Launch options for headless Chromium on the GPU (args: the tool's own, before the Vulkan ones). */
 export const vkLaunch = (args = []) => ({

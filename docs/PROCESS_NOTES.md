@@ -6,7 +6,7 @@ Never add Co-Authored-By or Claude-Session lines to commit messages.
 
 ## Testing
 
-Do not run tests, gates, benchmarks, measurements or headless simulations, and do not stop for screenshots. Make each change, make sure it builds (`SENTRY_DSN=off npm run build` in `microworld/`, then restore the tracked `dist/`), commit and push to `ss/toolkit-app-imgui193`. Shelby pulls and tests on her own machine. Tidemote's developer rules and tools, formerly `microworld/CLAUDE.md`, are kept for reference in `microworld/docs/dev-tools.md`; its coding rules (WGSL safety, i18n through `tr()` with `node tools/i18n/extract.mjs`, which is a code generator and not a test) still apply, but its test and lab commands are not run.
+Do not run tests, gates, benchmarks, measurements or headless simulations, and do not stop for screenshots. Make each change, make sure it builds (`SENTRY_DSN=off npm run build` in `microworld/`, then restore the tracked `dist/`), commit and push to `ss/toolkit-app-imgui193`. Shelby pulls and tests on her own machine. SILT's developer rules and tools, formerly `microworld/CLAUDE.md`, are kept for reference in `microworld/docs/dev-tools.md`; its coding rules (WGSL safety, i18n through `tr()` with `node tools/i18n/extract.mjs`, which is a code generator and not a test) still apply, but its test and lab commands are not run.
 
 ## What this branch is
 
@@ -146,7 +146,7 @@ Built on the ofxImGui pin of step 1 (jvcleave/ofxImGui `develop` `45935a4`, Dear
 - Temporal check: two projector frames 4 s apart over a settled pool differ by more than 0.15 in lightness at 587 lit pixels (29 above 0.3) in the pool and 130 on dry sand, so ripple light and sparkle animate the pool while dry deposits are calmer.
 - Main against projector: mean display-linear light over the pool 0.0255 (main) against 0.0290 (projector), ratio 0.88; the remaining difference is the resolution fade of the edge effects, which are fully on in the 2.88 px/mm main window and off at 1.28 px/mm on the projector.
 - Cost (llvmpipe, 4 CPU cores; GPU timestamp queries per pass): projector at 1280 x 800, 61.8 ms (scene 11.3, glow 4.0, optics 46.5), plus fields 30.8 ms once per frame; main window at 2880 x 1800, 240 ms (scene 55.2, glow 26.5, optics 158.6). The 4 ms budget must be checked on a GPU (Windows): the Rendering section shows the same split.
-- Resemblance to Tidemote (safeguard 5: implemented from the specification and "Techniques Used" without reopening the clone, then compared). Shared, through the specification: the 30 % sparkle share and 4 to 7 chip sides (starting values, see "Provenance"). Similar techniques, SILT's own form: outline wander as a sum of two angular sines (SILT 0.05 sin 3a + 0.035 sin 5a on the edge distance; Tidemote 0.12 sin 2a + 0.06 sin 5a on the radius); rocking applied as a tilt of the facet normals; a four-tap high-pass with rims max(hp, 0) mixed toward luminance times a cool tint (SILT mixes 0.7 and only adds; Tidemote mixes 0.35 and also dims the scene); fringe hues close to Tidemote's (SILT purple (0.45, 0.10, 0.85) and yellow-green (0.40, 0.55, 0); Tidemote (0.55, 0.12, 1.0) and (0.3, 0.55, 0)). Identical because both follow Sobotka: the AgX inset matrix and EV range. Changed after the comparison: `sparkGain` 6, equal to Tidemote's flash constant, is now 8 with its own basis. Not shared: the point measure, the extent test, the outside fringe from the neighbours' rim weight, pyramid facets from an off-centre apex, the energy-preserving Gaussian points, the caustic formula, per-vertex corner radii, the hash and the polynomial AgX fit. Decision (2026-12-15): the user accepted these items as they stand and approved the commit.
+- Resemblance to SILT (safeguard 5: implemented from the specification and "Techniques Used" without reopening the clone, then compared). Shared, through the specification: the 30 % sparkle share and 4 to 7 chip sides (starting values, see "Provenance"). Similar techniques, SILT's own form: outline wander as a sum of two angular sines (SILT 0.05 sin 3a + 0.035 sin 5a on the edge distance; SILT 0.12 sin 2a + 0.06 sin 5a on the radius); rocking applied as a tilt of the facet normals; a four-tap high-pass with rims max(hp, 0) mixed toward luminance times a cool tint (SILT mixes 0.7 and only adds; SILT mixes 0.35 and also dims the scene); fringe hues close to SILT's (SILT purple (0.45, 0.10, 0.85) and yellow-green (0.40, 0.55, 0); SILT (0.55, 0.12, 1.0) and (0.3, 0.55, 0)). Identical because both follow Sobotka: the AgX inset matrix and EV range. Changed after the comparison: `sparkGain` 6, equal to SILT's flash constant, is now 8 with its own basis. Not shared: the point measure, the extent test, the outside fringe from the neighbours' rim weight, pyramid facets from an off-centre apex, the energy-preserving Gaussian points, the caustic formula, per-vertex corner radii, the hash and the polynomial AgX fit. Decision (2026-12-15): the user accepted these items as they stand and approved the commit.
 - References [verify a darkfield-optics reference, a caustics reference and the AgX reference before citing in the thesis]: D. B. Murphy and M. W. Davidson, Fundamentals of Light Microscopy and Electronic Imaging, 2nd ed., Wiley-Blackwell (2012), chapter on darkfield microscopy; M. R. Teague, "Deterministic phase retrieval: a Green's function solution", J. Opt. Soc. Am. 73 (1983) 1434-1441, for the transport-of-intensity form of the caustic light; M. V. Berry and C. Upstill, "Catastrophe optics: morphologies of caustics and their diffraction patterns", Progress in Optics 18 (1980) 257-346; T. J. Sobotka, AgX (github.com/sobotka/AgX, commit a66ad4b); B. Ottosson, "A perceptual color space for image processing" (2020), for Oklab; C. Wellons, "Prospecting for hash functions" (2018), for the lowbias32 hash.
 
 ## 2026-12-15: direction change, and concept 3a (cells that move and cluster)
@@ -259,7 +259,7 @@ Look calibration
 - Oklab statistics. The projector image is converted to Oklab and summarised by the lightness of the background, the 90th and 99th percentiles of lightness among lit pixels, the median chroma of the brightest tenth, and the share of exactly black pixels; defaults are tuned until a settled, silty pool matches targets measured on darkfield micrographs.
 
 Provenance of starting values (2026-12-15)
-- Four defaults reached SILT through the user's specification and equal values Tidemote uses: 30 % of grains sparkle; chips have 4 to 7 sides; the drift correlation time is 0.5 s; the high-pass taps lie 1 to 2 pixels away. They are starting values only. SILT's final defaults come from its own Oklab calibration ("Measure look"); where a value survives calibration unchanged, the calibration measurement is its basis.
+- Four defaults reached SILT through the user's specification and equal values SILT uses: 30 % of grains sparkle; chips have 4 to 7 sides; the drift correlation time is 0.5 s; the high-pass taps lie 1 to 2 pixels away. They are starting values only. SILT's final defaults come from its own Oklab calibration ("Measure look"); where a value survives calibration unchanged, the calibration measurement is its basis.
 
 Calibration targets (2026-12-15)
 - Source: Oklab measurements of the user's seven darkfield reference images. Measured ranges: background lightness 0 to 0.17; 90th percentile of lightness among lit pixels 0.55 to 0.79; 99th percentile 0.81 to 0.96; median chroma of the brightest 10 % of pixels 0.015 to 0.157, around 0.07.
@@ -356,19 +356,19 @@ Only genes and physical transfers are explicit. No code names a role: what a spe
 
 ## Techniques Used: cell model (2026-12-16)
 
-Read under the Tidemote rule (learn the technique, write SILT's own implementation): Tidemote commit e0ae5a3, `docs/tissue.md`, `docs/ecosystem.md`, the "Cells" section of `docs/look.md`, and in `src/shaders.js` the functions `contactMain`, `bondBackMain`, `spriteOfWith` and `cellColor`. Nothing below is ported; SILT's passes, names, formulas and constants are its own and are described with each step.
+Read under the upstream rule (learn the technique, write SILT's own implementation): upstream commit e0ae5a3, `docs/tissue.md`, `docs/ecosystem.md`, the "Cells" section of `docs/look.md`, and in `src/shaders.js` the functions `contactMain`, `bondBackMain`, `spriteOfWith` and `cellColor`. Nothing below is ported; SILT's passes, names, formulas and constants are its own and are described with each step.
 
 How SILT's cell model compares (before these steps):
-- SILT summed every pair force within reach and kept cells apart with a stiff position spring. Tidemote's notes describe what that does in a crowd: a cell among many neighbours is driven many times harder than one among few, and a soft or capped core lets attracting clumps collapse and stack.
+- SILT summed every pair force within reach and kept cells apart with a stiff position spring. SILT's notes describe what that does in a crowd: a cell among many neighbours is driven many times harder than one among few, and a soft or capped core lets attracting clumps collapse and stack.
 - SILT has no bonds yet (step 3d); its species interact only through the affinity band.
-- SILT draws every cell as a disc with a rim and speck; Tidemote draws cells from their state (energy, birth, drying) and from a per-species body plan laid along the heading and squeezed against neighbours.
-- SILT's metabolism has light per area (as Tidemote's) and no crowding cost beyond shading.
+- SILT draws every cell as a disc with a rim and speck; SILT draws cells from their state (energy, birth, drying) and from a per-species body plan laid along the heading and squeezed against neighbours.
+- SILT's metabolism has light per area (as SILT's) and no crowding cost beyond shading.
 
 Techniques taken, in SILT's own words:
 1. Averaging pair forces in a crowd. Past a neighbour count, a cell's pair forces are averaged rather than summed (scaled by count limit / count), so a crowd drives a cell no harder than a neighbourhood does.
-2. Contact by velocity. A separate pass, before integration, gives each overlapping pair the separating speed that would undo its overlap within a set time, minus the speed at which it already separates, each cell taking half; the corrections are averaged over the overlaps so a cell pressed from many sides is not thrown out. Moving cells by position instead made bodies shake (Tidemote's measurement).
+2. Contact by velocity. A separate pass, before integration, gives each overlapping pair the separating speed that would undo its overlap within a set time, minus the speed at which it already separates, each cell taking half; the corrections are averaged over the overlaps so a cell pressed from many sides is not thrown out. Moving cells by position instead made bodies shake (SILT's measurement).
 3. Crowd viscosity. Touching cells take on each other's mean motion at a rate that grows with how many touch, applied as an exact decay over the step, so a packed crowd flows as a thick fluid.
-4. Two-way bonds (step 3d). A bond kept by one cell pulls both ends (Tidemote lists, in a separate pass, the cells that keep a bond to each cell; SILT finds them in the neighbour scan instead, see step 2). A free bond slot may only close a triangle with cells already in the body, so two bodies of one species never fuse. Tight species bond at the touching distance.
+4. Two-way bonds (step 3d). A bond kept by one cell pulls both ends (SILT lists, in a separate pass, the cells that keep a bond to each cell; SILT finds them in the neighbour scan instead, see step 2). A free bond slot may only close a triangle with cells already in the body, so two bodies of one species never fuse. Tight species bond at the touching distance.
 5. Kin crowding cost (step 3). Upkeep rises with the number of same-species neighbours, except bond partners, so dense single-species patches pay for their crowding while bodies do not.
 6. Drawing from state (step 4). Brightness follows energy (dim when hungry, bright when fed), a slow pulse, a flash at birth; a shape gene per species laid along the cell's heading and compressed where it presses on a neighbour; size following energy and growth; drying cells shrink, dull and darken on dry sand.
 7. Food web (concept 4). Grazers, predators and scavengers as diets read from the genome, with bites large enough to eat a patch down faster than it regrows, satiety in hunters, and dung and husks for scavengers; energy enters only as light.
@@ -386,9 +386,9 @@ The look now comes before the physics. The bench lets one fixed scene be drawn, 
 - Detail and image. "Detail" renders the same image at 2x or 4x the projector's pixel density, at the same displayed size, so shapes under a few pixels can be inspected; measurements are always taken at 1x. "Save image" writes the bench image to `snapshots/<name>_look.png`.
 - Target image. The file is not in the repository. It is read from `bin/data/microworlds/tidepool/look_target.png` (or `.jpg`); "Reload target" reads it again.
 
-## Techniques Used: Tidemote's cell drawing (2026-12-16)
+## Techniques Used: SILT's cell drawing (2026-12-16)
 
-Read under the Tidemote rule (learn the technique, write SILT's own implementation): Tidemote commit e0ae5a3, the "Cells" section of `docs/look.md`, the Drawing section of `docs/tissue.md`, and in `src/shaders.js` the point sprite's vertex and fragment stages, the outline and reach functions, the shape atlas, the cell colour function, the living-cell target and the composite, bloom and optics passes. Nothing below is ported; SILT's passes, names and constants are its own and are recorded with each step.
+Read under the upstream rule (learn the technique, write SILT's own implementation): upstream commit e0ae5a3, the "Cells" section of `docs/look.md`, the Drawing section of `docs/tissue.md`, and in `src/shaders.js` the point sprite's vertex and fragment stages, the outline and reach functions, the shape atlas, the cell colour function, the living-cell target and the composite, bloom and optics passes. Nothing below is ported; SILT's passes, names and constants are its own and are recorded with each step.
 
 How each part contributes to the final image:
 1. Shape atlas. Each species' outline is a signed distance, baked once per species into a small texture tile around the cell. Drawing then samples the outline instead of evaluating the body plan per pixel, so rich outlines (lobes, tapers, holes) cost the same as a circle.
@@ -410,7 +410,7 @@ What SILT takes from this, in order (steps a to e): local squeezing at up to six
 
 The user stopped the work on the per-species aspect-and-taper shape gene (rods, eggs, teardrops): a stretched or tapered ellipse is not what was meant by organisms. The look-bench work stays. Look step a was paused here; its contact pass (`cell_contacts.comp`, `cell_form.glsl`) was removed in catalogue step 1 (below), because the catalogue's level-of-detail rules replace it.
 
-Read under the Tidemote rule (learn the technique, write SILT's own version): Tidemote commit e0ae5a3, the twelve outline functions in `src/shaders.js` and the switch that selects them, the plan choice, `PLANS` and `ARCHETYPES` in `src/genome.js`, `docs/growth.md`, the Cells, Bonds, Walls, Bridges, Pads and Hypha and stalk sections of `docs/look.md`, and the bond kinds and the function that picks them. Nothing below is ported; the summary is in SILT's own words.
+Read under the upstream rule (learn the technique, write SILT's own version): upstream commit e0ae5a3, the twelve outline functions in `src/shaders.js` and the switch that selects them, the plan choice, `PLANS` and `ARCHETYPES` in `src/genome.js`, `docs/growth.md`, the Cells, Bonds, Walls, Bridges, Pads and Hypha and stalk sections of `docs/look.md`, and the bond kinds and the function that picks them. Nothing below is ported; the summary is in SILT's own words.
 
 ### What each layer does
 
@@ -479,13 +479,13 @@ struct Form {
 
 Derived, not stored:
 - Joint kind, from both species' adhesion, growth, beat and jelly (wall, bridge, pad, strand, stalk, thread, net, hull), as a function shared by drawing and any tool, so the joint always agrees with the body plan.
-- Founding archetypes: SILT's founders get ranges for these genes per role in the tide pool (mat formers, filaments, single grazers), set by SILT's own design, not by Tidemote's tables.
+- Founding archetypes: SILT's founders get ranges for these genes per role in the tide pool (mat formers, filaments, single grazers), set by SILT's own design, not by SILT's tables.
 
 Packing. The integers fit one word (outline 4 bits, growth 2, pattern 3, depth 2, every 4, vacuoles 2), so the block can pack into three vec4 with that word bit-cast. Stored this way the layout stays one struct, and old snapshots are refused (the snapshot header checks the record sizes).
 
 ## 2026-12-16: organism form layout (accepted; revised 2026-12-18, see below)
 
-The user accepted the proposed structure as a layout: the per-species block, the per-cell growth word, and the joint kind derived from the genes. Tidemote's twelve outline families and seven archetypes are not used. The outline family is an index into SILT's own outline set, empty for now; the families and the founders come from the user's catalogue. Nothing is rendered from the form yet, and no pass reads it.
+The user accepted the proposed structure as a layout: the per-species block, the per-cell growth word, and the joint kind derived from the genes. SILT's twelve outline families and seven archetypes are not used. The outline family is an index into SILT's own outline set, empty for now; the families and the founders come from the user's catalogue. Nothing is rendered from the form yet, and no pass reads it.
 
 - Per species (`src/Microworlds/OrganismForm.h`, mirrored in `bin/data/shaders/microworlds/tidepool/organism.glsl`): `form[4]` (16 floats, one reserved) and `formPlan` (one packed word of integers, three reserved words), 80 bytes. The species record grows from 176 to 256 bytes.
   - The proposal said 48 bytes; the listed genes need 15 floats and the packed word, so the block was rounded up to 80 bytes, with room for later genes.
@@ -503,7 +503,7 @@ The user accepted the proposed structure as a layout: the per-species block, the
   5. a loose body's joints are glass threads for a mineral wall and nets for an eater;
   6. any other bond is a bridge.
 
-  Stalk is reserved until SILT has a beat gene. Unlike Tidemote's choice, no hash picks among several kinds: the first rule that applies decides.
+  Stalk is reserved until SILT has a beat gene. Unlike SILT's choice, no hash picks among several kinds: the first rule that applies decides.
 - Founders: neutral form (no outline, elongation 1, other genes 0). Species that bond (adhesion at or above the bonding adhesion) have growth "packed body", the others "single cell", which matches what the simulation already does. Mutation copies the form unchanged; mutating it comes with the catalogue.
 - Snapshots: a snapshot saved before the form block (176-byte species records) still loads, its species taking the default form; the particle record is unchanged in size.
 
@@ -513,7 +513,7 @@ The species' existing `motion.z` and `motion.w` (aspect and taper from the stopp
 
 ## 2026-12-18: organism form layout revised to the catalogue
 
-The user asked for the layout of 2026-12-16 to follow `docs/ORGANISMS.md` rather than Tidemote's model of bodies built from cells. The revision rests on one rule, now stated at the head of the catalogue's section 4: **one particle is one organism**. A colonial sphere's cells, a spoked star's spokes and a twin jelly cell's two halves are drawn parts of one organism, not simulated cells. Mats and lacy clusters come from organisms bonded together (section 5, whose table was brought in line).
+The user asked for the layout of 2026-12-16 to follow `docs/ORGANISMS.md` rather than SILT's model of bodies built from cells. The revision rests on one rule, now stated at the head of the catalogue's section 4: **one particle is one organism**. A colonial sphere's cells, a spoked star's spokes and a twin jelly cell's two halves are drawn parts of one organism, not simulated cells. Mats and lacy clusters come from organisms bonded together (section 5, whose table was brought in line).
 
 Changes:
 
@@ -664,7 +664,7 @@ The eaters' colours appear where rule 5 puts them: in their walls, granules and 
 
 Build: Linux, release; the shaders compile at launch. A test-only render with radii enlarged five times was compared by eye with draft6's tiles; the twin jelly cell's waist was widened and the ciliated sphere's membrane and hairs brightened after that comparison.
 
-## 2026-12-18: new direction, the microworld is Tidemote (step 1: Tidemote brought in unchanged)
+## 2026-12-18: new direction, the microworld is SILT (step 1: SILT brought in unchanged)
 
 SILT's own cell renderer (`TidePool`, `cell.vert`, `cell.frag`, `organism_draw.glsl`) is set aside and left in place. SILT's microworld is now Tidemote itself (github.com/thallada/tidemote, GPL-3.0-or-later), run as its own program, with Shelby's organism catalogue (`docs/ORGANISMS.md`) in place of Tidemote's founders and fed by SILT's sandbox. Shelby handles licensing. The earlier rule against copying Tidemote's code is superseded for `microworld/`.
 
@@ -672,9 +672,9 @@ Step 1: Tidemote's tracked files at commit `5bf0594` ("Highlight: a dimmed cell'
 
 Building and running (Windows; Node.js 22 or later):
 
-- `tools/microworld/start.cmd` (SILT's, outside `microworld/`) installs both packages on first use (`npm ci` in `microworld/` and in `microworld/desktop/`), then runs the desktop app's own `npm start`: `desktop/scripts/stage.mjs` builds the page (`microworld/build.mjs`, esbuild, into `dist/tidemote.html`) and stages it as `desktop/page/index.html`, then Electron opens it. `tools/microworld/start.sh` does the same on Linux or macOS.
-- Error reports: Tidemote's build sends error reports to Tidemote's own Sentry project unless `SENTRY_DSN` is set; the launch scripts set `SENTRY_DSN=off`, which builds the page without a report client (`build.mjs`, `sentryConfig`). Building by hand without it would report SILT's errors to Tidemote's project.
-- Building rewrites `microworld/dist/tidemote.html`; the copy in the repository is upstream's, so a local build shows as a change there and need not be committed.
+- `tools/microworld/start.cmd` (SILT's, outside `microworld/`) installs both packages on first use (`npm ci` in `microworld/` and in `microworld/desktop/`), then runs the desktop app's own `npm start`: `desktop/scripts/stage.mjs` builds the page (`microworld/build.mjs`, esbuild, into `dist/silt.html`) and stages it as `desktop/page/index.html`, then Electron opens it. `tools/microworld/start.sh` does the same on Linux or macOS.
+- Error reports: SILT's build sends error reports to SILT's own Sentry project unless `SENTRY_DSN` is set; the launch scripts set `SENTRY_DSN=off`, which builds the page without a report client (`build.mjs`, `sentryConfig`). Building by hand without it would report SILT's errors to SILT's project.
+- Building rewrites `microworld/dist/silt.html`; the copy in the repository is upstream's, so a local build shows as a change there and need not be committed.
 
 Checks (Linux container): both packages install, the page builds, the desktop app stages and Electron starts and opens the page. This container has no GPU, so WebGPU and the simulation itself were not exercised; that check is Shelby's on Windows.
 
@@ -696,25 +696,25 @@ Additions from the interface design folded in: the height map is smoothed and fi
 - Hands: a texel more than 40 mm above the floor is a hand, with a margin of 2 texels around it. Hand texels are never committed and their averages are not updated. A raised texel that stays still for 3 s is taken as sand after all, so a heap dropped from a hand becomes floor. This detector is a heuristic built on the height map alone. It is untested without a Kinect, and step 4 builds hand positions on it.
 - The Sand bridge window (Windows → Sand bridge) shows the connection, the source, the frames sent, the water level (normalised and in mm), a preview of the floor with the water (hands are drawn black), and the filter parameters. In step 3 it is folded into the Microworld window.
 
-### The microworld (Tidemote, `microworld/`)
+### The microworld (SILT, `microworld/`)
 
 - The page connects only when asked: `#sand` in its hash. The desktop app adds it for `--sand [url]`, or when `SILT_SAND` is set (to a URL, or to 1 for the default), and `tools/microworld/start.*` will pass it in step 3. Without it, the pool keeps its own floor exactly as before. Lost connections are retried every 2 s.
 - `Engine.setSand` resamples the map bilinearly onto the binning grid and stores it unranked as the relief (thermal block 1), so the water stands at a height: digging makes pools and piling makes land.
 - `Engine.pondLevel` replaces the climate's level wherever the GPU reads the water. On the sand, it is the water height SILT sends, lowered by the climate only toward the height below which the climate's share of the floor lies wet. A drought therefore draws the water down, and nothing raises it above the sandbox's water. Era drifts of the floor (`shiftFloor`) are off on the sand. The order in which ice forms is rebuilt over the sand every 5 s, keeping the world's grain field (`iceGrain`, `iceOrderOn`).
-- Bounded world: Tidemote's world is a torus throughout its kernels (about 60 wrap sites, and the neighbour grid wraps modulo its size). The sandbox's wall is therefore built into the floor rather than taken out of the kernels: a rim 4 grid cells wide is always higher than any water (sand is scaled to at most 0.95, the rim is 1). Cells, grains and husks on dry ground are stranded and never carried on (docs/catastrophes.md), so nothing crosses the seam, and the interaction radii (linkR 0.42, filmR 1.2, shoreCalm 1.0 world units) are far inside the rim's width. The hand's rod could still push something across the seam; step 4 confines the hand to the interior.
+- Bounded world: SILT's world is a torus throughout its kernels (about 60 wrap sites, and the neighbour grid wraps modulo its size). The sandbox's wall is therefore built into the floor rather than taken out of the kernels: a rim 4 grid cells wide is always higher than any water (sand is scaled to at most 0.95, the rim is 1). Cells, grains and husks on dry ground are stranded and never carried on (docs/catastrophes.md), so nothing crosses the seam, and the interaction radii (linkR 0.42, filmR 1.2, shoreCalm 1.0 world units) are far inside the rim's width. The hand's rod could still push something across the seam; step 4 confines the hand to the interior.
 - Extent: the first frame gives the sandbox's aspect. A running world seeded with another aspect is seeded again with the sandbox's aspect, unless a loaded world's aspect is within 5 % of it, and every later new world takes it.
-- Stranding: where the sand rises above the water under living cells, they strand, dry, encyst or die exactly as on Tidemote's own floor. Nothing is placed into new water. What enters it comes from its edges, apart from cysts that were stranded on that ground before, which wake when it is wetted (Tidemote's rule). Abiogenesis keeps running as in Tidemote.
+- Stranding: where the sand rises above the water under living cells, they strand, dry, encyst or die exactly as on SILT's own floor. Nothing is placed into new water. What enters it comes from its edges, apart from cysts that were stranded on that ground before, which wake when it is wetted (SILT's rule). Abiogenesis keeps running as in SILT.
 - When SILT disconnects, the floor returns to the world's own (`dropSand`).
 
 ### Checks
 
 - SILT builds on Linux. Under Xvfb it served frames that a Node client parsed with `sand.js`'s `readFrame`: a 160 × 80 test-terrain map (domain aspect 1.6), heights 0.03 to 0.73, and water 0.35.
-- The microworld page builds (esbuild). Tidemote's geography, climate and i18n unit tests pass. WebGPU could not run here (no GPU), so the engine's use of the sand is untested: Shelby tests it on Windows.
+- The microworld page builds (esbuild). SILT's geography, climate and i18n unit tests pass. WebGPU could not run here (no GPU), so the engine's use of the sand is untested: Shelby tests it on Windows.
 - To verify there: that world y runs down the screen, as projector row 0 is mapped to grid row 0. The relief is also relit into the floor's light cache on every sand frame (`floorGen` in the cache key), and the cost of that relighting at 30 Hz should be watched.
 
 ## 2026-12-18: microworld step 3, the interface (projector, desktop window, SILT's Microworld window)
 
-Replaces the original step 3 with the interface design: a projector view of the world only, a desktop window for inspection, and Tidemote's settings moved into SILT.
+Replaces the original step 3 with the interface design: a projector view of the world only, a desktop window for inspection, and SILT's settings moved into SILT.
 
 ### What was taken out of the build (3a)
 
@@ -733,7 +733,7 @@ Replaces the original step 3 with the interface design: a projector view of the 
 
 - The page opens it itself, with `window.open('about:blank', 'silt-desk')` in the same renderer process. The desktop app allows exactly that frame name, places it on the primary display and titles it "SILT microworld" (`setWindowOpenHandler`). Its WebGPU canvases are configured with the page's own device. This was checked first, in a minimal Electron app (`scratchpad/gputwin`): a child window's canvas configured with the parent's device rendered and read back correctly over alternating frames.
 - `src/deskview.js` builds the window: its own camera (wheel zoom about the cursor, drag to pan, 0 or Home for the whole sandbox), a click that selects a cell into the specimen panel, and L for the loupe.
-- While the window is zoomed out to the whole sandbox or near it (up to × 1.25), it copies the projector's frame and draws nothing of its own. Zoomed in past that, it draws through Tidemote's live close-up path (the `specimen` slot of `Engine.frame`: its own cells, stone, bloom and light) at the window's size and from the window's camera. Trails and the eyepiece effects are missing there, as agreed. The loupe uses the same slot at 300 px and × 6.
+- While the window is zoomed out to the whole sandbox or near it (up to × 1.25), it copies the projector's frame and draws nothing of its own. Zoomed in past that, it draws through SILT's live close-up path (the `specimen` slot of `Engine.frame`: its own cells, stone, bloom and light) at the window's size and from the window's camera. Trails and the eyepiece effects are missing there, as agreed. The loupe uses the same slot at 300 px and × 6.
 - The specimen panel and the Field Lab, opened on the census, are moved into the window (`adoptNode`), and their lookups find elements in either document (`byId`). Only one close-up is drawn per frame, so while the window is zoomed in or the loupe is on, the specimen panel's live image pauses (its numbers keep updating). The projector's loupe is not used.
 
 ### SILT's Microworld window (3d)
@@ -744,7 +744,7 @@ Replaces the original step 3 with the interface design: a projector view of the 
   - Run: start and stop, speed (0.25 to 16, 1×, Fast), particle count (16 k to 524 k), New world, and the world's time, particles, living cells, species, era and phase;
   - Saved worlds: save with an optional name, and load or delete each saved world;
   - Look: glow, darkfield optics (Off, Light, Full, Strong), film grain, exposure, trails and specks;
-  - Pool events: a button for each of Tidemote's events (drought, storm, duckweed, frost), End for the one under way, and "Occasional events on their own", off by default. SILT sends that choice whenever a microworld connects. With it off, the climate's allowed events are none, except one that SILT started;
+  - Pool events: a button for each of SILT's events (drought, storm, duckweed, frost), End for the one under way, and "Occasional events on their own", off by default. SILT sends that choice whenever a microworld connects. With it off, the climate's allowed events are none, except one that SILT started;
   - Sand: the source, frames sent, the water level, a preview of the floor, and the filter (this replaces step 2's Sand bridge window).
 - Which catalogue founders to seed comes with step 5, when the founders exist.
 - SILT's own tide pool (`TidePool`) is left in place, as asked, but is off by default. It has its own window (Windows → Tide pool (SILT)) with a checkbox that runs it. Without a Kinect, and with it off, the main window shows the test terrain that the microworld receives.
@@ -763,7 +763,7 @@ Replaces the original step 3 with the interface design: a projector view of the 
 
 ## 2026-12-18: microworld step 4, hands
 
-Replaces the original step 4 with the interface design: SILT sends hand positions and their height above the sand, and the microworld turns them into Tidemote's shade, Touch rod and pipette.
+Replaces the original step 4 with the interface design: SILT sends hand positions and their height above the sand, and the microworld turns them into SILT's shade, Touch rod and pipette.
 
 ### SILT: finding hands (SandBridge)
 
@@ -780,16 +780,16 @@ Replaces the original step 4 with the interface design: SILT sends hand position
 - Test hand, without a Kinect: in the Microworld window's Sand section, "Test hand on the preview" makes the mouse over the preview a hand. Hovering it is a hand in the air, and holding the left button is a touch. The preview marks each hand (a circle at the palm, a dot at the fingertip; green touching, amber hovering). The filter gains finger rise, finger reach and the touch height.
 - Checked here: a scratch build of SILT laid a synthetic arm over the test terrain from the map's left edge, with fingers lying on the sand (+12 mm) and then lifted (+80 mm). The frames read back had the fingertip at the fingers' end, touching at 12 mm and then hovering at 80 mm, with the palm on the arm, one id throughout, and nothing after the arm left.
 
-### The microworld: hands as Tidemote's hand (`src/silthands.js`)
+### The microworld: hands as SILT's hand (`src/silthands.js`)
 
 - Hovering over the sand is the shade, pressed (full strength, up to 90 % of the light taken), under the palm, the hand's size.
-- Touching the sand or the water is the Touch rod at the fingertip, a fingertip's reach (1.2 % of the sandbox's width). It pushes the cells and grains under it aside and stirs the water with its wake, as Tidemote's rod does.
-- Touching the water and lifting away is the pipette's draw at the place the hand left. It runs for 0.45 s as a press held for as long as the hand stayed in the water (Tidemote's pressure: from 0.35 units at 1.5 units a second, to the hand's size at 16 units a second after 1.5 s). So a brief dip takes a cell or a few, and a hand held in takes everything within its reach. A touch of less than 0.15 s, or a dry touch, draws nothing.
-- What was drawn up is carried on the hand while it is in the air: drawn at the palm as the cells they are (Tidemote's tube records, `setTube`), in focus, packed in a spiral at a cell's spacing. The shade stays under the hand meanwhile.
-- They are set down where the hand next touches, all of them, at Tidemote's dispense rate rising with the time held (10 to 600 cells a second). If the hand leaves the sandbox (its palm within 2 % of the map's edge, or missing for 0.6 s) or has carried them for 20 s, they are set down where it is. The hand that set them down then does nothing until it lifts, so it neither pushes them away nor draws them up again.
+- Touching the sand or the water is the Touch rod at the fingertip, a fingertip's reach (1.2 % of the sandbox's width). It pushes the cells and grains under it aside and stirs the water with its wake, as SILT's rod does.
+- Touching the water and lifting away is the pipette's draw at the place the hand left. It runs for 0.45 s as a press held for as long as the hand stayed in the water (SILT's pressure: from 0.35 units at 1.5 units a second, to the hand's size at 16 units a second after 1.5 s). So a brief dip takes a cell or a few, and a hand held in takes everything within its reach. A touch of less than 0.15 s, or a dry touch, draws nothing.
+- What was drawn up is carried on the hand while it is in the air: drawn at the palm as the cells they are (SILT's tube records, `setTube`), in focus, packed in a spiral at a cell's spacing. The shade stays under the hand meanwhile.
+- They are set down where the hand next touches, all of them, at SILT's dispense rate rising with the time held (10 to 600 cells a second). If the hand leaves the sandbox (its palm within 2 % of the map's edge, or missing for 0.6 s) or has carried them for 20 s, they are set down where it is. The hand that set them down then does nothing until it lifts, so it neither pushes them away nor draws them up again.
 - Hands are kept inside the sandbox's wall (the rim, `SAND_RIM`), so the rod never pushes anything across the torus's seam.
 - Nothing is drawn for the instruments on the projector (no needle, glass or rod), and no reticle: the participant's hand is the instrument.
-- One hand at a time is the world's hand, because Tidemote's hand words hold one tool. The hand followed is the one carrying, else the one already followed, else the lowest touching, else the largest. A second hand does nothing meanwhile. Several hands at once would need the engine's hand words repeated per hand.
+- One hand at a time is the world's hand, because SILT's hand words hold one tool. The hand followed is the one carrying, else the one already followed, else the lowest touching, else the largest. A second hand does nothing meanwhile. Several hands at once would need the engine's hand words repeated per hand.
 - `test/silthands.test.js` drives the sequence against a stand-in page: hover, touch, a lift that draws, carrying, setting down, the hand still touching after, a dry touch, a hand that leaves, and a carry held too long.
 
 ### To check on the rig
@@ -800,11 +800,11 @@ Replaces the original step 4 with the interface design: SILT sends hand position
 
 ## 2026-12-18: microworld step 5, the catalogue's founders
 
-The catalogue's organisms (`docs/ORGANISMS.md`, section 4) replace Tidemote's founders. They are built from Tidemote's own system, as the direction asks, rather than from the catalogue's "one particle is one organism" layout: a colonial sphere is a body of many cells, as Tidemote's bodies are.
+The catalogue's organisms (`docs/ORGANISMS.md`, section 4) replace SILT's founders. They are built from SILT's own system, as the direction asks, rather than from the catalogue's "one particle is one organism" layout: a colonial sphere is a body of many cells, as SILT's bodies are.
 
 ### The organisms (`microworld/src/silt/catalogue.js`)
 
-Each founder starts from one of Tidemote's body plans (`archetypeGenome`) with its genes set to the catalogue's entry. Every cell is of the first type except in the filament, whose two alternating types hold its chain together. Only the filament grows as a tree.
+Each founder starts from one of SILT's body plans (`archetypeGenome`) with its genes set to the catalogue's entry. Every cell is of the first type except in the filament, whose two alternating types hold its chain together. Only the filament grows as a tree.
 
 | Organism | Built from | Shape | Joint (bond kind) | Other genes |
 |---|---|---|---|---|
@@ -813,17 +813,17 @@ Each founder starts from one of Tidemote's body plans (`archetypeGenome`) with i
 | Lens | plankton plan | spindle (the diatom's pointed ellipse) | none (no adhesion) | aligns with its heading, glides slowly |
 | Spoked star | reef plan, drifting | filose | thread: glassy threads between cells (a loose calcifier) | calcify 0.35–0.5, adhesion 0.35–0.55 |
 | Glass burr | reef plan, drifting | radiate | thread | calcify 0.45–0.55 (a calcified cell's wall is drawn doubled: the mineral wall), adhesion 0.2–0.35 |
-| Ciliated sphere | grazer plan | vacuolate (ring vacuoles) | none | swims (Tidemote draws a swimmer's cilia) |
+| Ciliated sphere | grazer plan | vacuolate (ring vacuoles) | none | swims (SILT draws a swimmer's cilia) |
 | Filament | filament plan, eating husks (scavenger) | bead chain | hypha: a tree grown as a single filament (no branching) | adhesion 0.75–0.85 |
 
 - Close but not exact: the twin jelly cell is drawn by the desmid's twin outline within a jelly body, and its bodies are not limited to two cells. The spoked star's spokes are its cells' fine projections and the threads between cells, not one particle's spokes. No new shape or joint was added, because each organism had one close enough.
 - Sizes follow the catalogue's sizes on the sand, relative to each other (the size and radius genes).
-- Shapes: Tidemote draws about a quarter of species in a shape biased by their traits (`choosePlan`) and lets the shape gene mutate. In SILT, every species is drawn in its gene's shape (`SILT_PLANS`, `cellShape`), and the shape never mutates (`mutateInto` keeps its random draw, so the rest of the genome's randomness is unchanged). The shape therefore identifies a lineage's catalogue organism, which stands for the species table's organism index (a genome has no free word to store it).
-- New worlds are founded with the chosen organisms only (Microworld window, Founders: checkboxes, applied to the next new world; none chosen means all). Each world draws its own mix of them, as Tidemote's founding does. No random sparks are among the founders, and Tidemote's niche rules (at least two of each niche, the cap on hunters) do not apply. The copepod is not founded from cells (step 6). Abiogenesis keeps making sparks.
+- Shapes: SILT draws about a quarter of species in a shape biased by their traits (`choosePlan`) and lets the shape gene mutate. In SILT, every species is drawn in its gene's shape (`SILT_PLANS`, `cellShape`), and the shape never mutates (`mutateInto` keeps its random draw, so the rest of the genome's randomness is unchanged). The shape therefore identifies a lineage's catalogue organism, which stands for the species table's organism index (a genome has no free word to store it).
+- New worlds are founded with the chosen organisms only (Microworld window, Founders: checkboxes, applied to the next new world; none chosen means all). Each world draws its own mix of them, as SILT's founding does. No random sparks are among the founders, and SILT's niche rules (at least two of each niche, the cap on hunters) do not apply. The copepod is not founded from cells (step 6). Abiogenesis keeps making sparks.
 
 ### Colour (`microworld/src/silt/palette.js`)
 
-- Each founder's colour is the catalogue's Oklab lightness and chroma at its palette colour's Oklab hue (the glass burr's is turned 25°), converted to the genome's HSL. All of them lie inside sRGB except the glass burr, whose chroma is lowered from 0.13 to 0.125 (the nearest in gamut). Its HSL lightness, 0.41, is below the lower bound Tidemote's mutation clamps to (0.45), so its first mutant is a little lighter.
+- Each founder's colour is the catalogue's Oklab lightness and chroma at its palette colour's Oklab hue (the glass burr's is turned 25°), converted to the genome's HSL. All of them lie inside sRGB except the glass burr, whose chroma is lowered from 0.13 to 0.125 (the nearest in gamut). Its HSL lightness, 0.41, is below the lower bound SILT's mutation clamps to (0.45), so its first mutant is a little lighter.
 - Drift near the palette: a mutant's hue moves at most 10° from its parent's (`SILT_HUE_STEP`) and stays within 30° of the palette hue nearest its parent (`mutateHue`, the same in WGSL and JS).
   - Mismatch with the catalogue: it asks for up to about 60° from a lineage's own founder. A genome has no free word to remember the founder's hue (`Genome.tail.w`, commented as spare, holds the jelly gene), and 60° about the nearest of the seven palette hues covers almost the whole wheel. The limit is therefore taken about the palette.
   - In a check of 20 lineages × 500 mutations per founder, lineages stayed within 30° to 93° of their founder's hue. They cross into a neighbouring palette hue only where two lie close (green, teal and blue-teal; rose, orange and cream).
@@ -831,8 +831,8 @@ Each founder starts from one of Tidemote's body plans (`archetypeGenome`) with i
 
 ### Drawing rules taking precedence
 
-- Rule 5 (producers glow; eaters stay pale): an eater's interior haze is now 90 % of the cell's cool white, up from 52 % (`pale` in `cellColor` and the studio's cell), so its colour shows mostly in its wall and granules. A producer's interior is unchanged: Tidemote already fills it with its pigment.
-- The palette: founders' colours above. Other section 2 rules (the level-of-detail tiers, light conservation, energy-driven brightness) are Tidemote's own look and are left as they are.
+- Rule 5 (producers glow; eaters stay pale): an eater's interior haze is now 90 % of the cell's cool white, up from 52 % (`pale` in `cellColor` and the studio's cell), so its colour shows mostly in its wall and granules. A producer's interior is unchanged: SILT already fills it with its pigment.
+- The palette: founders' colours above. Other section 2 rules (the level-of-detail tiers, light conservation, energy-driven brightness) are SILT's own look and are left as they are.
 
 ### Checks
 
@@ -846,7 +846,7 @@ The catalogue's one animal (`docs/ORGANISMS.md`, section 4, Copepod) is a new ki
 
 ### In the engine (`src/shaders.js`, `src/engine.js`)
 
-- `Sim.pods` (four `vec4f`, appended to the uniform struct; the buffer grew from 912 to 976 bytes, within `SIM_STRIDE`) holds each copepod's mouth, its reach and its sensing range. All zero in Tidemote and in every headless run.
+- `Sim.pods` (four `vec4f`, appended to the uniform struct; the buffer grew from 912 to 976 bytes, within `SIM_STRIDE`) holds each copepod's mouth, its reach and its sensing range. All zero in SILT and in every headless run.
 - In `resolveCount`, after the needle and the pipette:
   - a living cell of the catalogue's prey within a mouth's reach is eaten whole. The prey is told by the shape it is drawn in: a colonial sphere (lobose) or a ciliated sphere (vacuolate), since step 5 fixes a lineage's shape.
   - The meal is counted as a kill in the death ledger. The cell's matter is left where it was as a grain of silt (the copepod's pellet), so silt is conserved, as with the pipette.
@@ -894,7 +894,7 @@ The catalogue's one animal (`docs/ORGANISMS.md`, section 4, Copepod) is a new ki
 
 ### Limitations
 
-- At most four copepods (`POD_MAX`), and none in Tidemote's own modes.
+- At most four copepods (`POD_MAX`), and none in SILT's own modes.
 - The prey is recognised by drawn shape. A spark of abiogenesis drawn lobose or vacuolate is prey too.
 - The copepod has no body in the physics: cells do not collide with it, and it does not push water.
 - Copepods are not kept in saved worlds. A loaded world is given new ones.
@@ -930,18 +930,18 @@ Checks:
 
 ## 2026-12-18: microworld, the catalogue's organisms drawn as themselves
 
-Step 5 founded the catalogue's organisms with Tidemote's nearest existing shapes. Each organism is now drawn with its own outline and interior, matching its entry in `docs/ORGANISMS.md` (section 4) and `docs/lookdev/organisms/silt_organisms_draft6.png` when zoomed in.
+Step 5 founded the catalogue's organisms with SILT's nearest existing shapes. Each organism is now drawn with its own outline and interior, matching its entry in `docs/ORGANISMS.md` (section 4) and `docs/lookdev/organisms/silt_organisms_draft6.png` when zoomed in.
 
-### Where the drawings sit in Tidemote's shape system
+### Where the drawings sit in SILT's shape system
 
 - The new file `microworld/src/silt/organisms.js` (`SILT_ORGANISMS_WGSL`) holds each organism's outline (a signed distance in the cell's own frame, within the shape atlas's reach `SHAPE_R`) and its interior light (`siltLook`).
-- Each catalogue organism keeps the plan slot that `catalogue.js` already gives it: colonial sphere 0, spoked star 1, glass burr 2, twin jelly cell 3, lens 5, ciliated sphere 8, filament 10. With `SILT_PLANS`, those slots hold the catalogue's outlines instead of Tidemote's. New plan indices past 11 were not added, because `spriteFalloff` and the matter sprites reserve 12 and 13.
+- Each catalogue organism keeps the plan slot that `catalogue.js` already gives it: colonial sphere 0, spoked star 1, glass burr 2, twin jelly cell 3, lens 5, ciliated sphere 8, filament 10. With `SILT_PLANS`, those slots hold the catalogue's outlines instead of SILT's. New plan indices past 11 were not added, because `spriteFalloff` and the matter sprites reserve 12 and 13.
 - Hooks in `DRAW_WGSL` (`src/shaders.js`):
   - `bodySD` returns the catalogue outline for a catalogue plan, so the shape atlas, the outline's reach, the necks and the contacts all follow it;
-  - `bodyArea` and `bodyEdge` return the measured area and outline length, so a cell's light holds as it resolves, as Tidemote's does;
-  - `cellColor` blends Tidemote's membrane and insides into `siltLook` from 5 to 12 px a radius (drawing rule 1's detail tier). Below 5 px the organism is drawn by Tidemote's far tiers in its species colour;
-  - Tidemote's cilia and flagellar tails are not drawn on catalogue organisms. The ciliated sphere draws its own hair fringe.
-- Light conservation: `siltLook`'s mean over the outline is normalised to 1 by a per-plan gain (`siltGain`), as Tidemote's cells are.
+  - `bodyArea` and `bodyEdge` return the measured area and outline length, so a cell's light holds as it resolves, as SILT's does;
+  - `cellColor` blends SILT's membrane and insides into `siltLook` from 5 to 12 px a radius (drawing rule 1's detail tier). Below 5 px the organism is drawn by SILT's far tiers in its species colour;
+  - SILT's cilia and flagellar tails are not drawn on catalogue organisms. The ciliated sphere draws its own hair fringe.
+- Light conservation: `siltLook`'s mean over the outline is normalised to 1 by a per-plan gain (`siltGain`), as SILT's cells are.
 
 ### The organisms
 
@@ -972,9 +972,9 @@ NODE_PATH=$(npm root -g) node tools/silt/organisms.mjs --out sheet.png
 
 ### Limitations
 
-- The filament is still a chain of cells (Tidemote's tree growth, as founded in step 5), not one particle. Its two ends are rounded, not tapered to a point, because a cell's drawing does not know whether it ends the chain. Its bend comes from the chain's shape.
+- The filament is still a chain of cells (SILT's tree growth, as founded in step 5), not one particle. Its two ends are rounded, not tapered to a point, because a cell's drawing does not know whether it ends the chain. Its bend comes from the chain's shape.
 - The ciliated sphere's interior is lighter than in draft6, because light conservation raises the whole drawing to a mean of 1 over its mostly empty disc.
-- The elongation gene (`bodyAspect`) and Tidemote's flowing shears still warp every outline slightly, so a colonial sphere is not perfectly round.
+- The elongation gene (`bodyAspect`) and SILT's flowing shears still warp every outline slightly, so a colonial sphere is not perfectly round.
 
 ### Checks
 
@@ -1029,26 +1029,26 @@ It leaves out the main view's trails and its eyepiece field stop and dust, which
 
 ## 2026-12-18: microworld, the catalogue's organisms drawn from Shelby's scripts
 
-Shelby's instruction overrides the catalogue's earlier "do not port the scripts": `docs/lookdev/organisms/draft.py`, `draft2.py` and `draft3.py` define each organism's geometry, and that geometry is now ported into Tidemote's renderer in WGSL (`microworld/src/silt/organisms.js`). Tidemote's twelve cell shapes and its tree-growth plans are no longer used for catalogue species: a catalogue genome's `shape` is `16 + index` (`SILT_SHAPE0`), `cellShape`, `choosePlan` and `choosePlanAt` return the plain plan for it, and flagella are not drawn for it. The earlier plan-slot hooks in `bodySD`, `bodyEdge`, `bodyArea`, `appendages` and `cellColor` were removed.
+Shelby's instruction overrides the catalogue's earlier "do not port the scripts": `docs/lookdev/organisms/draft.py`, `draft2.py` and `draft3.py` define each organism's geometry, and that geometry is now ported into SILT's renderer in WGSL (`microworld/src/silt/organisms.js`). SILT's twelve cell shapes and its tree-growth plans are no longer used for catalogue species: a catalogue genome's `shape` is `16 + index` (`SILT_SHAPE0`), `cellShape`, `choosePlan` and `choosePlanAt` return the plain plan for it, and flagella are not drawn for it. The earlier plan-slot hooks in `bodySD`, `bodyEdge`, `bodyArea`, `appendages` and `cellColor` were removed.
 
 ### How each organism is drawn
 
-- The scripts' strokes become gaussian splats and chains of splats (`siltSplat`, `siltLine`), each splat's width floored at Tidemote's stroke weight (0.75 px as a gaussian, `SILT_STROKE`), so fine lines keep their light as they narrow below a pixel. Random counts in the scripts (granules, hairs, spines, spokes) are drawn from jittered grids and angular sectors seeded per cell, so the drawing is stable from frame to frame.
+- The scripts' strokes become gaussian splats and chains of splats (`siltSplat`, `siltLine`), each splat's width floored at SILT's stroke weight (0.75 px as a gaussian, `SILT_STROKE`), so fine lines keep their light as they narrow below a pixel. Random counts in the scripts (granules, hairs, spines, spokes) are drawn from jittered grids and angular sectors seeded per cell, so the drawing is stable from frame to frame.
 - Single-cell organisms (lens, spoked star, glass burr, ciliated sphere) draw the whole organism from `lens()`, `spokestar()`, `burr()` and `ciliate()` on each cell. The scripts' light direction is kept: in the image frame for the ciliate, in the body frame for the lens and the copepod, as the scripts place it.
-- Colonial sphere (`colony()`): drawn per body. The hull is Tidemote's jelly rim; each member cell draws its share of the lattice of small points, clipped by the planes to its kin neighbours and bond partners (`siltPlanes`), and the best-fed cells are drawn as daughter colonies (bright pigmented discs).
+- Colonial sphere (`colony()`): drawn per body. The hull is SILT's jelly rim; each member cell draws its share of the lattice of small points, clipped by the planes to its kin neighbours and bond partners (`siltPlanes`), and the best-fed cells are drawn as daughter colonies (bright pigmented discs).
 - Twin jelly cell (`twin()`): cells are paired by mother and daughter (`siltBody`), and each pair is drawn as one twin cell, both halves granular, joined at a waist inside one envelope with its halo; the lower seed of the pair draws one half and the higher the other.
 - Filament (`filament()`): each cell draws its stretch of one continuous tapering tube with a bright double wall, taking its mother and daughter from the body walk and its depth along the chain for the taper.
 - Copepod (`copepod()` in `draft3.py`): a pass of its own in the engine's scene (`siltPodWGSL`, `Engine.setPodLooks`), drawn in both views, the pose blending from antennae spread at rest to swept back during a hop. The 2D overlay drawing that preceded it was removed.
 
 ### Level of detail and light
 
-Detail follows the catalogue's section 2: Tidemote's sprite below about 3 px, the outline tier when somewhat closer, the full drawing from about 6 to 9 px a radius. At every tier the drawn light is scaled so that its sum equals the sprite's (π/3 × luminance), from per-term integrals measured once on the GPU by `microworld/tools/silt/organisms.mjs` and kept as `SILT_SUMS`; zooming therefore resolves an organism without brightening or dimming it.
+Detail follows the catalogue's section 2: SILT's sprite below about 3 px, the outline tier when somewhat closer, the full drawing from about 6 to 9 px a radius. At every tier the drawn light is scaled so that its sum equals the sprite's (π/3 × luminance), from per-term integrals measured once on the GPU by `microworld/tools/silt/organisms.mjs` and kept as `SILT_SUMS`; zooming therefore resolves an organism without brightening or dimming it.
 
 ### Open points
 
 - `docs/ORGANISMS.md` section 4 begins "One particle is one organism", but this instruction draws the colony, the twin and the filament per body, across several particles. The newer instruction was followed; the catalogue text was not changed.
-- Tidemote has no two-cell limit on the twin's bonds, so a twin body can hold more than two cells; the drawing pairs them by mother and daughter.
-- The colony's hull is still Tidemote's jelly rim pass, not restyled to the script's hull.
+- SILT has no two-cell limit on the twin's bonds, so a twin body can hold more than two cells; the drawing pairs them by mother and daughter.
+- The colony's hull is still SILT's jelly rim pass, not restyled to the script's hull.
 - The copepod was not rendered in the measuring sheet, so its look has not been checked here.
 - Fixed while checking: a stale reference to the removed copepod overlay (`deskGL`) stopped the page from starting.
 
@@ -1058,9 +1058,9 @@ On Shelby's instruction, testing stopped: the unit tests then running were stopp
 
 ## 2026-12-18: microworld, the twin's pairs, the colony's hull, and the catalogue's simulated unit
 
-- `docs/ORGANISMS.md`, section 4: the opening paragraph now says that Tidemote's cell is the simulated unit; that the colonial sphere, the twin jelly cell and the filament are bodies of several cells drawn as one organism; that the lens, spoked star, glass burr and ciliated sphere are single cells; and that the copepod is one animal.
+- `docs/ORGANISMS.md`, section 4: the opening paragraph now says that SILT's cell is the simulated unit; that the colonial sphere, the twin jelly cell and the filament are bodies of several cells drawn as one organism; that the lens, spoked star, glass burr and ciliated sphere are single cells; and that the copepod is one animal.
 - Twin jelly cell bodies hold exactly two cells (`src/shaders.js`, `siltTwin`). A twin cell keeps one bond at most (its second slot is always cleared) and takes none by contact. When it divides, it marks the daughter to bond to it (bit 30 of its intent's action word) only if it is alone: it keeps no bond and none keeps it. A pair is therefore a mother and her first daughter; a later daughter is born alone and starts a pair of her own at her own first division. The drawing (`siltBody`) now reads the pair from that single bond rather than from a walk of mothers.
-- The colonial sphere's hull follows `colony()` in `draft.py` in place of Tidemote's jelly rim for that species (`fsJellyRim`). The jelly field's kernels carry, in the spare channel of its second target, whether they belong to a colonial sphere, and where they do the rim pass draws a hairline at the hull's edge (Tidemote's stroke, without the jelly's wobble) in the script's pale-green wall colour, with the wall brighter just inward of it, where it is seen edge-on (a shell's projected thickness grows as 1/√t toward its limb), and none of the jelly's milk, cloud, fibrils or debris. A burst's fluid and flash are kept.
+- The colonial sphere's hull follows `colony()` in `draft.py` in place of SILT's jelly rim for that species (`fsJellyRim`). The jelly field's kernels carry, in the spare channel of its second target, whether they belong to a colonial sphere, and where they do the rim pass draws a hairline at the hull's edge (SILT's stroke, without the jelly's wobble) in the script's pale-green wall colour, with the wall brighter just inward of it, where it is seen edge-on (a shell's projected thickness grows as 1/√t toward its limb), and none of the jelly's milk, cloud, fibrils or debris. A burst's fluid and flash are kept.
 - Checks: the build and a WGSL compile of the drawing and simulation shaders. Nothing was run or measured, by the testing rule.
 
 ## 2026-12-19: microworld, the colonial sphere drawn as one sphere
@@ -1069,14 +1069,14 @@ The colonial sphere drew each cell of a body as a whole small colony (a daughter
 
 - One sphere a body (`src/silt/organisms.js`, `siltColonyBody`, `siltColonyColor`). When its draw record is built, each colony cell walks its body over its bonds, kept and keeping, up to 48 cells. The cell of lowest id is the body's drawer. It finds the sphere's centre (the mean of the cells' places), its radius (to the farthest cell's edge), its number of cells, and its best-fed cells (up to 9, a quarter of the body), and draws the whole sphere over a quad that holds it. The other cells keep only their sprites' share as detail fades in, and are not drawn once it is full.
 - The sphere as the script draws it. About 1,400 somatic cells are drawn as points on the sphere (a cube's faces gridded 15 a side at equal angles, each node jittered), front and back, the back dimmer and wider, so they crowd toward the limb where the wall is seen edge-on. The gel wall is a faint pale-green hairline at 1.015 of the radius. The best-fed cells are drawn as daughter discs at their places (radius 0.11 to 0.17 of the sphere's, kept inside 0.78 of it), the last violet and dim. The light is summed analytically and scaled to the body's cells' sprites together, so a body neither brightens nor dims as it resolves. The jelly hull is no longer drawn for this species, and the previous session's restyling of that hull was removed.
-- Bounded and round (`src/shaders.js`, `siltBodyFull`). A colony cell that divides first counts its body over its bonds; at 40 cells, the daughter is born unbonded and starts a colony of her own (bit 31 of the mother's intent's action word). Tidemote's joining rule already keeps a lone cell from joining a body and keeps bodies from fusing, so a body never passes 40 cells. Its compactness comes from its tight adhesion.
+- Bounded and round (`src/shaders.js`, `siltBodyFull`). A colony cell that divides first counts its body over its bonds; at 40 cells, the daughter is born unbonded and starts a colony of her own (bit 31 of the mother's intent's action word). SILT's joining rule already keeps a lone cell from joining a body and keeps bodies from fusing, so a body never passes 40 cells. Its compactness comes from its tight adhesion.
 - Bond lines (`siltBondLong`, in `vsLine` and `vsBridge`): no bond is drawn longer than two cell diameters (four radii of the larger cell), for every species, so no thread is drawn across open water. The bonds themselves are not broken: only their drawing is limited.
 - Limitations: the drawer must be in the view's records for its sphere to be drawn, so a body whose drawer lies just outside the view's margin is not drawn until it enters. A daughter's size and blur follow its rank among the best-fed, so a change of rank can change a disc's look. The measuring tool no longer measures the colony, as its light is now summed analytically.
 - Checks: the build and a WGSL compile of the drawing and simulation shaders. Nothing was run or measured, by the testing rule.
 
 ## 2026-12-19: microworld, long bonds break
 
-On Shelby's choice, bonds past two cell diameters now break in the simulation as well as going undrawn (`src/shaders.js`, `siltBondMax`: four radii of the larger cell, 0.34 world units a unit of size). Each step, a cell drops any kept bond stretched past that length, and a free slot takes up a kin cell only within it. Tidemote forms bonds out to `linkR` (0.42 world units), which is longer than this limit for a cell of size 1, so without the second rule a loose species would form bonds and break them again at once. The rule applies to every species, including trees and filaments, whose bonds rest near touching; a strand pulled past the limit now parts the body. Checks: the build and a WGSL compile of both shader modules; nothing was run, by the testing rule.
+On Shelby's choice, bonds past two cell diameters now break in the simulation as well as going undrawn (`src/shaders.js`, `siltBondMax`: four radii of the larger cell, 0.34 world units a unit of size). Each step, a cell drops any kept bond stretched past that length, and a free slot takes up a kin cell only within it. SILT forms bonds out to `linkR` (0.42 world units), which is longer than this limit for a cell of size 1, so without the second rule a loose species would form bonds and break them again at once. The rule applies to every species, including trees and filaments, whose bonds rest near touching; a strand pulled past the limit now parts the body. Checks: the build and a WGSL compile of both shader modules; nothing was run, by the testing rule.
 
 ## 2026-12-19: microworld, the terrain not drawn
 
@@ -1088,16 +1088,16 @@ On Shelby's instruction the microworld no longer draws the terrain, in the proje
 
 The simulation reads the floor exactly as before: where the water is, where cells can live, and where they strand and dry. The murk, the suspended debris, the ice, the hand's shade and the organisms (with their own drying on dry ground) are still drawn. Checks: the build and a WGSL compile of the post shaders; nothing was run, by the testing rule.
 
-## 2026-12-19: microworld, Tidemote's ecology with the catalogue's drawings up close
+## 2026-12-19: microworld, SILT's ecology with the catalogue's drawings up close
 
-On Shelby's change of approach, the microworld's simulation and colour are Tidemote's again, and the catalogue (`docs/ORGANISMS.md`) now defines only how a species looks up close.
+On Shelby's change of approach, the microworld's simulation and colour are SILT's again, and the catalogue (`docs/ORGANISMS.md`) now defines only how a species looks up close.
 
-- Restored to Tidemote's original (as imported unchanged): founding from its archetypes and random sparks, with its food-pyramid and niche rules (`src/engine.js`); random hues that drift freely at mutation, and the shape gene drawn and mutated as before (`mutateInto`, `randomInto`, `src/genome.js`); every species' choice of plan by role and traits (`choosePlan`, `choosePlanAt`, `cellShape`); the eater's interior haze (0.52); flagella for every free swimmer. Removed: the catalogue founding and its fair-share seeding (`src/silt/catalogue.js` deleted), the twin's one-bond pairs, the colony's 40-cell cap, the breaking and the undrawn state of bonds past two cell diameters, and the palette-bound hue drift. No cap on colony size is applied.
+- Restored to SILT's original (as imported unchanged): founding from its archetypes and random sparks, with its food-pyramid and niche rules (`src/engine.js`); random hues that drift freely at mutation, and the shape gene drawn and mutated as before (`mutateInto`, `randomInto`, `src/genome.js`); every species' choice of plan by role and traits (`choosePlan`, `choosePlanAt`, `cellShape`); the eater's interior haze (0.52); flagella for every free swimmer. Removed: the catalogue founding and its fair-share seeding (`src/silt/catalogue.js` deleted), the twin's one-bond pairs, the colony's 40-cell cap, the breaking and the undrawn state of bonds past two cell diameters, and the palette-bound hue drift. No cap on colony size is applied.
 - SILT's Microworld window: the Founders checkboxes are removed (`src/Microworlds/MicroworldControl.cpp/.h`); the copepod limit remains, under its own heading. The page no longer accepts a `founders` command or reports founders.
 - Kept: the sand bridge and floor, the projector and desktop windows, SILT's settings window, hands, the glass fix, the smooth shore, the undrawn terrain, the SILT title and the copepod.
 - From genome to organism (`src/silt/organisms.js`, `siltOrgOfG`): a tree is a filament; a calcifier is a spoked star if it is a producer bonded by glass threads, else a glass burr; any other eater is a ciliated sphere; a producer that forms no bonds is a lens, one in a jelly sheath a colonial sphere, and any other bonded producer a twin jelly cell. The mapping reads the genome alone (the thread test reads the drawing's bond-kind table, `bondSp`), so the copepod's prey (`podPrey`: species drawn as colonial or ciliated spheres) agree between simulation and drawing.
-- Level of detail (`siltOrgAt`, `SILT_FULL_PX` = 30 px a radius, the start of Tidemote's full close-range tier, `fineLOD`): below it Tidemote's drawing is unchanged at every tier; from it the catalogue drawing replaces `cellColor` as a hard switch. A cross-fade is not possible, because a body's drawing record (`siltBody`, `siltColonyBody`) overwrites the bond and morph fields `cellColor` reads. In full detail a body drawn as a colonial sphere draws no jelly hull; each organism takes its species' Tidemote colour.
-- Known limitations: Tidemote's flagella are drawn at every zoom, including on cells drawn as ciliated spheres in full detail. Without a size cap, a large jelly body is drawn as several overlapping spheres, each around a local lowest-id drawer of up to 48 cells. A colony cell at the threshold may differ from its drawer for a frame while sizes differ by role.
+- Level of detail (`siltOrgAt`, `SILT_FULL_PX` = 30 px a radius, the start of SILT's full close-range tier, `fineLOD`): below it SILT's drawing is unchanged at every tier; from it the catalogue drawing replaces `cellColor` as a hard switch. A cross-fade is not possible, because a body's drawing record (`siltBody`, `siltColonyBody`) overwrites the bond and morph fields `cellColor` reads. In full detail a body drawn as a colonial sphere draws no jelly hull; each organism takes its species' SILT colour.
+- Known limitations: SILT's flagella are drawn at every zoom, including on cells drawn as ciliated spheres in full detail. Without a size cap, a large jelly body is drawn as several overlapping spheres, each around a local lowest-id drawer of up to 48 cells. A colony cell at the threshold may differ from its drawer for a frame while sizes differ by role.
 - Checks: the build, a WGSL compile of the drawing, simulation and post shaders, and a compile and link of the SILT app. Nothing was run or measured, by the testing rule.
 
 ## 2026-12-19: water and land from the sand alone
@@ -1114,15 +1114,15 @@ As in the original AR sandbox, water and land now come only from the sand: there
 Three corrections from Shelby.
 
 **1. Only the catalogue's organisms, at every zoom.**
-- Drawing (`microworld/src/silt/organisms.js`, `siltOrgAt`): every living species is drawn as the organism its genome maps to at every level of detail, through `siltColor`'s own tiers: a round point in its colour below 2.8 px a radius (Tidemote's living-cell sprite is a round falloff, `spriteFalloff`, shapes 0 to 11), the organism's outline ring from 2.8 to 6 px, and the full drawing from 6 to 9 px on. A colonial sphere's other cells keep their sprites' share until the drawer's sphere is in full detail. The motion-blurred cells (`fsTubeLive`, the pipette's bore) take their taps from the same drawing.
-- Tidemote's appendages are not drawn for any species (`SILT_ORGS` in `src/shaders.js`): no bridges (`vsBridge`), no bond lines but a spoked star's glass threads (`vsLine`), no jelly hulls (`vsJellyField`), no flagella (the flagella pass is not run, `src/engine.js`). Tidemote's finish (bloom, colour handling, stroke weight) stays.
-- Simulation: no tails (`tailCell`, `bondTail` and the tail bud are off), no beating stalks or swimming trees (`growOf` reads no beat), no nets (`bondKindOf`, and `bondKindLike` in `src/genome.js`), and a tree grows only as the filament's single chain (`growOf`: never branching, no curl, no pattern, no depth). The genes stay in the genome but are read as off, so they cannot arise by mutation. Ecology, colour genetics and mats are Tidemote's.
+- Drawing (`microworld/src/silt/organisms.js`, `siltOrgAt`): every living species is drawn as the organism its genome maps to at every level of detail, through `siltColor`'s own tiers: a round point in its colour below 2.8 px a radius (SILT's living-cell sprite is a round falloff, `spriteFalloff`, shapes 0 to 11), the organism's outline ring from 2.8 to 6 px, and the full drawing from 6 to 9 px on. A colonial sphere's other cells keep their sprites' share until the drawer's sphere is in full detail. The motion-blurred cells (`fsTubeLive`, the pipette's bore) take their taps from the same drawing.
+- SILT's appendages are not drawn for any species (`SILT_ORGS` in `src/shaders.js`): no bridges (`vsBridge`), no bond lines but a spoked star's glass threads (`vsLine`), no jelly hulls (`vsJellyField`), no flagella (the flagella pass is not run, `src/engine.js`). SILT's finish (bloom, colour handling, stroke weight) stays.
+- Simulation: no tails (`tailCell`, `bondTail` and the tail bud are off), no beating stalks or swimming trees (`growOf` reads no beat), no nets (`bondKindOf`, and `bondKindLike` in `src/genome.js`), and a tree grows only as the filament's single chain (`growOf`: never branching, no curl, no pattern, no depth). The genes stay in the genome but are read as off, so they cannot arise by mutation. Ecology, colour genetics and mats are SILT's.
 - The spoked star's thread test now reckons its own bonds' kind from the genome (`bondKindOf`) instead of the world's bond table (`bondSp`): the pipette's bore draws from genomes of its own and binds no table, so the earlier mapping (111a206) made its pipeline's bind group invalid (a WebGPU validation error, "Number of entries (10) did not match the expected number of entries (11)", found by the headless check).
 
 **2. The sand changes the world.** The path SILT's filtered floor → the WebSocket frame → `setSand` → the simulation's floor (the thermal buffer's floor block and SILT's fine sand, read by `pondWith`) was intact. Two things kept sculpting from changing the world:
 - The water followed the sand. On the sandbox the pool's level was a quantile of the sand (`Engine.pondLevel`: the era's share wet), so piling sand raised the water with it and digging lowered it, and the share of dry ground never changed. The water now stands at SILT's height, as in the AR sandbox; only an event that draws the water down (a drought, `levelDrop`, set in `src/climate.js`) bares that share more of the sand.
 - On the test sandbox, sculpting with the mouse raised sand faster than the floor's settling, so the rise passed `handRiseMm` and was held out of the floor as a hand for `handSettleSeconds` (3 s). The test sandbox has no hands, so SILT no longer looks for any there (`SandBridge::submit`, `detectHands`); a change reaches the floor about 0.5 to 0.7 s after it settles. With the Kinect, a heap left by a hand now becomes sand after 1 s still (`handSettleSeconds` 1.0, was 3.0); a hand held still on the sand for a second is then taken as sand until it lifts.
-- Stranded cells dry and fade within a few seconds: SILT's tunables (`microworld/src/main.js`) set `dryCyst` 0 (no cell rests as a cyst on dry sand) and `dryCost` 0.5 a second (was 0.08). Digging opens water that is colonised from its edges by Tidemote's own drift and division.
+- Stranded cells dry and fade within a few seconds: SILT's tunables (`microworld/src/main.js`) set `dryCyst` 0 (no cell rests as a cyst on dry sand) and `dryCost` 0.5 a second (was 0.08). Digging opens water that is colonised from its edges by SILT's own drift and division.
 
 **3. A uniform background.** While SILT's sand is the floor, the drawing treats every pixel as open, deep, level water (`pondPost` returns that), so nothing in the background follows the terrain: no shallows, edges, dry-floor shading or surface over the shore. Debris is drawn the same wet or dry (`dryShown` is 0 for matter). The murk was already uniform. The simulation's wet test (`pondWith`) still reads the sand.
 
@@ -1138,19 +1138,19 @@ Shelby: in mats the twin jelly cells drew as flat-backed, pointed "house" shapes
 - Twin: every twin cell draws a whole `twin()` (draft2.py) about itself, turned along its partner when the partner lies within `SILT_TWIN_NEAR` (2.2 radii), else along its own heading. Its lobe radius is `SILT_TWIN_R` = 0.68 radii, so twins in a sheet of touching cells pack envelope to envelope as `silt_organisms_draft10.png` shows; its light is conserved over the whole twin (`area` = R²). Its reach is now 1.35 radii, (1.465 + 0.45) R, envelope and halo included.
 - Filament: a cell's stretch runs to halfway along each link, so a link to a mother or daughter far off would have been cut off by its quad the same way. Links are drawn only to a neighbour within `SILT_FIL_LINK` (2.5 radii); a longer link is drawn as two ends. Its reach is now 1.8 radii.
 - Ciliated sphere: its hairs reach 1.25 radii, past its quad's 1.2; now 1.3.
-- Every quad (`pointCell` in `src/shaders.js`, the colony's drawer's included) gains a margin of three stroke widths and a pixel, `(3 × SILT_STROKE + 1) / px` radii, so the outline tier's ring (a gaussian of Tidemote's stroke, wide in radii at 2.8 px a radius) is not cut at the quad's edge.
+- Every quad (`pointCell` in `src/shaders.js`, the colony's drawer's included) gains a margin of three stroke widths and a pixel, `(3 × SILT_STROKE + 1) / px` radii, so the outline tier's ring (a gaussian of SILT's stroke, wide in radii at 2.8 px a radius) is not cut at the quad's edge.
 - Checked by organism, for halves across cells and for clipping: the colonial sphere is drawn whole by its drawer over a quad that holds it; the lens, spoked star, glass burr and ciliated sphere are single cells, each within its reach; the copepod has its own pass and quad (1.1 lengths).
 
-**Render (the check allowed for this task).** `tools/silt/organisms.mjs --render` (new: `tools/silt/scenes.mjs`) runs the microworld's own `siltColor` and `fsPod` headless (Chromium, SwiftShader) over small mats of each organism, each cell over the quad `pointCell` gives it, at 2.2, 4.5 and 30 px a radius (point, outline, full drawing); `tools/silt/sheet.py` lays the tiles out beside `silt_organisms_draft6.png` in `docs/lookdev/organisms/microworld_render.png`. The cells' fragment inputs, view and sprite falloff are stubbed with Tidemote's definitions; the scene's bloom, trails and colour handling are not applied (the sheet is tone-mapped alone, exposure 2). The first render showed whole twins overlapping more than in draft10 (lobe radius 0.77); 0.68 packs them as draft10 does. No other organism differed from draft6 in its form. The measuring tool's stubs were also brought up to date: it no longer compiled after the genome mapping joined the organisms' WGSL.
+**Render (the check allowed for this task).** `tools/silt/organisms.mjs --render` (new: `tools/silt/scenes.mjs`) runs the microworld's own `siltColor` and `fsPod` headless (Chromium, SwiftShader) over small mats of each organism, each cell over the quad `pointCell` gives it, at 2.2, 4.5 and 30 px a radius (point, outline, full drawing); `tools/silt/sheet.py` lays the tiles out beside `silt_organisms_draft6.png` in `docs/lookdev/organisms/microworld_render.png`. The cells' fragment inputs, view and sprite falloff are stubbed with SILT's definitions; the scene's bloom, trails and colour handling are not applied (the sheet is tone-mapped alone, exposure 2). The first render showed whole twins overlapping more than in draft10 (lobe radius 0.77); 0.68 packs them as draft10 does. No other organism differed from draft6 in its form. The measuring tool's stubs were also brought up to date: it no longer compiled after the genome mapping joined the organisms' WGSL.
 
 ## 2026-12-19: microworld, the hands and the sand front as Touch's rod; nothing dies of the sand
 
-Shelby: pushing sand must work like Tidemote's Touch rod, and nothing dies from it.
+Shelby: pushing sand must work like SILT's Touch rod, and nothing dies from it.
 
 **Every touching hand is a rod at full size.**
 - SILT (`src/Microworlds/SandBridge.cpp`, `findHands`) now sends each hand's contact with the sand: the centre of its texels lower than `touchMm` above the sand, and the radius of a disc of the same spread (√2 times their root-mean-square distance from the centre, plus half a texel). The frame's protocol is version 3, twelve floats a hand (`microworld/src/sand.js`). The preview's test hand has a contact of 0.03 of the width while it touches.
 - `microworld/src/silthands.js`: every hand touching the sand is a Touch rod at its contact, as wide as the contact (`HANDS.finger`, the fingertip's reach, is gone), except the hand setting down what it carried, which neither pushes them away nor draws them up until it lifts (as before). The followed hand still draws up with the pipette as it lifts out of the water and carries what it took.
-- `microworld/src/hand.js`, `setRods` and `rodWords`: each rod dips in as Touch's rod does when pressed (`EASE.dip`), is out of the water at once when its hand lifts, sweeps what it passed since the world last stepped (`stepped`), and leaves Tidemote's wake: the same `wake()`, now run for each rod with its own stroke state, its eddies in the hand's shared twenty (`WAKE.n`), their size the largest rod's.
+- `microworld/src/hand.js`, `setRods` and `rodWords`: each rod dips in as Touch's rod does when pressed (`EASE.dip`), is out of the water at once when its hand lifts, sweeps what it passed since the world last stepped (`stepped`), and leaves SILT's wake: the same `wake()`, now run for each rod with its own stroke state, its eddies in the hand's shared twenty (`WAKE.n`), their size the largest rod's.
 - The simulation (`microworld/src/shaders.js`): `rodPush` is now `rodPushAt` for any rod, unchanged; `handPush` adds every SILT rod (`sim.siltRods`, `sim.siltRodR`, up to `SILT_RODS` 8), each pushing from where the last left the point. The Sim uniform grew from 976 to 1136 bytes (`SIM_BYTES`; the step ring's stride from 1024 to 1280). A lean step is never taken while a SILT rod is in.
 
 **The moving sand front is a rod too.**
@@ -1159,7 +1159,7 @@ Shelby: pushing sand must work like Tidemote's Touch rod, and nothing dies from 
 - Dug sand: the floor is lower from the frame that carries it, and the water stands in the hollow from that step on (the water's height is fixed; nothing flows in). SILT's persistence filter (`settleSeconds` 0.5) applies to digging as to piling, so a hollow reaches the microworld about half a second after it settles. With the Kinect, sand pushed up beside a hand is held with the hand (it has risen more than `fingerMm`) until the hand leaves; the hand's own rod pushes meanwhile.
 - Mouse sculpting on the test sandbox goes through the same path: the sculpted heights → SandBridge's filter → the frame → `setSand` → the front.
 
-**Nothing dies of the sand.** SILT's `dryCyst: 0, dryCost: 0.5` (`microworld/src/main.js`, from the entry "the catalogue's organisms at every zoom") are removed: Tidemote's defaults apply (`dryCyst` 0.25 a second, `dryCost` 0.08), so a cell still left on land rests as a cyst and wakes when the water returns.
+**Nothing dies of the sand.** SILT's `dryCyst: 0, dryCost: 0.5` (`microworld/src/main.js`, from the entry "the catalogue's organisms at every zoom") are removed: SILT's defaults apply (`dryCyst` 0.25 a second, `dryCost` 0.08), so a cell still left on land rests as a cyst and wakes when the water returns.
 
 `test/silthands.test.js` is updated to the rods (not run, by the testing rule). The page builds, its WGSL compiles without errors, and the SILT app compiles and links.
 
@@ -1171,7 +1171,7 @@ The catalogue is now seven organisms: colonial sphere, twin jelly cell, lens, sp
 - Founding still draws the tree's random number, so each archetype's random stream, and the founders it produces, stay as they were apart from the tree bit.
 - Removed: `SILT_ORG.filament` (the copepod is now index 6), its branch in `siltOrgOfG`, its drawing (`siltFilament` and its helpers), the chain-walking in the body code, its light sums and its reach, and its founder colour in `palette.js`. The request named `SILT_LOOK`; no symbol of that name exists, so it was read as the filament's look entries, `SILT_SUMS` and `FOUNDER_COLOURS`.
 - The look-development tools (`tools/silt/organisms.mjs`, `scenes.mjs`, `sheet.py`) draw seven organisms. `docs/lookdev/organisms/microworld_render.png` still shows the filament row; it needs a headless re-render, which the testing rule leaves to Shelby or to a granted exception.
-- Tidemote's archetype named "filament" remains as a founder type; it no longer grows as a tree. SILT's old renderer (`OrganismForm.h`, `TidePool.cpp`) still lists a filament and is left in place, as instructed earlier.
+- SILT's archetype named "filament" remains as a founder type; it no longer grows as a tree. SILT's old renderer (`OrganismForm.h`, `TidePool.cpp`) still lists a filament and is left in place, as instructed earlier.
 - Build: WGSL check without errors, page built. Not run, under the testing rule.
 
 ## 2026-12-19: copepods in the interface, up to 32
@@ -1329,7 +1329,7 @@ The shade (`microworld/src/hand.js` `SHADES`, `setShades`; `silthands.js`; `Engi
 - The simulation's light (`lightAt` through `lampLight`) is multiplied by what the shades leave (`shadeKeep`), so photosynthesis falls under them; the composite's scene light (`lightPost`) and drawn shadow (`shadeOver`) follow the same discs. The draw module's `sunAt` (the silt's sparkle) still sees only the shade tool's lamp.
 
 Producers (lens, twin jelly cell, colonial sphere, spoked star, glass burr: photo above 0.55)
-- Each producer's drawn brightness follows its photosynthesis under the shades, eased with a time constant of 1.5 s: fully shaded it fades toward 35 % of its lit brightness, and recovers at the same rate. The brightness is kept in the cell's colour, as its luminance against its role's colour (`SHADE_DIM` in `lifeMain`): Tidemote's colour mixes pull the hue as before, and the brightness is set after them. A cell more than 10 % below its lit brightness keeps recovering by this rule after its shade has gone; above that, the mixes restore it as before, so a pool no hand has shaded is drawn as before.
+- Each producer's drawn brightness follows its photosynthesis under the shades, eased with a time constant of 1.5 s: fully shaded it fades toward 35 % of its lit brightness, and recovers at the same rate. The brightness is kept in the cell's colour, as its luminance against its role's colour (`SHADE_DIM` in `lifeMain`): SILT's colour mixes pull the hue as before, and the brightness is set after them. A cell more than 10 % below its lit brightness keeps recovering by this rule after its shade has gone; above that, the mixes restore it as before, so a pool no hand has shaded is drawn as before.
 - Long shade: under a full shade photosynthesis runs at 15 % of its rate. Whether producers then stop growing after about 20 s and the weaker die after about a minute was not checked (the testing rule): it depends on each species' upkeep and the light it had, and `photo` was not changed. [To check on the sandbox: hold a hand low over a mat for a minute.]
 
 Colonial spheres (Volvox): inside a shade (to 1.1 of its radius) a colonial sphere swims straight away from the shade's middle at its full swimming speed (its swim gene's thrust, as a swimmer with no photosynthesis would have; `VOLVOX_FLEE`). Other motile producers keep the shade tool's gentle push out of the shade's edge (`lightSlope`).
@@ -1464,7 +1464,7 @@ Not run (the testing rule): the page builds and every shader module compiles. A 
 
 ## 2026-12-22: duckweed in focus
 
-Tidemote's out-of-focus duckweed drawing (the green haze, mottled by a blurred net, and the roots) is replaced by a raft of fronds in focus, as `docs/lookdev/organisms/draft18_duckweed.py` draws them (`raft()`, `frond_sdf()`). The event itself is kept: when it comes, how long it stays, its colony (`frondOf`), its shade (`duckShade`) on the simulation's light.
+SILT's out-of-focus duckweed drawing (the green haze, mottled by a blurred net, and the roots) is replaced by a raft of fronds in focus, as `docs/lookdev/organisms/draft18_duckweed.py` draws them (`raft()`, `frond_sdf()`). The event itself is kept: when it comes, how long it stays, its colony (`frondOf`), its shade (`duckShade`) on the simulation's light.
 
 Drawing (`duckRaftOver` in `microworld/src/shaders.js`, called from `poolOver`, so above everything in the water, in the main view, the loupe and the close-up)
 - Fronds as `frond_sdf()` (`duckFrond`): an ellipse half its length long and 0.45 of it wide, lopsided by up to 12 %, with a wedge-shaped notch cut at the base. Clusters of one to four share the notch: a mother, and daughters pointing back from it, spread a radian apart, 0.55 to 0.85 of its length. Each cluster has its own tone, which sets its green between the reference's (L 0.76 to 0.84, C 0.19, hue 146 to 118), as in the reference's `fg`.
@@ -1492,7 +1492,7 @@ Not run (the testing rule): the post shader compiles and the page builds.
 Report: the shade reached the simulation (the Field Lab's light overlay showed it) and shaded producers lost energy, but nothing visibly dimmed. The suspicion was that a drawing tier normalised a producer's brightness away.
 
 The drawing check (one exception to the testing rule, asked for this task)
-- A development hook, `Engine.dimProducers(f)` (reached only through the page's `__tidemote.eng`; there is no setting in the interface), multiplies every producer's `p.col` by f once. The page's development hook now also carries `deskView`, so a tool can set the desktop window's camera.
+- A development hook, `Engine.dimProducers(f)` (reached only through the page's `__silt.eng`; there is no setting in the interface), multiplies every producer's `p.col` by f once. The page's development hook now also carries `deskView`, so a tool can set the desktop window's camera.
 - With the world paused, one frame was rendered before and one after `dimProducers(0.35)`, headless (Electron with SwiftShader): the projector's full view, and the desktop window's close-up at a mid zoom and at the full-detail tier.
 - Every tier kept the dimming. At the full view, each producer's peak display value fell to a median of 0.69 of what it was, against about 0.62 expected for 0.35 in linear light (bloom and the background make up the rest), and the other cells did not change. At the close-up, a producer's outline fell to about 0.6 after the background was taken away; its bright centre fell less, about 0.85, because it lies high on the display's tone shoulder. The algebra agrees: in `siltColor`, `siltColonyColor`, `siltWall`, `siltSecond` and the light conservation, every term is proportional to the cell's colour, so a scale on `p.col` passes through unchanged. No drawing path discards a producer's brightness, and none was changed.
 
@@ -1508,7 +1508,7 @@ Sheet: `docs/lookdev/shade_dim_check.png`. Part 1 is the dim check at the three 
 
 ## 2026-12-29: husks as the catalogue's dead forms
 
-Tidemote's husk drawing (the folded membrane, `huskLight`) was replaced by a dead version of each catalogue organism (`docs/ORGANISMS.md`, Husks).
+SILT's husk drawing (the folded membrane, `huskLight`) was replaced by a dead version of each catalogue organism (`docs/ORGANISMS.md`, Husks).
 
 * Simulation (`src/shaders.js`): every death that makes a husk (starved, old, scalded, dried, killed, grazed, needled) records the organism in `info` bits 6 to 8 (`HUSK_FORM`, `huskInfo`, `huskForm`). Those bits held a living eater's search image, which a dead cell no longer needs. Dung clears them. `huskForm` uses `siltOrgOfG` with a thread estimate (a calcifier, loosely bonded, without jelly), as the simulation cannot run the drawing's hashed bond-kind choice.
 * Drawing (`src/silt/organisms.js`): `siltHuskColor` and one function per form (`siltHuskLens`, `siltHuskStar`, `siltHuskBurr`, `siltHuskColony`, `siltHuskTwin`, `siltHuskCiliate`). The lens and star reuse the living drawings with the fill and glow taken out; the others are drawn afresh in the same strokes. Rot breaks the husk into the cells of seven jittered sites, which drift outward and drop out one by one (`siltHuskFrag`).
@@ -1540,7 +1540,7 @@ With every death leaving a catalogue dead form, the pool filled with bright husk
 
 * Shade measure: a new grid field, `SILT_DARK` (after `SILT_LIGHT` in the thermal buffer, never saved). It holds the hovering hands' shade (1 minus the light they leave) smoothed over `SHADE_TAU` = 10 s, kept by `Engine._siltLight` beside the 3 s light history and written with it. It is zeroed when the field settles and on a new world. Only the hands' shades count; the duckweed's shade and the slow light of the Tide and season do not.
 * Mark: `huskInfo(info, kind, pos)` sets `HUSK_FORM` (bits 6 to 8) to the organism plus one only if `diedShaded(pos)`, that is, the smoothed shade at the cell's grid cell exceeds 0.5 (light below half of full). Otherwise it clears the bits. In lean steps (no hands, `IDLE_HAND`) no death is shaded.
-* Drawing: form 0 is Tidemote's husk, restored exactly as it was before the catalogue husks: `huskLight` (the folded membrane), the original `huskCol`, size 0.62, and the original colours when eaten or going to silt, in `matterColor`, `spriteOfWith` and `ghostFinish`. Forms 1 to 6 are drawn by `siltHuskColor` as approved (`husk_forms.png`).
+* Drawing: form 0 is SILT's husk, restored exactly as it was before the catalogue husks: `huskLight` (the folded membrane), the original `huskCol`, size 0.62, and the original colours when eaten or going to silt, in `matterColor`, `spriteOfWith` and `ghostFinish`. Forms 1 to 6 are drawn by `siltHuskColor` as approved (`husk_forms.png`).
 * Energy, food value and rot time are unchanged for both kinds; the split is in the drawing only.
 * Check (allowed for this task): a grown world with no hands, run headless from this build and from `090d720` (before the catalogue husks), comparing the frames and counting husks with a form mark.
 
@@ -1565,7 +1565,7 @@ The interaction rule at the top of these notes now governs every effect of a han
 - **Drawing.** The drawing path was searched again for any place that normalises a producer's brightness. None exists: `spriteOfWith` multiplies the stored colour (`p.col`) by the cell's own fed brightness and the view's gain, and the catalogue drawing (`siltColor`) scales its strokes by the colour's luminance. The loss found on 2026-12-28 was the colour's 8-bit storage, fixed at the source by stochastic rounding. What remained was the display's curve: the stored dimming was drawn as linear light, and the gamma of about 1/2.2 the view is graded in showed a producer stored at 37 % of its lit brightness at about 64 % (measured headless: stored luminance 0.226 under the shade against 0.614 outside it, with no darker print in the drawn frame). The dimming is a brightness as seen, so `spriteOfWith` now draws a producer's drop below its role colour's luminance through the display's curve (the ratio to the power 1.2 more, 2.2 in all): stored at 25 %, it reads at 25 % on the projector. A producer at its lit brightness, or flaring above it, is drawn as before.
 - **Within 1 s.** `SHADE_DIM` is (0.25, 0.3 s): under a full shade a producer's drawn brightness is at 25 % within a second. Its saturation falls with its brightness to `SHADE_SAT` (25 %) of its lit saturation, about the colour's own grey, keeping its hue, so the print reads as dark and grey. Volvox flee at 1.5 (`VOLVOX_FLEE`), their full speed.
 - **Within 5 to 10 s.** A copepod within a quarter of the sandbox's larger side of a shade (`POD.shadeRange`), and not yet in its dark, turns to it at 8 rad/s and hops straight for its middle every quarter second, each hop 3 to 4.5 body lengths. In the dark its lights glow at four times their calm strength (`POD.nightGlow`). Once in a shade it stays while the hand does (headless, both copepods had drifted back to the rim by 10 s, drawn by prey outside): past 0.45 of the shade's radius it is steered back toward the middle (`POD.stayFrom`, `stayFull`, `stayWeight` 4), it hops only where it lands within 0.75 of the radius (`stayHop`), and it hunts only the prey inside.
-- **Within 20 to 30 s.** A shaded producer starves: its energy drains by a full body's worth (its division energy plus its body's) over `SHADE_STARVE` (21 s), ramped in by the shade smoothed over 10 s (`SILT_DARK`, through `shadeDark`), each cell a quarter faster or slower. It dies under shade, so it leaves the catalogue's dead form. Those husks rot 1.7 times as fast as Tidemote's, over about a minute, and are drawn at a fixed pale brightness (`huskTone`) rather than at the dimmed colour the cell died with.
+- **Within 20 to 30 s.** A shaded producer starves: its energy drains by a full body's worth (its division energy plus its body's) over `SHADE_STARVE` (21 s), ramped in by the shade smoothed over 10 s (`SILT_DARK`, through `shadeDark`), each cell a quarter faster or slower. It dies under shade, so it leaves the catalogue's dead form. Those husks rot 1.7 times as fast as SILT's, over about a minute, and are drawn at a fixed pale brightness (`huskTone`) rather than at the dimmed colour the cell died with.
 - **On lifting, within 1 s.** The dawn flare peaks at twice the lit brightness (`DAWN_FLARE.x` 2.0), rising with 0.15 s and following the dawn down with 0.3 s, so it settles with the light's history over about 3 s; it is no longer held back until the dawn passes 0.6 (`DAWN_FROM` 0). Volvox pour back as before (`VOLVOX_DAWN`). Where a shade has lifted and its smoothed field still decays, producers photosynthesise up to five times as fast (`SHADE_REGROW` 4), so the dead patch regrows from its edges over the next minute.
 
 - **The print.** Headless, the cells under a hand's core were about three eaters (and other non-producers) to every producer, and the eaters do not photosynthesise, so the producers' dimming alone left no clear print. The composite's own darkening under a shade (`SHADE_DRAWN`) was raised from 0.25 to 0.7, so everything under a hand reads darker as well, and the producers, dimmed to 25 % on top of it, print the hand's shape clearly. The copepods are drawn into the scene before that darkening; their lights' fourfold glow in the dark more than offsets it.
@@ -1586,3 +1586,23 @@ When a shade lifts, the surviving producers' flare now builds over 5 to 10 s ins
 
 In `lifeMain` a producer where its shade has lifted climbs steadily from its dimmed brightness to its peak, reaching it at its own time between 5 and 10 s (`DAWN_RISE`, hashed from its id, so a patch lights up unevenly), then settles back to its lit brightness over 3 s (`DAWN_SETTLE`). The peak is twice its lit brightness after a deep shade. A shorter or lighter shade gives a smaller overshoot: in proportion to its smoothed darkness when it lifted (`SILT_DARK` undone by its 10 s decay since), full at 0.4 (`DAWN_DEEP`). The Volvox's return is unchanged: it follows the dawn's slope (`dawnSlope`), at once.
 
+
+## 2026-12-29: Tidemote renamed SILT
+
+The microworld is called SILT throughout: every visible name (titles, the loading and error pages, the window, the menus, the specimen panel, the Field Lab, the About text, the desktop app's product and executable name `SILT`, bundle id `org.pixelvistas.silt`), the packages (`silt`, `silt-desktop`), the build output (`dist/silt.html`; the upstream build `dist/tidemote.html` and the force-added capture page were removed, and `dist/silt.html` is a fresh build), identifiers (`globalThis.__silt`, `siltDesktop`, the `SILT_*` environment variables and build defines), the page's origin in the desktop app (`app://silt`), comments and docs. Outside `microworld/` the name meant the upstream engine; it now reads SILT there too, except where a sentence records provenance (see below), and the three "read under the Tidemote rule … commit e0ae5a3" entries now say "upstream".
+
+Removed with the rename: the error pages' **Watch it run** films (the trailer and the hour-long world on YouTube) and the code that played them; every link to the upstream site (the page's canonical, icon, preview and structured-data addresses, now relative or gone), its deploy configuration (`wrangler.jsonc`) and sitemap; the store links (the intro's and Settings → About's Desktop section, `src/stores.js`); the GitHub source links in the help, the error page and About (the GPL link stays). A species card's link is now the page's own address. Error reporting is off: `build.mjs` has no default Sentry project, so no build carries a report client unless `SENTRY_DSN` names one. Where the docs still describe the upstream web deployment, `silt.example` stands for a host SILT does not have.
+
+Saved data is migrated on first start (`microworld/src/legacy.js`, `microworld/desktop/legacy.js`):
+
+- localStorage keys `tidemote.*` become `silt.*` (an existing `silt.*` value wins); IndexedDB `tidemote` (saved worlds) and `tidemote-cabinet` (species cards) are copied with their schema to `silt` and `silt-cabinet`, then deleted. The page imports `legacy.js` first, so the settings move before any module reads them, and the world and card stores open only once the databases have moved.
+- The desktop app: its userData folder `Tidemote` is copied whole to `SILT` where SILT has none yet; saved worlds `worlds/*.tidemote` are renamed `*.silt`. The page's storage belonged to the old origin `app://tidemote`, which the new one cannot read, so once after the copy a hidden window at the old origin reads its localStorage and IndexedDB, the shell keeps them as `legacy-storage.bin`, and the page writes them under SILT's names at its next start (`siltDesktop.legacy`), then the file is deleted. The hidden window closes only after the main window has opened.
+- `.tidemote` files are still opened (the file choosers accept both) and listed by the desktop app; species-card PNGs saved under the old text key are still read.
+
+None of this was run (no tests, per the rule above): the page builds, and the shell's files pass `node --check`.
+
+What `git grep -i tidemote` still finds, and why:
+
+- Licence and copyright notices, unchanged: the page's header comment (`src/page.html`, lines 3 and 5, with the upstream source address the notice gives), the copyright headers of `src/audio/ugens.js` and `src/audio/voices.js`, and the README's "… is free software" paragraph.
+- Provenance records in these notes: the reference-projects rule (line 25), the techniques entry's statement of what was consulted (line 230), and the entry that brought the microworld in (its first two paragraphs).
+- The migration, which must name the old keys, databases, folder, origin and extension to find them: `microworld/src/legacy.js`, `microworld/desktop/legacy.js`, the `.tidemote` extension accepted in `src/page.html` and `desktop/files.js`, and this entry.

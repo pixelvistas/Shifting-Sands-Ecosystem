@@ -137,7 +137,7 @@ export async function runLab(device, v, { log = console.error, saved = null, sav
 
     async function saveWorld(file) {
       const st = await eng.readState();
-      const meta = { id: `w${Date.now().toString(36)}`, name: file.replace(/.*[\\/]/, '').replace(/\.tidemote$/, ''), savedAt: Date.now(), simTime: eng.simTime, count: eng.count, thriving: latest?.thriving ?? 0, cols: [] };
+      const meta = { id: `w${Date.now().toString(36)}`, name: file.replace(/.*[\\/]/, '').replace(/\.silt$/, ''), savedAt: Date.now(), simTime: eng.simTime, count: eng.count, thriving: latest?.thriving ?? 0, cols: [] };
       await putWorld?.(file, await encodeWorld({ meta, ...st }));
       log(`saved ${file}`);
     }

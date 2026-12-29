@@ -13,6 +13,6 @@ tools/ecomodel/__pycache__/
 tools/ecomodel/meas/points.json
 tools/ecomodel/meas/points_extra.json
 tools/ecomodel/meas/traits.json
-dist/tidemote.*.html
+dist/silt.*.html
 locales/context.json
 dist/sentry/

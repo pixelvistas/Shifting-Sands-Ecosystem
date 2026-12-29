@@ -115,7 +115,7 @@ window.capture = async ({ N, WARM, EACH, SEED }) => {
 const code = arg('bundle', null) ? fs.readFileSync(arg('bundle'), 'utf8')
   : (await (await import('esbuild')).build({ stdin: { contents: entry, resolveDir: root }, bundle: true, write: false, format: 'iife', target: 'es2022' })).outputFiles[0].text;
 if (arg('bundle-out', null)) { fs.writeFileSync(arg('bundle-out'), code); process.exit(0); }
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tidemote-cap-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'silt-cap-'));
 fs.writeFileSync(path.join(dir, 'i.html'), '<!doctype html><meta charset="utf-8"><title>capture</title>');
 const browser = await chromium.launch(launchOptions({ browser: 'chromium', vk: false, executablePath: arg('chrome', null), args: ['--enable-unsafe-webgpu'] }));
 try {

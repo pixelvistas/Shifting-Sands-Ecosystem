@@ -2,7 +2,7 @@
 
 `tools/promo/` films a library of shots of the page, catalogues them, and edits them into the promo against its
 soundtrack in a browser editor, which renders drafts and the 4K master. The code is here. The media and the edits
-live outside the repository, under `PROMO_ROOT` (`/mnt/d/tidemote-promo` by default; `tools/promo/paths.mjs`):
+live outside the repository, under `PROMO_ROOT` (`/mnt/d/silt-promo` by default; `tools/promo/paths.mjs`):
 
 | Path | What |
 | --- | --- |
@@ -34,16 +34,16 @@ Max to `--mature` simulated seconds first. Shots carry `meta` (category, zoom, s
 
 `queue.sh` films the worlds in `queue.txt` one after another (those not done yet), stops when the disk falls under
 25 GB, and catalogues each world as it finishes. It films `PROMO_HTML`, the build pinned for the library: a worktree
-of main (`git worktree add --detach ../tidemote-wt/promo3 main`), so every shot is of one build; `world.json` records
+of main (`git worktree add --detach ../silt-wt/promo3 main`), so every shot is of one build; `world.json` records
 each world's commit and whether main has it. Two queues can run at once on one GPU, each on its own list (`QUEUE`;
 `queue.txt` holds the larger worlds, `queue-b.txt` the smaller ones and the interface, so two 4K pages fit in 12 GB):
 a job is claimed by a lock directory beside its log. Pin every world's count (`--n`): left to itself the page measures
 the GPU, which the other film is sharing. A library is `PROMO_LIB` under the root (`lib3` now; `lib2` was November's).
 
 ```
-setsid nohup tools/promo/queue.sh >> /mnt/d/tidemote-promo/lib3/queue.log 2>&1 &
-QUEUE=tools/promo/queue-b.txt setsid nohup tools/promo/queue.sh >> /mnt/d/tidemote-promo/lib3/queue-b.log 2>&1 &
-tools/gpu-node.sh tools/promo/pick.mjs --out /mnt/d/tidemote-promo/lib3/p09 --n 1048576 --mature 1500 --takes 2   # one world by hand
+setsid nohup tools/promo/queue.sh >> /mnt/d/silt-promo/lib3/queue.log 2>&1 &
+QUEUE=tools/promo/queue-b.txt setsid nohup tools/promo/queue.sh >> /mnt/d/silt-promo/lib3/queue-b.log 2>&1 &
+tools/gpu-node.sh tools/promo/pick.mjs --out /mnt/d/silt-promo/lib3/p09 --n 1048576 --mature 1500 --takes 2   # one world by hand
 node tools/promo/catalog.mjs --only p09
 ```
 
@@ -82,9 +82,9 @@ Renders (the editor's buttons, or by hand):
 - `draft.mjs EDL.json OUTDIR`: the preview's segments joined, the titles over them and the track under them; a minute or two.
 - `master.mjs EDL.json OUTDIR`: every cut at 4K from its master (an intermediate kept per cut, so a re-render makes only
   what changed), graded and titled; the shots' sound messages placed on the edit's timeline and the track rendered over
-  them; `tidemote-promo-4k.mp4` and `-1080p.mp4`. The track is rendered by the checkout the soundtrack was approved
+  them; `silt-promo-4k.mp4` and `-1080p.mp4`. The track is rendered by the checkout the soundtrack was approved
   on, its own `tools/promo/track/track.mjs` (its song on its audio engine): since v15 "Abyssal Bloom", soundtrack-main
-  at 6e20279 (`git worktree add --detach ../tidemote-wt/odysseypin 6e20279`, `node_modules` linked from the main
+  at 6e20279 (`git worktree add --detach ../silt-wt/odysseypin 6e20279`, `node_modules` linked from the main
   checkout), or `PROMO_MUSIC`; the November song is this checkout's `track/song.mjs` on 35b2655 (`musicpin`, run as
   `track/track.mjs --src`). Shots filmed on pages with another listening format (main's 9 event types, the odyssey
   builds' 16) have their messages read into the engine's by `track/listenfmt.mjs`, and the master stops on a track

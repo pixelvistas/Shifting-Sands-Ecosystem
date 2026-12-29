@@ -10,7 +10,7 @@ import { Score } from './score.js';
 import { HandSound } from './handsound.js';
 import { eraTheme } from '../eras.js';
 
-export const STEP = 0.18; // one sixteenth: tidemote's soundtrack pulse
+export const STEP = 0.18; // one sixteenth: silt's soundtrack pulse
 // offscreen rain, as if heard from under the surface: a dark hiss (its level, center, width and gusts' depth), and
 // the drops beyond the view a bar holds in full rain (their level, low ring, impact click and reverb); the drops about
 // as loud as the patter they replaced, the hiss well under them

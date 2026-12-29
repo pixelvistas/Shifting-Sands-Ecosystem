@@ -4,13 +4,13 @@
 
 **Status:** a dated study (2026-10-01), kept as a record. The regulators it describes (`blight`, `guildCap`, `turbid`, immigration) and several tunables it names no longer exist; for the ecology as built see docs/energy.md and docs/ecosystem.md, for today's tunables `DEFAULT_K`.
 
-A record of the first headless study of Tidemote's ecology, the decisions it drove, and what the next
+A record of the first headless study of SILT's ecology, the decisions it drove, and what the next
 person should do. It is written for an agent picking the work up on a different machine, ideally one
 with a real GPU.
 
 ## 1. Context
 
-Tidemote is a particle-life biosphere on WebGPU (`README.md` explains the model). Until this study the
+SILT is a particle-life biosphere on WebGPU (`README.md` explains the model). Until this study the
 ecology was kept diverse by four global regulators driven from the CPU-side census every 20 frames:
 
 | regulator | mechanism | where it lived |

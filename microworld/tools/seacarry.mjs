@@ -12,7 +12,7 @@ const v = { n: 8192, mature: 20, zoom: 150, out: 'runs/seacarry', ...cliArgs() }
 fs.mkdirSync(v.out, { recursive: true });
 const { page, close } = await openPage({ ...v, tmp: 'seacarry-' });
 await page.evaluate(async (zoom) => {
-  const T = globalThis.__tidemote, e = T.eng, cam = T.cam;
+  const T = globalThis.__silt, e = T.eng, cam = T.cam;
   T.setSpeed(0);
   const ppuFit = Math.max(innerWidth / e.grid[0], innerHeight / e.grid[1]);
   cam.zoom = cam.zoomTarget = zoom / ppuFit; cam.anchor = null;
@@ -24,14 +24,14 @@ const settle = () => page.waitForTimeout(400);
 const shot = (name) => page.screenshot({ path: path.join(v.out, `${name}.png`) });
 for (const rough of [0, 1]) for (const view of [0, 1]) for (const d of [1 / 30, 1 / 10]) {
   const tag = `r${rough}-v${view}-${d.toFixed(3)}`;
-  await page.evaluate(([rough, view]) => { const e = globalThis.__tidemote.eng; e.seaTune.rough = rough; e.seaTune.view = view; e._seaT = 200; e._seaVer++; }, [rough, view]);
+  await page.evaluate(([rough, view]) => { const e = globalThis.__silt.eng; e.seaTune.rough = rough; e.seaTune.view = view; e._seaT = 200; e._seaVer++; }, [rough, view]);
   await settle();
   // the clock on by d (as the sea's pace has it at this roughness), not turned: carried, then held
-  await page.evaluate(([d]) => { const e = globalThis.__tidemote.eng, t = e.seaTune; e._seaT = 200 + d * (t.calmPace + (1 - t.calmPace) * e.seaRough); }, [d]);
+  await page.evaluate(([d]) => { const e = globalThis.__silt.eng, t = e.seaTune; e._seaT = 200 + d * (t.calmPace + (1 - t.calmPace) * e.seaRough); }, [d]);
   await settle(); await shot(`${tag}-carried`);
-  await page.evaluate(() => { const e = globalThis.__tidemote.eng; e._driftWas = e._seaDrift; e._seaDrift = 0; });
+  await page.evaluate(() => { const e = globalThis.__silt.eng; e._driftWas = e._seaDrift; e._seaDrift = 0; });
   await settle(); await shot(`${tag}-held`);
-  await page.evaluate(() => { const e = globalThis.__tidemote.eng; e._seaDrift = e._driftWas; e._seaVer++; });
+  await page.evaluate(() => { const e = globalThis.__silt.eng; e._seaDrift = e._driftWas; e._seaVer++; });
   await settle(); await shot(`${tag}-full`);
   // (the same again, a moment later: what changes with nothing changed, the floor)
   await settle(); await shot(`${tag}-again`);

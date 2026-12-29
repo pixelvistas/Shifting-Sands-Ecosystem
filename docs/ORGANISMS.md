@@ -1,6 +1,6 @@
 # SILT organism catalogue
 
-This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is Tidemote's own: its founders, body plans, species and colours are Tidemote's, and this catalogue no longer defines which species exist or what colour they are. Instead, every Tidemote species is one of the catalogue's seven organisms (colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere and copepod; the filament was removed on 2026-12-19), mapped from its genome (section 4, "From genome to organism"), and is drawn as that organism at every level of detail (section 2, rule 1): a point in its colour when smallest, the organism's own outline at the outline level, and its full drawing up close. Tidemote's finish stays (bloom, colour handling, stroke weight); Tidemote's cell shapes, shape atlas and appendages are never drawn for any species. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
+This document specifies how SILT's organisms look up close. Since 2026-12-19 the microworld's ecology is SILT's own: its founders, body plans, species and colours are SILT's, and this catalogue no longer defines which species exist or what colour they are. Instead, every SILT species is one of the catalogue's seven organisms (colonial sphere, twin jelly cell, lens, spoked star, glass burr, ciliated sphere and copepod; the filament was removed on 2026-12-19), mapped from its genome (section 4, "From genome to organism"), and is drawn as that organism at every level of detail (section 2, rule 1): a point in its colour when smallest, the organism's own outline at the outline level, and its full drawing up close. SILT's finish stays (bloom, colour handling, stroke weight); SILT's cell shapes, shape atlas and appendages are never drawn for any species. Sections 3 and 5, and the founder colours, are kept as the record of the earlier design and are superseded where they define species, colours or simulation behaviour. The reference renders and the scripts that produced them are in `docs/lookdev/organisms/`. The scripts are look-development sketches, not code to port: they stand in for the simulation with noise fields, and they draw on the CPU.
 
 ## 1. The look
 
@@ -39,7 +39,7 @@ These rules apply to every organism, including ones added later.
 
 ## 3. Colour genes
 
-*Superseded (2026-12-19): colour is Tidemote's own (random hues that drift freely at mutation). Each organism is drawn in its Tidemote species' colour; the rules below are the earlier design.*
+*Superseded (2026-12-19): colour is SILT's own (random hues that drift freely at mutation). Each organism is drawn in its SILT species' colour; the rules below are the earlier design.*
 
 - Colour is stored in each species' genome as Oklab lightness, chroma and hue.
 - Founders take their hues from SILT's palette (`SiltStyle`), raised in lightness and chroma so they glow on black.
@@ -48,13 +48,13 @@ These rules apply to every organism, including ones added later.
 
 ## 4. The organisms
 
-**The simulated unit and the organism.** In the microworld, Tidemote's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere and the twin jelly cell are bodies of several cells, bonded together and drawn as one organism. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal, added to Tidemote's engine. Tidemote's own limits on bodies apply; SILT adds none (no pair limit for the twin, no size cap for the colony).
+**The simulated unit and the organism.** In the microworld, SILT's cell is the simulated unit: the particle that moves, feeds, divides and dies. The colonial sphere and the twin jelly cell are bodies of several cells, bonded together and drawn as one organism. The lens, the spoked star, the glass burr and the ciliated sphere are single cells, each drawn as the whole organism. The copepod is one animal, added to SILT's engine. SILT's own limits on bodies apply; SILT adds none (no pair limit for the twin, no size cap for the colony).
 
 ### From genome to organism
 
-Each Tidemote species is drawn up close as one catalogue organism, chosen from its genome in this order (the first rule that applies):
+Each SILT species is drawn up close as one catalogue organism, chosen from its genome in this order (the first rule that applies):
 
-| Tidemote species | Drawn as |
+| SILT species | Drawn as |
 |---|---|
 | a calcifying producer whose bonds are glass threads | spoked star |
 | any other calcifier | glass burr |
@@ -63,13 +63,13 @@ Each Tidemote species is drawn up close as one catalogue organism, chosen from i
 | a producer body in a jelly sheath | colonial sphere |
 | any other bonded producer body (tissue) | twin jelly cell, each cell drawn granular |
 
-The copepod is not a Tidemote species; it stays its own animal. Each organism keeps its Tidemote species' colour and is drawn as its organism at every level of detail. The copepod eats the species drawn as colonial spheres, ciliated spheres and lenses (diatoms, which real copepods graze).
+The copepod is not a SILT species; it stays its own animal. Each organism keeps its SILT species' colour and is drawn as its organism at every level of detail. The copepod eats the species drawn as colonial spheres, ciliated spheres and lenses (diatoms, which real copepods graze).
 
-In the simulation no species grows tails, flagella, beating stalks, nets or trees of any kind: the genes and growth that make them are read as off, in founding, mutation and the simulation, so they cannot arise by mutation either, and no long chain forms. A species that carries the tree gene in a saved world grows as an ordinary bonded producer, drawn as a twin jelly cell or a colonial sphere by the rules above. Tidemote's ecology, colour genetics and mats are otherwise unchanged.
+In the simulation no species grows tails, flagella, beating stalks, nets or trees of any kind: the genes and growth that make them are read as off, in founding, mutation and the simulation, so they cannot arise by mutation either, and no long chain forms. A species that carries the tree gene in a saved world grows as an ordinary bonded producer, drawn as a twin jelly cell or a colonial sphere by the rules above. SILT's ecology, colour genetics and mats are otherwise unchanged.
 
 ### Founder colours
 
-*Superseded (2026-12-19): the founders and their colours are Tidemote's. Only the copepod's colour (orange) is still used.*
+*Superseded (2026-12-19): the founders and their colours are SILT's. Only the copepod's colour (orange) is still used.*
 
 | Organism | Palette colour | Oklab L | Oklab C | Role |
 |---|---|---|---|---|
@@ -161,7 +161,7 @@ The one animal. It cannot be grown from cells: it is a single creature drawn fro
 
 ### Husks
 
-Husks are split by how the cell died. An ordinary death (age, starvation in light, being eaten, drying, frost, scalding) leaves Tidemote's own husk, the folded membrane, drawn and timed exactly as before the catalogue husks. A cell that dies under shade, where the light at its position, smoothed over the last 10 s, was below half of full light, leaves the catalogue's dead form of its organism, as described below. Energy and food value for eaters are the same for both kinds; the dead forms rot faster, over about a minute, so a shaded patch's pale field of shells and skeletons clears while the patch regrows. A dead form is drawn at a fixed pale brightness, whatever the cell's dimming when it died, so the field reads pale against the darkened mat.
+Husks are split by how the cell died. An ordinary death (age, starvation in light, being eaten, drying, frost, scalding) leaves SILT's own husk, the folded membrane, drawn and timed exactly as before the catalogue husks. A cell that dies under shade, where the light at its position, smoothed over the last 10 s, was below half of full light, leaves the catalogue's dead form of its organism, as described below. Energy and food value for eaters are the same for both kinds; the dead forms rot faster, over about a minute, so a shaded patch's pale field of shells and skeletons clears while the patch regrows. A dead form is drawn at a fixed pale brightness, whatever the cell's dimming when it died, so the field reads pale against the darkened mat.
 
 A cell that dies under shade leaves a husk drawn as the dead form of the organism it was, in the catalogue's strokes (`siltHuskColor`, `src/silt/organisms.js`; sheet: `lookdev/organisms/husk_forms.png`, rendered by `microworld/tools/silt/husks.mjs`):
 
@@ -171,16 +171,16 @@ A cell that dies under shade leaves a husk drawn as the dead form of the organis
 * Twin jelly cell: the envelope deflated and creased, flattened across the pair, its two cells shrunken into dim lumps of granules.
 * Ciliated sphere: a faint, slightly slack ring with its cilia gone.
 
-The form is recorded at death in the husk's `info` (bits 6 to 8, `HUSK_FORM`: the organism plus one) only when the cell died under shade; 0 marks every other husk (ordinary deaths, dung, spawned husks, older saves), which is drawn as Tidemote's husk. The simulation reckons it from the genome as the drawing does, except that it cannot repeat the drawing's hashed choice among bond kinds, so an occasional spoked star leaves a glass burr's skeleton or the other way round; both are bare glass. A husk starts at the colour the cell died with, drained a quarter of the way toward a pale grey-brown of the same brightness; as it rots (its energy falling from a full body's toward `huskMin`) it drains further and dims, and it comes apart by its kind:
+The form is recorded at death in the husk's `info` (bits 6 to 8, `HUSK_FORM`: the organism plus one) only when the cell died under shade; 0 marks every other husk (ordinary deaths, dung, spawned husks, older saves), which is drawn as SILT's husk. The simulation reckons it from the genome as the drawing does, except that it cannot repeat the drawing's hashed choice among bond kinds, so an occasional spoked star leaves a glass burr's skeleton or the other way round; both are bare glass. A husk starts at the colour the cell died with, drained a quarter of the way toward a pale grey-brown of the same brightness; as it rots (its energy falling from a full body's toward `huskMin`) it drains further and dims, and it comes apart by its kind:
 
 * Rigid husks (lens, spoked star, glass burr) break into a few clean, sharp-edged pieces: the spoked star and glass burr along two or three straight cuts near the middle (four to seven pieces), the lens along three cuts across its length (four segments). As it rots, each piece moves out from the middle and a little aside and turns slightly, so that by half rotted there are gaps of background between them; they fade, and by nearly gone only two or three faint pieces are left, well apart (the lens's two end segments). Each piece is drawn as its own part of the husk only, its light added, so overlapping pieces never hide each other. A break is sharp (one pixel) through the skeleton; on the glass burr it is feathered over two pixels where it crosses the soft glow about the rim and the spines, so the halo does not end in straight lines.
 * Soft husks (colonial sphere, twin jelly cell, ciliated sphere) thin out: the body fades first, the outline breaks into short arcs with widening gaps, and the husk crumbles into fine specks that drift outward and fade.
 
-A husk's drawing takes 0.8 of its quad and the quad is enlarged by as much, so a fresh husk keeps its size and drifting pieces and specks always stay inside the quad. Nothing is painted over a husk. Rot timing and the husk's role as food are Tidemote's, unchanged.
+A husk's drawing takes 0.8 of its quad and the quad is enlarged by as much, so a fresh husk keeps its size and drifting pieces and specks always stay inside the quad. Nothing is painted over a husk. Rot timing and the husk's role as food are SILT's, unchanged.
 
 ## 5. What the simulation must produce
 
-*Superseded (2026-12-19): the simulation is Tidemote's, unchanged; what follows is the earlier design's target.*
+*Superseded (2026-12-19): the simulation is SILT's, unchanged; what follows is the earlier design's target.*
 
 The reference renders imitate with noise fields what the simulation is meant to produce. None of these fields should be implemented in SILT; each must come from the model:
 

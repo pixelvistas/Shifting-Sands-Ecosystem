@@ -2,18 +2,18 @@
 // cell (its quad's corners NaN): the built page in Chrome on the GPU, a grown world run on at 1x with the main view
 // close enough to resolve cells, then the records of the cells in view read back. Counts records seen in the last
 // second with a NaN in their heading, squash, its rate or bend, by the cell's state (cause), and the living in view.
-// `node tools/popnan.mjs --html dist/tidemote.html --n 262144 --ppu 60`
+// `node tools/popnan.mjs --html dist/silt.html --n 262144 --ppu 60`
 import { openPage, cliArgs, aim } from './pagelab.mjs';
 import { P_BYTES, FIRST_LIFE, SWAY_BYTES } from '../src/shaders.js';
 
 const a = cliArgs();
-const pg = await openPage({ html: a.html || 'dist/tidemote.html', n: +(a.n || 262144), w: 1280, h: 800, mature: +(a.mature || 60), prefs: { scale: 1 } });
+const pg = await openPage({ html: a.html || 'dist/silt.html', n: +(a.n || 262144), w: 1280, h: 800, mature: +(a.mature || 60), prefs: { scale: 1 } });
 const { page } = pg;
 await aim(page, null, +(a.ppu || 60));
-await page.evaluate(() => globalThis.__tidemote.setSpeed(1));
+await page.evaluate(() => globalThis.__silt.setSpeed(1));
 await page.waitForTimeout(+(a.wait || 4000));
 const res = await page.evaluate(async ({ P_BYTES, FIRST_LIFE, SWAY_BYTES }) => {
-  const e = globalThis.__tidemote.eng, d = e.device, N = e.count;
+  const e = globalThis.__silt.eng, d = e.device, N = e.count;
   const read = async (buf, size) => {
     const st = d.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const enc = d.createCommandEncoder(); enc.copyBufferToBuffer(buf, 0, st, 0, size); d.queue.submit([enc.finish()]);

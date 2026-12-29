@@ -5,7 +5,7 @@
 // its own chip, cleared alone, and keeps the lineage; Esc and Backspace go back the way the view came, then Esc
 // takes the Lab back to its census; nothing above the plot moves as the view goes. Screenshots of each step go
 // to --out.
-//   npm run build && TIDEMOTE_VK=1 tools/capped.sh node tools/lineage/nav-check.mjs --out runs/lineage/nav runs/lineage/wA/t00072m.json
+//   npm run build && SILT_VK=1 tools/capped.sh node tools/lineage/nav-check.mjs --out runs/lineage/nav runs/lineage/wA/t00072m.json
 import fs from 'node:fs';
 import path from 'node:path';
 import { root, start, open, loadRecords } from './browser.mjs';
@@ -28,7 +28,7 @@ for (const phone of [false, true]) {
   await page.waitForFunction(() => document.body.classList.contains('live'), null, { polling: 250, timeout: 120000 });
   await page.waitForTimeout(500);
   await loadRecords(page, rec);
-  await page.evaluate(() => globalThis.__tidemote.lab.open('lineage'));
+  await page.evaluate(() => globalThis.__silt.lab.open('lineage'));
   await page.waitForTimeout(600);
   let n = 0;
   const shot = async (name) => { await page.screenshot({ path: path.join(out, `${phone ? 'phone' : 'laptop'}-${String(++n).padStart(2, '0')}-${name}.png`) }); };
@@ -186,7 +186,7 @@ for (const phone of [false, true]) {
   // Esc steps back through every place, then (on a laptop) the Lab goes back to its census
   let steps = 0;
   for (; steps < 60; steps++) {
-    const had = await page.evaluate(() => globalThis.__tidemote.lab.back());
+    const had = await page.evaluate(() => globalThis.__silt.lab.back());
     if (!had) break;
     await page.waitForTimeout(80);
   }

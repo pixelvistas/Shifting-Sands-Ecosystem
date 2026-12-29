@@ -1,6 +1,6 @@
 // A world as the tools keep it between runs (.bin: runs/perf/worlds, runs/anim/worlds, runs/stone): eng.readState()'s
 // buffers raw, after a JSON head ({ cpu, sizes: [[name, bytes], ...] }) and its length as a u32. Raw and unchecked: one
-// saved before a buffer's layout changed loads as noise (a page's saved .tidemote, src/worlds.js, is the checked kind).
+// saved before a buffer's layout changed loads as noise (a page's saved .silt, src/worlds.js, is the checked kind).
 
 // (both self-contained: the page runs them too, from their source)
 const pack = (s) => {
@@ -26,10 +26,10 @@ export const unpackWorld = (data) => unpack(data instanceof ArrayBuffer ? data :
 
 const inPage = (page) => page.evaluate(`(globalThis.__packWorld = ${pack}, globalThis.__unpackWorld = ${unpack}, 0)`);
 
-/** Load the .bin at `url` (one the page can fetch: the tool's server's, or a data: URL) into the page's world (__tidemote.loadWorld). */
+/** Load the .bin at `url` (one the page can fetch: the tool's server's, or a data: URL) into the page's world (__silt.loadWorld). */
 export async function loadBinWorld(page, url) {
   await inPage(page);
-  return page.evaluate(async (url) => globalThis.__tidemote.loadWorld(globalThis.__unpackWorld(await (await fetch(url)).arrayBuffer())), url);
+  return page.evaluate(async (url) => globalThis.__silt.loadWorld(globalThis.__unpackWorld(await (await fetch(url)).arrayBuffer())), url);
 }
 
 /**
@@ -39,7 +39,7 @@ export async function loadBinWorld(page, url) {
 export async function saveBinWorld(page, url = null, { speed = null } = {}) {
   await inPage(page);
   return page.evaluate(async ({ url, speed }) => {
-    const T = globalThis.__tidemote;
+    const T = globalThis.__silt;
     if (speed != null) T.setSpeed(speed);
     const blob = new Blob(globalThis.__packWorld(await T.eng.readState()));
     let b64;

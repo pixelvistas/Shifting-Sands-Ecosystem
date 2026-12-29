@@ -4,7 +4,7 @@
 // corner; that canvas is recorded with MediaRecorder, with the soundtrack when it plays.
 //
 // Where the film goes as it is made (a sink), the first that works:
-// - the desktop app: straight into Videos/Tidemote (window.tidemoteDesktop.film), the free disk its limit;
+// - the desktop app: straight into Videos/SILT (window.siltDesktop.film), the free disk its limit;
 // - the browser's own private files (OPFS, createWritable): on disk, never in memory, its quota the
 //   limit; downloaded when it ends (the copy stays until the next film or a few minutes);
 // - memory: the recorder's chunks kept as Blobs (Chrome holds 2 GiB of them before paging to disk,
@@ -32,7 +32,7 @@ const GB = 1e9;
  *  (an hour at 1080p from an encoder that meets its 18.7 Mb/s, two from one that writes half, as the
  *  software H.264 here does); in memory 1 GB, or 300 MB on a phone or a small machine (docs/film.md). */
 const FILM_CAP = { disk: 8 * GB, memory: 1 * GB, memorySmall: 0.3 * GB };
-const OPFS_PREFIX = 'tidemote-film-';
+const OPFS_PREFIX = 'silt-film-';
 // the font stretches a canvas takes (keywords only), by the percentages they stand for
 const STRETCH = [[50, 'ultra-condensed'], [62.5, 'extra-condensed'], [75, 'condensed'], [87.5, 'semi-condensed'], [100, 'normal'], // i18n-ignore (CSS)
   [112.5, 'semi-expanded'], [125, 'expanded'], [150, 'extra-expanded'], [200, 'ultra-expanded']]; // i18n-ignore (CSS)
@@ -132,12 +132,12 @@ function memorySink(type) {
 
 /**
  * createFilm({ canvas, source () -> [w, h] the view's full size in device pixels, overlay, caption (the caption element), audio () -> MediaStream|null,
- *   title () -> string (the corner's words), name () -> file name stem, desktop (window.tidemoteDesktop.film, or null),
+ *   title () -> string (the corner's words), name () -> file name stem, desktop (window.siltDesktop.film, or null),
  *   onChange (state), onSaved ({ blob?, path?, name, bytes, why }), onError (message) })
  * Returns { supported, state, start(), stop(), frame(), elapsed(), bytes(), limit(), left(), size(), sink() }.
  * state: idle | recording | saving.
  */
-export function createFilm({ canvas, source = null, overlay = null, caption = null, audio = () => null, title = () => '', name = () => 'tidemote', desktop = null, onChange = () => {}, onSaved = null, onError = () => {} }) {
+export function createFilm({ canvas, source = null, overlay = null, caption = null, audio = () => null, title = () => '', name = () => 'silt', desktop = null, onChange = () => {}, onSaved = null, onError = () => {} }) {
   const fmt = filmFormat();
   const st = { state: 'idle', rec: null, cv: null, ctx: null, capA: 0, t0: 0, tEnd: 0, bytes: 0, rate: [], sink: null, cap: Infinity, why: '' };
   const set = (s) => { st.state = s; onChange(s); };

@@ -92,7 +92,7 @@ private:
 	bool showLookBenchWindow = false;
 	void drawLookBenchWindow();
 
-	// The sandbox sent to the microworld program (microworld/, Tidemote) as its pool's floor:
+	// The sandbox sent to the microworld program (microworld/, SILT) as its pool's floor:
 	// the calibrated Kinect surface in projector space, or the test terrain without a Kinect
 	SandBridge sandBridge;
 	ofFbo sandHeightFbo;

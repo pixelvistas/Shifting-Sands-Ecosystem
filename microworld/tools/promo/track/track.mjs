@@ -1,4 +1,4 @@
-// Promo soundtrack renderer: renders song.mjs ("Abyssal Bloom") on tidemote's own synth engine,
+// Promo soundtrack renderer: renders song.mjs ("Abyssal Bloom") on silt's own synth engine,
 // with optional recorded cell field mix underneath in the same key and on the same grid.
 // Writes raw.wav, loudness-normalized track.wav (-14 LUFS) & track.mp3, times.json, and events.json.
 //   node tools/promo/track/track.mjs --out DIR [--field field.json] [--seed N]

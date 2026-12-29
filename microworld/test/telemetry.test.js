@@ -22,17 +22,17 @@ test('storage missing or refusing counts as on, and keeping never throws', () =>
 });
 
 test('addresses lose their query and hash, payloads in text are cut', () => {
-  assert.equal(bareUrl('https://tidemote.com/#c=QUJD&x=1'), 'https://tidemote.com/');
-  assert.equal(bareUrl('app://tidemote/?a=1#k={"bite":0.4}'), 'app://tidemote/');
+  assert.equal(bareUrl('https://silt.example/#c=QUJD&x=1'), 'https://silt.example/');
+  assert.equal(bareUrl('app://silt/?a=1#k={"bite":0.4}'), 'app://silt/');
   assert.equal(bareUrl(undefined), '');
-  assert.equal(scrubText('failed at https://tidemote.com/#c=QUJDREVG long'), 'failed at https://tidemote.com/#c=… long');
+  assert.equal(scrubText('failed at https://silt.example/#c=QUJDREVG long'), 'failed at https://silt.example/#c=… long');
   assert.equal(scrubText('opened #k={"bite":0.4}'), 'opened #k=…');
   assert.equal(scrubText('a plain message'), 'a plain message');
 });
 
 test('breadcrumbs: fetch and navigation addresses bare, console text scrubbed', () => {
-  const b = scrubBreadcrumb({ category: 'navigation', data: { from: 'https://tidemote.com/#c=AAA', to: 'https://tidemote.com/?q=1' } });
-  assert.deepEqual(b.data, { from: 'https://tidemote.com/', to: 'https://tidemote.com/' });
+  const b = scrubBreadcrumb({ category: 'navigation', data: { from: 'https://silt.example/#c=AAA', to: 'https://silt.example/?q=1' } });
+  assert.deepEqual(b.data, { from: 'https://silt.example/', to: 'https://silt.example/' });
   const f = scrubBreadcrumb({ category: 'fetch', data: { url: 'fresh-shaders.txt?x=1', method: 'GET' } });
   assert.equal(f.data.url, 'fresh-shaders.txt');
   const c = scrubBreadcrumb({ category: 'console', message: 'card #c=XYZ', data: { arguments: ['card #c=XYZ', 3] } });
@@ -41,33 +41,33 @@ test('breadcrumbs: fetch and navigation addresses bare, console text scrubbed', 
 });
 
 test('an event: no user or query, the page\'s frames moved onto the bundle, others left', () => {
-  const page = 'https://tidemote.com/';
+  const page = 'https://silt.example/';
   const e = scrubEvent({
     user: { ip_address: '1.2.3.4' },
-    request: { url: 'https://tidemote.com/#c=AAAA', query_string: 'a=1', cookies: { s: 1 } },
+    request: { url: 'https://silt.example/#c=AAAA', query_string: 'a=1', cookies: { s: 1 } },
     message: 'see #k={"a":1}',
-    exception: { values: [{ value: 'bad https://tidemote.com/#c=AAAA', stacktrace: { frames: [
-      { filename: 'https://tidemote.com/#c=AAAA', lineno: 1500, colno: 7 },
-      { filename: 'https://tidemote.com/', lineno: 12, colno: 3 }, // above the script (the page's own markup)
-      { filename: 'blob:https://tidemote.com/123', lineno: 40, colno: 1 },
+    exception: { values: [{ value: 'bad https://silt.example/#c=AAAA', stacktrace: { frames: [
+      { filename: 'https://silt.example/#c=AAAA', lineno: 1500, colno: 7 },
+      { filename: 'https://silt.example/', lineno: 12, colno: 3 }, // above the script (the page's own markup)
+      { filename: 'blob:https://silt.example/123', lineno: 40, colno: 1 },
     ] } }] },
-    breadcrumbs: [{ category: 'fetch', data: { url: 'https://tidemote.com/a?b=c' } }],
+    breadcrumbs: [{ category: 'fetch', data: { url: 'https://silt.example/a?b=c' } }],
   }, { page, line: 401, debugId: 'abc' });
   assert.equal(e.user, undefined);
   assert.deepEqual(e.request, { url: page });
   assert.equal(e.message, 'see #k=…');
   const [ex] = e.exception.values;
-  assert.equal(ex.value, 'bad https://tidemote.com/#c=…');
+  assert.equal(ex.value, 'bad https://silt.example/#c=…');
   assert.deepEqual(ex.stacktrace.frames[0], { filename: BUNDLE_FILE, abs_path: BUNDLE_FILE, lineno: 1100, colno: 7 });
   assert.equal(ex.stacktrace.frames[1].lineno, 12);
-  assert.equal(ex.stacktrace.frames[2].filename, 'blob:https://tidemote.com/123');
+  assert.equal(ex.stacktrace.frames[2].filename, 'blob:https://silt.example/123');
   assert.equal(ex.stacktrace.frames[2].lineno, 40);
-  assert.equal(e.breadcrumbs[0].data.url, 'https://tidemote.com/a');
+  assert.equal(e.breadcrumbs[0].data.url, 'https://silt.example/a');
   assert.deepEqual(e.debug_meta, { images: [{ type: 'sourcemap', code_file: BUNDLE_FILE, debug_id: 'abc' }] });
 });
 
 test('the desktop app\'s page is moved onto the bundle too', () => {
-  const e = scrubEvent({ exception: { values: [{ stacktrace: { frames: [{ filename: 'app://tidemote/', lineno: 450 }] } }] } }, { page: 'app://tidemote/', line: 400 });
+  const e = scrubEvent({ exception: { values: [{ stacktrace: { frames: [{ filename: 'app://silt/', lineno: 450 }] } }] } }, { page: 'app://silt/', line: 400 });
   assert.equal(e.exception.values[0].stacktrace.frames[0].lineno, 51);
   assert.equal(e.debug_meta, undefined);
 });
@@ -117,12 +117,12 @@ test('reportable keeps an error with a stack, and names one made for an error wi
 
 test('errors from an extension or the page re-run in a blank frame are foreign', () => {
   const ev = (...files) => ({ exception: { values: [{ stacktrace: { frames: files.map((filename) => ({ filename })) } }] } });
-  // Sentry TIDEMOTE-C: an extension copied the inline script into about:blank and ran it there
+  // Sentry SILT-C: an extension copied the inline script into about:blank and ran it there
   assert.equal(foreignEvent(ev('about:blank', '<anonymous>')), true);
   assert.equal(foreignEvent(ev('chrome-extension://abc/content.js')), true);
   assert.equal(foreignEvent(ev('moz-extension://abc/x.js')), true);
   assert.equal(foreignEvent(ev('safari-web-extension://abc/x.js')), true);
-  assert.equal(foreignEvent(ev('https://tidemote.com/')), false);
+  assert.equal(foreignEvent(ev('https://silt.example/')), false);
   assert.equal(foreignEvent(ev(BUNDLE_FILE)), false);
   assert.equal(foreignEvent({}), false);
   assert.equal(foreignEvent({ message: 'x' }), false);

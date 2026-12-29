@@ -1,6 +1,6 @@
-// Renderer for Tidemote's ambient & choreographed Interlude Songs (for long-form ambient videos).
+// Renderer for SILT's ambient & choreographed Interlude Songs (for long-form ambient videos).
 // Usage:
-//   node tools/promo/interludes/render.mjs [--only epoch_gyre,tectonic_pulse] [--out /mnt/d/tidemote-promo/interludes]
+//   node tools/promo/interludes/render.mjs [--only epoch_gyre,tectonic_pulse] [--out /mnt/d/silt-promo/interludes]
 //   node tools/promo/interludes/render.mjs --timesheets [--out ...]
 import fs from 'node:fs';
 import path from 'node:path';

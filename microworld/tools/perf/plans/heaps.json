@@ -1,4 +1,4 @@
-{ "worlds": [{ "name": "heaps", "n": 2363392, "file": "slow.tidemote", "prefs": { "labOpen": true, "auto": true } }],
+{ "worlds": [{ "name": "heaps", "n": 2363392, "file": "slow.silt", "prefs": { "labOpen": true, "auto": true } }],
   "scenarios": [
     { "world": "heaps", "name": "step", "kind": "step", "reps": 20 },
     { "world": "heaps", "name": "loupe-fit", "zoom": "saved", "fps": 60, "scale": 1, "settle": 2, "seconds": 10, "dispatch": false, "mouse": "sweep" },

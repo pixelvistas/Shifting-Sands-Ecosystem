@@ -85,7 +85,7 @@ export function eventAt(ev, t, levelTo) {
     else if (u < cool + grow + hold + thaw + 120) out.phase = 'after';
   } else if (ev.type === 'duckweed') {
     // (SILT: an event made with the pool's size, ev.w and ev.h, keeps its raft within the bounded pool and at the end
-    // drifts it off the nearest edge, duckDrift; an older one fades out where it is, as Tidemote's did)
+    // drifts it off the nearest edge, duckDrift; an older one fades out where it is, as SILT's did)
     const r = ev.w ? (u < ev.dur ? ramp(u, 0, 40) : 0) : Math.min(ramp(u, 0, 40), 1 - ramp(u, ev.dur - 120, ev.dur));
     if (r > 0) {
       const [x, y] = ev.w ? duckDrift(ev, u) : [ev.x + ev.vx * u, ev.y + ev.vy * u];

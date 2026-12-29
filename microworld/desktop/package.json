@@ -1,6 +1,6 @@
 {
-  "name": "tidemote-desktop",
-  "productName": "Tidemote",
+  "name": "silt-desktop",
+  "productName": "SILT",
   "version": "1.0.5",
   "private": true,
   "type": "module",

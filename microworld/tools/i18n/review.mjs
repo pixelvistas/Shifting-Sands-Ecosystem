@@ -72,7 +72,7 @@ const { binary } = await import('harper.js/binary');
 const linter = new LocalLinter({ binary });
 await linter.setup();
 await linter.setDialect(Dialect.American);
-// every word the source already uses is a word (framboid, grazer, Tidemote...), and the stand-ins for values
+// every word the source already uses is a word (framboid, grazer, SILT...), and the stand-ins for values
 const words = new Set();
 for (const m of messages.values()) for (const w of m.match(/\p{L}[\p{L}'’-]*/gu) || []) words.add(w.replace(/['’]s$/, ''));
 await linter.importWords([...words, 'Velloria', 'Quillon']);

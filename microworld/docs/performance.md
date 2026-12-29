@@ -66,7 +66,7 @@ scale reduces faster than linearly (the level of detail is set in framebuffer pi
 ## Apple GPUs (an M1 MacBook, 2026-11-04)
 
 Measured in Chrome 156 on Metal (`bench.mjs --chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`
-under plain node), on a 78k world (`slow-mac-world.tidemote`, 32k living) in a 1440×900 window at 1.5×.
+under plain node), on a 78k world (`slow-mac-world.silt`, 32k living) in a 1440×900 window at 1.5×.
 
 - **Per-pass timestamps mislead here.** A tiled GPU overlaps render passes, so each pass's span takes in others'
   (the composite's read 35 ms of a 43 ms frame, the bloom's 33). Trust the frame's total and compare builds: a
@@ -109,7 +109,7 @@ under plain node), on a 78k world (`slow-mac-world.tidemote`, 32k living) in a 1
   view's center (`seaAt(post.cam)`), a frame constant, was taken at every pixel: now once in `vsComp` (0.35 ms).
   `fsStoneLit` wrote and stored a view-sized target (the pile's order) that the composite reads only zoomed past 80
   pixels a unit (0.3 ms).
-- **The page's own layers.** Chrome composites the page onto the screen after Tidemote's frame: 0.16 ms bare, 1.7 ms
+- **The page's own layers.** Chrome composites the page onto the screen after SILT's frame: 0.16 ms bare, 1.7 ms
   with the docked panel open, nearly all of it the panels' `backdrop-filter: blur(6px)` (`.panel`), which re-blurs
   the live view under the panel every frame at the screen's resolution. The engine now draws that glass itself
   (`src/glass.js` follows the translucent panels; `Engine.setGlass`, `GLASS_WGSL`: each panel's strip of the view
@@ -1205,7 +1205,7 @@ rough cost (`COMPILE_COST`). Headless runs wait for every pipeline.
 
 **Two waves (2026-11-04).** By then 80 pipelines, started together: cold, a Pixel 11 Pro's page waited 21 s, the
 last on the loupe's (20.6 s), which a phone never uses, and a Pixel 3's GPU process grew from 63 to 488 MB compiling
-them (its phone killing other apps for the memory; Tidemote's own buffers and textures about 50 MB). The page now
+them (its phone killing other apps for the memory; SILT's own buffers and textures about 50 MB). The page now
 compiles what a first frame needs first, and the rest in a second wave once that is ready, two at a time while the
 world runs (`Engine._later`, `_compileLate`): `LATE` first, then the loupe, the close-up and the card studio, the
 pipette's bore, cells' insides (the main view draws them with the lean point pipeline until theirs lands), bridges,
@@ -1469,7 +1469,7 @@ On the RTX 4070 Ti at ×32, frames over 22 ms fell from 12 or more per 15 s to 0
   rows it covers (`CULL_WGSL`): the main view zoomed in, the loupe and the specimen close-up. A 4M
   world at 150 px per unit: scene pass 6.1 → 0.15 ms; with a cell picked the frame fell 29 → 19 ms.
 - Matter heaps (2026-10-12). Silt and glint can pile into a few grid cells: a 2.4M world (save in
-  `runs/perf/worlds/slow.tidemote`, plan `tools/perf/plans/heaps.json`) had about a hundred grid cells
+  `runs/perf/worlds/slow.silt`, plan `tools/perf/plans/heaps.json`) had about a hundred grid cells
   over 3000 particles and one of 14,410, nearly all grains, with a few hundred cells among them.
   `contactGather` (each resolved cell's six nearest contacts, for drawing) scanned every particle in
   the 3×3 grid cells around each living cell, so a heap in view cost 190–690 ms of GPU per frame: the
@@ -1520,7 +1520,7 @@ and never during a balance gate.
   but ±8% between page loads: compare variants in one run, alternating). `kind: 'growth'` follows a
   fresh world's step cost as life grows. A world's `page` loads a variant build from
   `runs/perf/pages/`, `init` runs a script first, `k` overrides tunables. A world's `file` may name a
-  `.tidemote` save (the menu's Save and load) instead; `zoom: 'saved'` keeps its camera, `at` centers the
+  `.silt` save (the menu's Save and load) instead; `zoom: 'saved'` keeps its camera, `at` centers the
   view on a fixed spot, `mouse: 'sweep'` moves the pointer (the loupe) while measuring, and `adapt: 'keep'`
   leaves the adaptive quality to run as it would. Every report has the adaptation second by second
   and the passes of each frame over 40 ms (`spikes`), the submit and rAF intervals' percentiles and the longest gaps

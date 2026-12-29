@@ -1,6 +1,6 @@
 # Choreographed Interlude Timesheets (Long-Form Filming Guide)
 
-Four bespoke interlude tracks composed for special camera/speed setpieces during long-form (e.g., 1-hour) Tidemote filming runs:
+Four bespoke interlude tracks composed for special camera/speed setpieces during long-form (e.g., 1-hour) SILT filming runs:
 - **Two Full-World Timelapse Speed-Ramp variants** (`1x → 2x → 4x → 8x → 16x → 32x → 16x → 8x → 4x → 2x → 1x` at full-world overview zoom)
 - **Two Continuous Slow-Motion World-Pan variants** (`1x → 0.5x → 0.25x [extended hold] → 0.5x → 1x` while continuously panning and alternating between close and mid zooms)
 
@@ -12,7 +12,7 @@ All timestamps below are **exact bar-downbeat times** computed directly from `So
 # Render all 4 choreographed interludes to -16 LUFS MP3 + manifest.json + timesheets.json
 node tools/promo/interludes/render.mjs \
   --only epoch_gyre,tectonic_pulse,amber_suspension,abyssal_ballet \
-  --out /mnt/d/tidemote-promo/interludes
+  --out /mnt/d/silt-promo/interludes
 
 # Dump machine-readable JSON timesheets to stdout without rendering audio
 node tools/promo/interludes/render.mjs \
@@ -31,10 +31,10 @@ node tools/promo/interludes/render.mjs \
 ## Filming & Audio Sync Conventions
 
 - **Audio Crossfade Windows**: Every rendered MP3 has a built-in quadratic **5.0s fade-in** (`0:00.00–0:05.00`) and **8.0s fade-out** (final 8s of track, mastered to `-16 LUFS`). Duck the live game soundtrack smoothly across those same 5s / 8s windows (or crossfade cleanly against it).
-- **Tidemote Camera & Speed Terminology**:
+- **SILT Camera & Speed Terminology**:
   - `cam.zoom = 1.0` is **full-world overview** (maximum camera altitude showing the entire basin).
   - Higher `cam.zoom` values are zoomed in closer (e.g., **mid zoom** ≈ colony/neighborhood framing; **close zoom** ≈ microscopic individual-cell / flagellum framing — choose exact numeric values appropriate for the world's grid size and resolution).
-  - Speed changes match Tidemote's discrete `SPEEDS` stops: `0.25`, `0.5`, `1`, `2`, `4`, `8`, `16`, `32`.
+  - Speed changes match SILT's discrete `SPEEDS` stops: `0.25`, `0.5`, `1`, `2`, `4`, `8`, `16`, `32`.
   - Apply speed changes **right on the exact `Start` timestamp** (every shift lands on a musical downbeat accented by an oceanic boom, wave, harmonic shift, or rhythmic layer change).
   - Use **smooth C2 / smoothstep easing** for all camera zoom glides (`cam.zoom` in log space, i.e., interpolating `Math.log(zoom)`) so zoom acceleration feels liquid and never snaps.
 - **Annotations**: Clear annotations at `0:00.00`–`0:00.50` (as the interlude fades in) and restore them on the final restoration cue near the fade-out.

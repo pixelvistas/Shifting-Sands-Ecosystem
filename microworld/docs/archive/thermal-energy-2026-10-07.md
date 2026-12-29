@@ -16,7 +16,7 @@ screens (absolute upkeep `q10`, `viscK`, `heatMut`, `bondMelt`), thermosynthesis
 listening event, `simmer`, the heat-makers' hum, `requestHeat`, `--png-every`, director shots and survey
 words were not. Ice, the water's phase with latent heat (`iceLatent`), came later: docs/catastrophes.md.
 
-Tidemote has two energy inputs today: light (the tide's pattern times the season, over the era's ambient
+SILT has two energy inputs today: light (the tide's pattern times the season, over the era's ambient
 floor) and glint (silt that the tide charges). Energy leaves through upkeep, through glint leaking back to
 silt, and through husks decaying. Nothing records where spent energy goes. The water has no temperature,
 a crowd leaves no warmth behind it, and an era can only change the light, the glint charge and the

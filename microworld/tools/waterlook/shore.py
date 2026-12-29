@@ -7,7 +7,7 @@ os.makedirs(os.path.join(lab, 'shore'), exist_ok=True)
 cid = f'{name}-{time.time()}'
 scenes = [{'name': f'shore/{name}_z{z}_{i}', 'level': 0.55, 'rain': 0, 'at': 'shore', 'zoom': z, 'wait': 250, 'run': 0.3 if i else 0}
           for z in (60, 200, 600) for i in range(2)]
-cmd = {'id': cid, 'scenes': scenes, 'eval': '(globalThis.__tidemote.eng.seaTune.rough = 1)'}
+cmd = {'id': cid, 'scenes': scenes, 'eval': '(globalThis.__silt.eng.seaTune.rough = 1)'}
 if wgsl: cmd['wgsl'] = wgsl
 json.dump(cmd, open(os.path.join(lab, 'cmd.json'), 'w'))
 for _ in range(900):

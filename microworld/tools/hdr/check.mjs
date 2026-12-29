@@ -10,36 +10,36 @@ import { vkOn as vk, retryAdapter } from '../vk.mjs';
 import { launchOptions } from '../lib/browser.mjs';
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const PEAK = +arg('peak', 4), OUT = arg('out', null);
-const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve('dist/tidemote.html')).pipe(res); });
+const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(path.resolve('dist/silt.html')).pipe(res); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const browser = await chromium.launch(launchOptions({ args: ['--enable-unsafe-webgpu'] }));
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-await ctx.addInitScript(() => { if (sessionStorage.getItem('i')) return; sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('tidemote.sound', JSON.stringify({ on: false })); });
+await ctx.addInitScript(() => { if (sessionStorage.getItem('i')) return; sessionStorage.setItem('i', '1'); localStorage.clear(); localStorage.setItem('silt.sound', JSON.stringify({ on: false })); });
 if (vk) await ctx.addInitScript(retryAdapter);
 const page = await ctx.newPage();
 const errs = [];
 page.on('pageerror', (e) => errs.push(e.message));
-page.on('console', (m) => { if (m.type() === 'error' || /\[tidemote\]/.test(m.text())) errs.push(m.text()); });
+page.on('console', (m) => { if (m.type() === 'error' || /\[silt\]/.test(m.text())) errs.push(m.text()); });
 let bad = 0;
 const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${extra}`); };
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
-if (vk) { await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { polling: 250, timeout: 120000 }); await page.keyboard.press('Shift'); }
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running' && document.body.classList.contains('live'), null, { polling: 250, timeout: 180000 });
+if (vk) { await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { polling: 250, timeout: 120000 }); await page.keyboard.press('Shift'); }
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running' && document.body.classList.contains('live'), null, { polling: 250, timeout: 180000 });
 await page.waitForTimeout(8000);
 // What the composite writes into the canvas (its texture copied out in the frame, so whatever the screen): decoded
 // as the browser decodes it (sRGB's curve, extended; P3's colors converted to sRGB's), in linear sRGB (1: SDR white):
 // the share of pixels past white, the brightest (its top and 99.9th percentile), the mean and median luminance, and the
 // share outside sRGB's gamut (a channel below 0). (A canvas drawn into a 2D one would not do: on an SDR screen the
 // browser clamps an extended canvas to the screen's range there.)
-const measure = () => page.evaluate(() => new Promise((resolve) => globalThis.__tidemote.display.onFrame((cv, tex) => {
-  const dev = globalThis.__tidemote.eng.device;
+const measure = () => page.evaluate(() => new Promise((resolve) => globalThis.__silt.display.onFrame((cv, tex) => {
+  const dev = globalThis.__silt.eng.device;
   const W = tex.width, H = tex.height, half = tex.format === 'rgba16float', bgra = tex.format.startsWith('bgra');
   const row = Math.ceil((W * (half ? 8 : 4)) / 256) * 256;
   const buf = dev.createBuffer({ size: row * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const enc = dev.createCommandEncoder();
   enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [W, H]);
   dev.queue.submit([enc.finish()]);
-  const p3 = globalThis.__tidemote.display.state().config?.colorSpace === 'display-p3';
+  const p3 = globalThis.__silt.display.state().config?.colorSpace === 'display-p3';
   buf.mapAsync(GPUMapMode.READ).then(() => {
     const raw = buf.getMappedRange();
     const h2f = (h) => { const e = (h >> 10) & 31, m = h & 1023, sg = h & 32768 ? -1 : 1; return e === 0 ? sg * m * 2 ** -24 : e === 31 ? NaN : sg * (1 + m / 1024) * 2 ** (e - 15); };
@@ -64,10 +64,10 @@ const measure = () => page.evaluate(() => new Promise((resolve) => globalThis.__
     resolve({ over: +(over / n).toFixed(5), outGamut: +(out / n).toFixed(5), top: q(hi, 1), p999: q(hi, 0.999), mean: +(sum / n).toFixed(4), median: q(lum, 0.5), p90: q(lum, 0.9) });
   });
 })));
-const T = (fn, a) => page.evaluate(([f, x]) => globalThis.__tidemote.display[f](x), [fn, a]);
+const T = (fn, a) => page.evaluate(([f, x]) => globalThis.__silt.display[f](x), [fn, a]);
 const state = () => T('state');
 // a held frame: paused, so each way measures the same moment of the world
-await page.evaluate(() => { globalThis.__tidemote.state.paused = true; });
+await page.evaluate(() => { globalThis.__silt.state.paused = true; });
 await page.waitForTimeout(800);
 console.log('start', JSON.stringify(await state()));
 const sdr = await measure();
@@ -76,7 +76,7 @@ check('SDR: nothing past white (but the sensor noise\'s flecks)', sdr.over < 0.0
 const pv0 = await T('preview');
 // the screen taken for an HDR, P3 one
 await T('set', { caps: { hdrScreen: true, p3Screen: true }, prefs: { hdr: true, peak: PEAK, wide: 0 } });
-await page.waitForFunction(() => globalThis.__tidemote.display.state().format === 'rgba16float', null, { polling: 250, timeout: 120000 });
+await page.waitForFunction(() => globalThis.__silt.display.state().format === 'rgba16float', null, { polling: 250, timeout: 120000 });
 await page.waitForTimeout(1500);
 const st = await state();
 console.log('HDR state', JSON.stringify(st));
@@ -131,10 +131,10 @@ console.log('HDR + Vivid', JSON.stringify(wide), JSON.stringify((await state()).
 check('Wide color: saturated colors reach outside sRGB', wide.outGamut > hdr.outGamut, `${hdr.outGamut} → ${wide.outGamut}`);
 check('Wide color: the mid-tones kept (median within 5%)', Math.abs(wide.median - hdr.median) <= 0.05 * Math.max(hdr.median, 1e-3) + 1e-4, `${hdr.median} → ${wide.median}`);
 // a film's frames: SDR in sRGB's colors on the same canvas
-const filmD = await page.evaluate(() => { globalThis.__tidemote.film.start(); return globalThis.__tidemote.display.state().display; });
+const filmD = await page.evaluate(() => { globalThis.__silt.film.start(); return globalThis.__silt.display.state().display; });
 await page.waitForTimeout(1200);
 const filming = await measure();
-await page.evaluate(() => globalThis.__tidemote.film.stop());
+await page.evaluate(() => globalThis.__silt.film.stop());
 check('a film: SDR, sRGB colors', filmD.peak === 1 && filmD.wide === 0 && filming.over < 0.0005 && filming.outGamut < 0.001, `${JSON.stringify(filmD)} top ${filming.top}`);
 await page.waitForTimeout(1500);
 // HDR off: SDR again, in the float canvas
@@ -146,12 +146,12 @@ check('HDR off: SDR again in the float canvas', off.over < 0.0005 && Math.abs(of
 // viewer looks)
 const tour = +arg('tour', 0);
 if (tour) {
-  await page.evaluate(() => { const t = globalThis.__tidemote; t.state.paused = false; t.state.auto = true; });
+  await page.evaluate(() => { const t = globalThis.__silt; t.state.paused = false; t.state.auto = true; });
   for (let k = 0; k < tour; k++) {
     await page.waitForTimeout(4000);
     const row = {};
     for (const h of [false, true]) { await T('set', { prefs: { hdr: h, wide: h ? 3 : 0 } }); await page.waitForTimeout(250); row[h ? 'hdr' : 'sdr'] = await measure(); }
-    const z = await page.evaluate(() => +globalThis.__tidemote.cam.zoom.toFixed(1));
+    const z = await page.evaluate(() => +globalThis.__silt.cam.zoom.toFixed(1));
     console.log(`look ${k} zoom ${z}`, `SDR top ${row.sdr.top} p999 ${row.sdr.p999} | HDR top ${row.hdr.top} p999 ${row.hdr.p999} over ${row.hdr.over} outGamut ${row.hdr.outGamut} | median ${row.sdr.median}/${row.hdr.median}`);
   }
 }

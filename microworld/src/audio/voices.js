@@ -6,7 +6,7 @@
 // any later version. Modified: translated from C++ to JavaScript.
 //
 // The soundtrack's synth voices, effects and master bus: line-by-line translations of the
-// SuperCollider SynthDefs in the original tidemote_soundtrack.scd, built from the UGen
+// SuperCollider SynthDefs in the original silt_soundtrack.scd, built from the UGen
 // ports in ugens.js. Rates follow the SynthDefs: SynthDef arguments are control rate,
 // `.kr` units step once per block, control values that multiply audio are ramped across
 // the block (BinaryOpUGen *_ak), filters read cutoffs at the start of each block.

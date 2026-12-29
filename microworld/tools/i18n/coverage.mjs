@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// What a pseudo-locale tour (node build.mjs --locale en-XA, then tools/i18n/tour.mjs --page dist/tidemote.en-XA.html)
+// What a pseudo-locale tour (node build.mjs --locale en-XA, then tools/i18n/tour.mjs --page dist/silt.en-XA.html)
 // showed that is not pseudo: words in plain letters that no message reached. Names (translate="no"), numbers,
 // units and symbols are not words. Also lists the messages whose pseudo text was cut short (an overflow).
 //   node tools/i18n/coverage.mjs runs/i18n/XA
 import fs from 'node:fs'; import path from 'node:path';
 const dir = process.argv[2];
 const { states } = JSON.parse(fs.readFileSync(path.join(dir, 'texts.json'), 'utf8'));
-const NOT_WORDS = /^(Tidemote|GPU|WebGPU|fps|ms|px|res|µm|mm|MB|GB|kB|PNG|WAV|QR|GPL-3\.0|SuperCollider|α|β|γ|[A-Z]|×\d+|Esc|⇧)$/;
+const NOT_WORDS = /^(SILT|GPU|WebGPU|fps|ms|px|res|µm|mm|MB|GB|kB|PNG|WAV|QR|GPL-3\.0|SuperCollider|α|β|γ|[A-Z]|×\d+|Esc|⇧)$/;
 const vocab = new Set();
 for (const m of Object.values(JSON.parse(fs.readFileSync(new URL('../../locales/en.json', import.meta.url), 'utf8')))) for (const w of m.match(/[A-Za-z][A-Za-z'’-]+/g) || []) vocab.add(w.toLowerCase());
 const plain = new Map();

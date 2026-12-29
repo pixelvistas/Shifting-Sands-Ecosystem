@@ -1,9 +1,9 @@
 // Drives the menu's Send feedback on the built page (src/main.js gameMenu feedback_, src/reports.js sendFeedback;
 // docs/error-reports.md, Feedback): the row opens the page, Send waits for words, a kind and the words go into the
 // report with the device, the GPU and the world, a profile, a picture of the view and the world are attached when asked, and the page goes back to the menu.
-// An automated browser sends nothing: the report is kept as globalThis.__tidemoteFeedback, which this reads.
+// An automated browser sends nothing: the report is kept as globalThis.__siltFeedback, which this reads.
 //   npm run build && tools/gpu-node.sh tools/feedback-check.mjs [--out DIR for screenshots]
-//   (on Linux without a display: TIDEMOTE_VK=1 tools/capped.sh node tools/feedback-check.mjs; without a GPU, --chromium)
+//   (on Linux without a display: SILT_VK=1 tools/capped.sh node tools/feedback-check.mjs; without a GPU, --chromium)
 import fs from 'node:fs'; import path from 'node:path';
 import { openPage } from './lib/inputpage.mjs';
 const outAt = process.argv.indexOf('--out'), out = outAt > 0 ? process.argv[outAt + 1] : null;
@@ -34,8 +34,8 @@ await q('[data-o="fb-view"][data-v="1"]').click();
 await q('[data-o="fb-world"][data-v="1"]').click();
 await shot('feedback-laptop');
 await q('[data-o="fb-send"]').click();
-await page.waitForFunction(() => globalThis.__tidemoteFeedback, null, { polling: 200, timeout: 20000 }).catch(() => {});
-const r = await T(() => globalThis.__tidemoteFeedback);
+await page.waitForFunction(() => globalThis.__siltFeedback, null, { polling: 200, timeout: 20000 }).catch(() => {});
+const r = await T(() => globalThis.__siltFeedback);
 check('a report is made', !!r);
 if (r) {
   check('its message leads with the kind', r.params.message === '[performance] Frames stutter when I zoom in.', r.params.message);
@@ -47,7 +47,7 @@ if (r) {
   if (canProfile) check('the profile attached', r.attachments.some((a) => a.filename === 'profile.json' && a.bytes > 100), JSON.stringify(r.attachments));
   else console.log('     (no timestamp queries here: no profile to attach)');
   check('the view attached', r.attachments.some((a) => a.filename === 'view.jpg' && a.bytes > 1000), JSON.stringify(r.attachments));
-  check('the world attached', r.attachments.some((a) => a.filename === 'world.tidemote' && a.bytes > 1000), JSON.stringify(r.attachments));
+  check('the world attached', r.attachments.some((a) => a.filename === 'world.silt' && a.bytes > 1000), JSON.stringify(r.attachments));
   check('what was attached is said', (r.contexts.attached?.files || []).length === r.attachments.length && !r.contexts.attached.left, JSON.stringify(r.contexts.attached));
 
 }
@@ -84,7 +84,7 @@ await shot('feedback-phone');
 // report's event (none here: an automated browser starts no error reports)
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.keyboard.press('Escape');
-await T(() => { const e = __tidemote.eng, f = e.frame; e.frame = function () { e.frame = f; throw new Error('feedback-check: a frame broken on purpose'); }; });
+await T(() => { const e = __silt.eng, f = e.frame; e.frame = function () { e.frame = f; throw new Error('feedback-check: a frame broken on purpose'); }; });
 await page.waitForSelector('#nogpu:not([hidden])', { timeout: 10000 });
 const open = page.locator('#nogpu .crash-fb > button');
 check('the error screen offers feedback', await open.isVisible());
@@ -92,10 +92,10 @@ await open.click();
 check('its box focused', await T(() => document.activeElement?.id === 'crash-fb-text'));
 await page.keyboard.type('I was zooming in.');
 await shot('crash-feedback');
-await T(() => { delete globalThis.__tidemoteFeedback; });
+await T(() => { delete globalThis.__siltFeedback; });
 await page.locator('#nogpu .crash-fb-send').click();
-await page.waitForFunction(() => globalThis.__tidemoteFeedback, null, { polling: 200, timeout: 10000 }).catch(() => {});
-const c = await T(() => globalThis.__tidemoteFeedback);
+await page.waitForFunction(() => globalThis.__siltFeedback, null, { polling: 200, timeout: 10000 }).catch(() => {});
+const c = await T(() => globalThis.__siltFeedback);
 check('a crash report is made', c?.params.message === '[crash] I was zooming in.' && c.tags['feedback.kind'] === 'crash', JSON.stringify(c?.params));
 check('it carries the failure', c?.contexts.failure?.id === 'err.stopped' && /broken on purpose/.test(c.contexts.failure.message) && /feedbackcheck|feedback-check|frame/.test(c.contexts.failure.stack || ''), JSON.stringify(c?.contexts.failure)?.slice(0, 300));
 check('the stack attached', c?.attachments.some((a) => a.filename === 'error.txt' && a.bytes > 50), JSON.stringify(c?.attachments));

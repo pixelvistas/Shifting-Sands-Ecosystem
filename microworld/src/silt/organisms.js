@@ -1,16 +1,16 @@
 // SILT's organisms, drawn as Shelby's catalogue draws them (docs/ORGANISMS.md, section 4; the geometry of
 // docs/lookdev/organisms/draft.py, draft2.py and draft3.py, which silt_organisms_draft6.png shows): colony(), twin(),
 // lens(), spokestar(), burr(), ciliate() and copepod(), with their proportions, counts, curves and light as
-// the scripts set them. The species are Tidemote's own, with their own colours; each is shown, at every level of detail,
-// as the catalogue organism its genome maps to (siltOrgOfG), by siltColor in place of Tidemote's cellColor, through
-// Tidemote's own point pipeline, so its light goes into the scene, the trails, the bloom and the colour handling as
-// every cell's does. Tidemote's cell shapes, shape atlas and appendages are never drawn for a species.
+// the scripts set them. The species are SILT's own, with their own colours; each is shown, at every level of detail,
+// as the catalogue organism its genome maps to (siltOrgOfG), by siltColor in place of SILT's cellColor, through
+// SILT's own point pipeline, so its light goes into the scene, the trails, the bloom and the colour handling as
+// every cell's does. SILT's cell shapes, shape atlas and appendages are never drawn for a species.
 //
 // How the scripts' drawing becomes a shader's:
 // - Units: each drawing in the units its script draws it in (R, a lens's half-length a, a copepod's length L), and
 //   those in the cell's radius (siltScale): every pixel works out its own light, where the script added spots.
 // - The scripts' spots (splat) are gaussians whose sigma never falls below a floor, their light kept (amp times the
-//   ratio of the areas); the floor here is Tidemote's stroke (SILT_STROKE px, the gaussian of Tidemote's thinnest
+//   ratio of the areas); the floor here is SILT's stroke (SILT_STROKE px, the gaussian of SILT's thinnest
 //   line, 0.75 px across), not the scripts' 0.35 px. A script's line() is a row of spots spaced max(0.7 sigma, 0.5 px
 //   of its twice-supersampled canvas) apart, so as one stroke its light is the spots' times sqrt(2 pi) sigma over the
 //   spacing (siltLine).
@@ -19,11 +19,11 @@
 //   pixel reads only the spots near it; hairs, spines and spokes are read by their sector of the circle.
 // - The scripts' light (LIGHT, from the upper left) falls in the frame each script uses: the ciliate's in the image's,
 //   the lens's and the copepod's in their own (the scripts do not turn LIGHT with them).
-// - Light is conserved (docs/ORGANISMS.md, rule 2, as Tidemote's cells conserve it): a drawing's light, summed over
+// - Light is conserved (docs/ORGANISMS.md, rule 2, as SILT's cells conserve it): a drawing's light, summed over
 //   it, is its distant sprite's (pi/3 of its colour, in radii squared), from the sums SILT_SUMS gives (measured by
 //   tools/silt/organisms.mjs over the very functions here), so an organism holds its light as it resolves.
 // - Detail by zoom (docs/ORGANISMS.md, rule 1): below 2.8 px a radius a round point in the species' colour; from 2.8
-//   to 6 px the organism's outline as a ring of Tidemote's stroke (its colour 85 % the species' own, rule 3); from 6
+//   to 6 px the organism's outline as a ring of SILT's stroke (its colour 85 % the species' own, rule 3); from 6
 //   to 9 px the full drawing comes in (its walls 45 % the species' colour).
 // - Bodies: a colonial sphere is drawn whole by one cell of its body (its drawer); a twin cell draws a whole twin about
 //   itself, turned along its partner when the partner lies beside it (a cell's mother or daughter is seldom beside it
@@ -63,7 +63,7 @@ const SILT_COMMON_WGSL = /* wgsl */ `
 const SILT_LIGHT = vec2f(-0.6, -0.8);
 const SILT_RT2PI = 2.5066283;
 const SILT_LUMA = vec3f(0.2126, 0.7152, 0.0722);
-// the floor of a spot's sigma, in pixels: the gaussian of Tidemote's thinnest stroke (0.75 px across)
+// the floor of a spot's sigma, in pixels: the gaussian of SILT's thinnest stroke (0.75 px across)
 const SILT_STROKE = 0.53;
 // the scripts' colours' luminance (an Oklab lightness of 0.7): the absolute tints are scaled by a colour's against it
 const SILT_REF = 0.34;
@@ -128,11 +128,11 @@ fn siltSecond(col: vec3f) -> vec3f {
 }
 `;
 
-// Which catalogue drawing a Tidemote species is shown as up close (docs/ORGANISMS.md, section 4), read from its
+// Which catalogue drawing a SILT species is shown as up close (docs/ORGANISMS.md, section 4), read from its
 // genome alone, so the simulation (the copepod's prey, podPrey) and the drawing agree; thread: whether its own bonds
 // are glass threads (bondKindOf, the drawing's alone; the simulation passes false). In order: a calcifier a spoked star if it is a producer bonded by threads, else a glass burr; any other eater a ciliated
 // sphere; a producer that forms no bonds a lens, one in a jelly sheath a colonial sphere, any other a twin jelly cell.
-// (0.15: Tidemote's DEFAULT_K.adhMin, the adhesion a species forms bonds above.)
+// (0.15: SILT's DEFAULT_K.adhMin, the adhesion a species forms bonds above.)
 export const SILT_ORG_WGSL = /* wgsl */ `
 fn siltOrgOfG(kind: u32, thread: bool) -> u32 {
   let g = &genomes[kind];
@@ -525,7 +525,7 @@ fn siltDaughter(w: vec2f, at: vec2f, seed: u32, k: u32, fl: f32) -> SiltDaughter
 `;
 export const SILT_ORGANISMS_WGSL = siltOrganismsWGSL();
 
-// A catalogue species' cell in Tidemote's point pipeline (needs from DRAW_WGSL: PO, Particle, view, detailLOD,
+// A catalogue species' cell in SILT's point pipeline (needs from DRAW_WGSL: PO, Particle, view, detailLOD,
 // localPoint, renderHash, SPRITE_COVER); siltColor takes cellColor's place for it in pointColor
 export const SILT_DRAW_WGSL = /* wgsl */ `// i18n-ignore (WGSL)
 // ---- SILT's organisms drawn (src/silt/organisms.js)
@@ -668,7 +668,7 @@ fn siltColor(i: PO, p: Particle, kind: u32, org: u32, far: f32) -> vec4f {
   let lightTo = 1.0471976 * lum;
   let sumLum = max(dot(siltRgb(sums, col, wall, second, xs), SILT_LUMA) * area, 1e-6);
   let rgbFull = siltRgb(L, col, wall, second, xs) * (lightTo / sumLum);
-  // the middle tier: its outline as a ring of Tidemote's stroke, in its wall's colour, its light the sprite's
+  // the middle tier: its outline as a ring of SILT's stroke, in its wall's colour, its light the sprite's
   let fl = SILT_STROKE / px;
   var rgbRing = vec3f(0.0);
   var covRing = 0.0;
@@ -1517,7 +1517,7 @@ fn podDraw(k: u32, b: vec2f, w0: vec2f, fl: f32, px: f32, full: bool) -> PodL {
   let L = q.a.z * view.ppu;
   let r = 0.5 * L;
   let bright = q.b.y * view.pointGain * POD_GAIN;
-  // rule 1: below 2.8 px a radius a soft point in its colours (Tidemote's sprite, radius half its length)
+  // rule 1: below 2.8 px a radius a soft point in its colours (SILT's sprite, radius half its length)
   let uv = i.v / 0.5;
   let t = max(0.0, 1.0 - dot(uv, uv) / 0.7225);
   let far = t * t / 0.7225;

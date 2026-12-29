@@ -6,18 +6,18 @@
 import { voiceOf } from './mapping.js';
 import { digest, recordCells, LISTEN } from './listen.js';
 import { fullMix, mixMessage } from './mix.js';
-/* global __TIDEMOTE_WORKLET__ */
+/* global __SILT_WORKLET__ */
 
-const KEY = 'tidemote.sound';
+const KEY = 'silt.sound';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ } };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 // Blob URLs are refused for worklets on file:// pages in Chromium; a data: URL works there.
 async function loadWorklet(ctx) {
-  const url = URL.createObjectURL(new Blob([__TIDEMOTE_WORKLET__], { type: 'text/javascript' }));
+  const url = URL.createObjectURL(new Blob([__SILT_WORKLET__], { type: 'text/javascript' }));
   try { await ctx.audioWorklet.addModule(url); }
-  catch { await ctx.audioWorklet.addModule(`data:text/javascript;charset=utf-8,${encodeURIComponent(__TIDEMOTE_WORKLET__)}`); }
+  catch { await ctx.audioWorklet.addModule(`data:text/javascript;charset=utf-8,${encodeURIComponent(__SILT_WORKLET__)}`); }
   finally { URL.revokeObjectURL(url); }
 }
 
@@ -35,7 +35,7 @@ export async function songClip(genome, { seed = 1, era = null, seconds = 9, sr =
   const len = voice.motif.cycle * 0.18;
   const script = [[0, { type: 'reset', seed, era }], [0, { type: 'world', world: { light: 0.9, tide: 0.5, warm: 0 } }]];
   for (let t = 0.4; t + len < seconds - 1.2; t += Math.max(2.2, len + 0.9)) script.push([t, { type: 'audition', slot: 'card', voice, species: -1 }]);
-  const node = new AudioWorkletNode(ctx, 'tidemote-sound', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { seed: seed | 0, script } });
+  const node = new AudioWorkletNode(ctx, 'silt-sound', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { seed: seed | 0, script } });
   // the clip fades in and out
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, 0); gain.gain.linearRampToValueAtTime(1, 0.25);
@@ -80,7 +80,7 @@ export function createSound({ onChange = () => {}, onError = () => {}, onSang = 
     const ctx = new AC({ latencyHint: 'playback' });
     st.ctx = ctx;
     await loadWorklet(ctx);
-    const node = new AudioWorkletNode(ctx, 'tidemote-sound', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { seed: (Math.random() * 2 ** 31) | 0 } });
+    const node = new AudioWorkletNode(ctx, 'silt-sound', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { seed: (Math.random() * 2 ** 31) | 0 } });
     node.port.onmessage = (e) => {
       if (!e.data) return;
       if (e.data.type === 'sang') sang(e.data.notes);
@@ -102,7 +102,7 @@ export function createSound({ onChange = () => {}, onError = () => {}, onSang = 
   }
   // a resume or suspend the browser refused (iOS's "Failed to start the audio device" while another app or a call holds
   // the audio): the world runs on silent, and the next tap or return to the page asks again
-  const quiet = (e) => console.warn('[tidemote] audio:', e?.message || e);
+  const quiet = (e) => console.warn('[silt] audio:', e?.message || e);
   const level = (v) => (v <= 0 ? 0 : Math.pow(v, 2)); // slider position -> gain (perceptual taper)
   const ramp = (to, sec) => { const g = st.gain.gain, t = st.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); };
 

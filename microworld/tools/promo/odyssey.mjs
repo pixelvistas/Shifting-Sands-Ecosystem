@@ -14,7 +14,7 @@
 //
 // Run (Windows GPU Node):
 //   WSL_INTEROP=/run/WSL/<sock> <win-node> tools/promo/odyssey.mjs \
-//     --cache /mnt/d/tidemote-promo/_odyssey_cache --out /mnt/d/tidemote-promo/lib3/odyssey --scale 2 --crf 18 < /dev/null
+//     --cache /mnt/d/silt-promo/_odyssey_cache --out /mnt/d/silt-promo/lib3/odyssey --scale 2 --crf 18 < /dev/null
 import fs from 'node:fs';
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
@@ -27,10 +27,10 @@ const toWin = (p) => process.platform === 'win32'
   : p;
 
 const v = {
-  cache: '/mnt/d/tidemote-promo/_odyssey_cache',
-  out: '/mnt/d/tidemote-promo/lib3/odyssey',
+  cache: '/mnt/d/silt-promo/_odyssey_cache',
+  out: '/mnt/d/silt-promo/lib3/odyssey',
   name: 'spark_odyssey',
-  html: 'dist/tidemote.html',
+  html: 'dist/silt.html',
   vw: 1920,
   vh: 1080,
   scale: 1,
@@ -281,7 +281,7 @@ function placeMatter(x, y, kind, energy, col, age = 90) {
   return true;
 }
 
-// 1C. AUTHENTIC TIDEMOTE BEDROCK STONE PATCHES (EXACT rockGrad + rockNoise + rockChance from seedMain!)
+// 1C. AUTHENTIC SILT BEDROCK STONE PATCHES (EXACT rockGrad + rockNoise + rockChance from seedMain!)
 // Instead of dumping dense clumps of particles, we convert ONLY existing natural-density background silt particles
 // in-place using the exact domain-warped disc-chain fBM from src/shaders.js (lines 2461-2507)!
 function pcg32(x) {
@@ -726,7 +726,7 @@ const heroSpec = buildGenomeWords({
 });
 
 // HUNTER: ONE sleek, menacing, graceful crimson single-cell predator (beat=[0,0,0,0], jelly=0 -> ZERO unnatural flapping
-// or broken multi-cell jitter!). Choreographed via real Tidemote will-steering (sim.hand.cut) for a continuous 7-second
+// or broken multi-cell jitter!). Choreographed via real SILT will-steering (sim.hand.cut) for a continuous 7-second
 // relentless pursuit across the frame, then released smoothly back to 100% natural organism physics once it exits frame!
 const hunterSpec = buildGenomeWords({
   seed: 66609,
@@ -814,14 +814,14 @@ const bufServer = http.createServer((req, res) => {
 await new Promise((r) => bufServer.listen(0, '127.0.0.1', r));
 const bufPort = bufServer.address().port;
 
-// Film-only temporary build copy with 4 clean surgical WGSL patches (leaves src/ & dist/tidemote.html untouched!):
+// Film-only temporary build copy with 4 clean surgical WGSL patches (leaves src/ & dist/silt.html untouched!):
 //  1) SHADOW_K = 0.0 -> 100% shadow-free sunlight
 //  2) injectCells in-place silt replacement -> when n==1 & take>=0.99, ONLY the exact target silt grain at `at` sparks into life!
 //  3) Dual-actor will-steering via unused sim.hand.cut (eng.hand[12..15]) -> enables a silky 7-second predator pursuit
-//     with real Tidemote physics & flagellum animation, then releases smoothly to 100% normal organism physics!
-//  4) Hero photosynthetic flagellate (serial == 99905u) -> enables Tidemote's real elastohydrodynamic whipping flagellum
+//     with real SILT physics & flagellum animation, then releases smoothly to 100% normal organism physics!
+//  4) Hero photosynthetic flagellate (serial == 99905u) -> enables SILT's real elastohydrodynamic whipping flagellum
 //     for our swimming hero (sprouting smoothly over p.age 0.05..1.15s right after the spark!), keeping photo=1.0 bloom intact!
-const odysseyHtml = `${v.cache}/_tidemote_odyssey.html`;
+const odysseyHtml = `${v.cache}/_silt_odyssey.html`;
 {
   const srcHtml = fs.readFileSync(toWin(v.html), 'utf8');
   let patched = srcHtml.replace(/SHADOW_K\s*=\s*0\.55/g, 'SHADOW_K = 0.0');
@@ -878,7 +878,7 @@ const { T, setSpeed, wait, shot } = P;
 // WAIT FOR ALL LATE SHADERS + WRAP eng._render SO DoF focusAt TRACKS OUR HERO CELL ON EVERY FRAME!
 log('Waiting for all late WebGPU pipelines (microSpecks, pSpeck, pComp) to finish compiling...');
 const pipeStatus = await T(async () => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   const e = T.eng;
   if (e._lateDone) await e._lateDone;
   e.settings.specks = true;
@@ -930,7 +930,7 @@ log('Shader readiness verified:', JSON.stringify(pipeStatus));
 
 log('Uploading sculpted 1M-particle mature world into WebGPU...');
 await T(async ([port, keys]) => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   const cpuData = await fetch(`http://127.0.0.1:${port}/cpu.json`).then((r) => r.json());
   const gpu = {};
   for (const k of keys) gpu[k] = await fetch(`http://127.0.0.1:${port}/${k}`).then((r) => r.arrayBuffer());
@@ -953,10 +953,10 @@ await wait(1.0); // Let micro-suspension specks & stone lighting settle complete
 // ============================================================================
 const totalFrames = S(+v.secs);
 const kFit = await T(() => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   return Math.max(innerWidth / T.eng.grid[0], innerHeight / T.eng.grid[1]);
 });
-const zMax = await T(() => globalThis.__tidemote.maxZoom()) * kFit;
+const zMax = await T(() => globalThis.__silt.maxZoom()) * kFit;
 const vScale = (+v.vw) / 1920;
 const zVoid  = Math.min(820 * vScale, zMax * 0.60); // Wider opening view (~22% more world around hero!)
 const zStart = Math.min(910 * vScale, zMax * 0.66); // Gentle ~11% bell push-in while the real silt spark twinkles!
@@ -1008,7 +1008,7 @@ log('C2 zoom curve:', [0, 1.5, 2.85, 4.0, 5.5, 12.4, 18.1, 24, 30, 34.5, 42, 48,
 //       22.2s -> 27.0s: Hero spots predator, visibly accelerates (0.6 -> 1.55 u/s) weaving athletic S-curves while
 //                       predator relentlessly pursues right on its tail (~0.52-0.85 u) for ~5 full seconds!
 //       27.0s -> 28.6s: Hero hits decisive escape burst (2.40 u/s) on the big musical lift; predator peels smoothly
-//                       downward-left out of frame & releases back to 100% natural unsteered Tidemote physics!
+//                       downward-left out of frame & releases back to 100% natural unsteered SILT physics!
 //   - Hero slows smoothly back to calm speed (28.6s -> 30.5s) into completely unobstructed shadow-free sunlit lagoon
 //     (s = 19.6 -> 24.2, ZERO blocking colonies at 32s-38s!) where identical turquoise daughters bloom!
 //   - At ~40.0s (s >= 24.2), thriving turquoise organism cleanly meets the swarming yellow Sea of Life as zoom ramps up!
@@ -1071,7 +1071,7 @@ const [pR, pG, pB] = hsl2rgb(hunterSpec.g.hue, hunterSpec.g.sat, hunterSpec.g.lu
 const hunterCol = packUnorm(pR, pG, pB, 1.0);
 
 await T((cfg) => {
-  const T = globalThis.__tidemote;
+  const T = globalThis.__silt;
   T.cam.x = cfg.x0;
   T.cam.y = cfg.y0;
   T.cam.anchor = null;
@@ -1132,7 +1132,7 @@ const eachFrame = async (f) => {
   const panBlend = ss(56.0, 63.0, t);
 
   await T(([f, t, tx, ty, tanX, tanY, zNow, wantSpeed, panBlend, logBeat]) => {
-    const T = globalThis.__tidemote;
+    const T = globalThis.__silt;
     const od = globalThis.__od;
     const wrap = (x, L) => ((x % L) + L) % L;
     const wrapD = (d, L) => d - L * Math.round(d / L);
@@ -1168,7 +1168,7 @@ const eachFrame = async (f) => {
       });
     }
 
-    // 1. REAL TIDEMOTE ABIOGENESIS SPARK ANIMATION REPLACING THAT EXACT SILT GRAIN IN-PLACE!
+    // 1. REAL SILT ABIOGENESIS SPARK ANIMATION REPLACING THAT EXACT SILT GRAIN IN-PLACE!
     // injectCells patch: n==1 && take>=0.99 -> ONLY replaces the silt grain within 0.05 u of od.seedSiltPos!
     if (f === 90 && !od.heroSpawnP) {
       const p = T.eng.setDown({
@@ -1297,7 +1297,7 @@ const eachFrame = async (f) => {
     }
 
     // 4A. CONTINUOUS 8-SECOND DUAL-ACTOR PREDATOR CHOREOGRAPHY (21.4s -> 29.4s)!
-    // Drives real Tidemote will-steering on sim.hand.cut (flagellum, drag & collisions stay 100% live!),
+    // Drives real SILT will-steering on sim.hand.cut (flagellum, drag & collisions stay 100% live!),
     // then fades grip -> 0.0 at 29.4s so the predator glides off-screen and resumes 100% natural organism physics!
     if (od.hunterSlot >= 0 && od.hunterPos && t >= 21.4 && t <= 29.45) {
       const hx = od.hunterPos[0], hy = od.hunterPos[1];

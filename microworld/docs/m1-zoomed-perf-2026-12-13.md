@@ -278,7 +278,7 @@ To rebuild an old page: `git worktree add --detach DIR COMMIT`, `ln -s $PWD/node
 - `src/engine.js`, `_profileEncoder`: each profiled pass is labelled `p${k}` (its index in the frame) and the last
   frame's pass names are kept as `eng.lastPassNames`, so a Metal trace's encoders can be named. Harmless; keep it for
   `mtl.sh` or drop it.
-- `dist/tidemote.html` rebuilt from that source.
+- `dist/silt.html` rebuilt from that source.
 - `tools/perf/mac/` (this study's scripts) and this page.
 
 Results: `runs/perf/m1auto/` (bench reports: `zoom1`, `zoom82`, `abl`, `abl2`, `same`, `nov*`, `c-*`, `b2-*`,

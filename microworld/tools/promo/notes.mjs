@@ -3,7 +3,7 @@
 // up to three at once, each held 10-22 s, a new one every 3 s. A take starts once notes are up (a natural pre-roll), and
 // its JSON keeps how many notes were on screen each half second (meta.onScreen) and the share of the take with two or
 // more (meta.noteShare), to choose among the takes by.
-//   tools/gpu-node.sh tools/promo/notes.mjs --out /mnt/d/tidemote-promo/lib2/n01 --mature 1500 [--takes 4] [--secs 25]
+//   tools/gpu-node.sh tools/promo/notes.mjs --out /mnt/d/silt-promo/lib2/n01 --mature 1500 [--takes 4] [--secs 25]
 import { cliArgs, aim, openOffline, MEDIA, S } from './olab.mjs';
 
 const v = { out: MEDIA + '/n01', mature: 1500, takes: 4, secs: 25, ...cliArgs() };
@@ -16,14 +16,14 @@ await setSpeed(1); await wait(3);
 await P.calm();
 // the pace for film (the page's own: two at once, 6-16 s, 6 s apart; the same notes, read more easily on a cut)
 await T(() => {
-  const t = globalThis.__tidemote;
+  const t = globalThis.__silt;
   t.state.notes = 2;
   Object.assign(t.notes.T, { maxOn: 3, gap: 3, dwell: 10, minLife: 6, life: 22, lifeOne: 12, typeCool: 8, keyCool: 40, subjectCool: 30, variety: 40 });
 });
 await page.mouse.move(W - 1, H * 0.5); // the pointer out of the way (no hover hints)
 
 // notes on screen now: shown and not leaving
-const onScreen = () => T(() => { const N = globalThis.__tidemote.notes; return (N.notes || []).filter((n) => n.exitAt == null).length; });
+const onScreen = () => T(() => { const N = globalThis.__silt.notes; return (N.notes || []).filter((n) => n.exitAt == null).length; });
 
 const plan = [[160, 'kills'], [240, 'bodies'], [120, 'diverse'], [200, 'births'], [300, 'kills'], [160, 'total']].slice(0, +v.takes);
 const used = [];

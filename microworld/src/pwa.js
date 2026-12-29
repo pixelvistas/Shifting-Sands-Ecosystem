@@ -1,4 +1,4 @@
-// The page as an installable web app on tidemote.com (site/manifest.webmanifest, site/sw.js; docs/web.md, "Installing as
+// The page as an installable web app on silt.example (site/manifest.webmanifest, site/sw.js; docs/web.md, "Installing as
 // an app"): its service worker registered where the page is served over http(s) (never from a file or in the desktop
 // app), and the browser's offer to install kept for the menu's Install row. Chromium browsers offer it themselves
 // (beforeinstallprompt, held back from their own banner so it never covers the world as it opens); iPhones and iPads
@@ -33,11 +33,11 @@ addEventListener('appinstalled', () => { offer = null; changed(); done(); });
 export function createPwa({ onChange = () => {}, onInstalled = () => {} } = {}) {
   // (not inside another site's frame, as itch.io plays the page: it cannot be installed from there, and that site
   // serves no sw.js or manifest)
-  const served = !globalThis.tidemoteDesktop && /^https?:$/.test(location.protocol) && globalThis.isSecureContext && !framed();
+  const served = !globalThis.siltDesktop && /^https?:$/.test(location.protocol) && globalThis.isSecureContext && !framed();
   changed = onChange; done = onInstalled;
   if (served && 'serviceWorker' in navigator) {
     // after the page has loaded, so its first fetches and the shaders' compile come first
-    const register = () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('[tidemote] service worker:', e));
+    const register = () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('[silt] service worker:', e));
     if (document.readyState === 'complete') register(); else addEventListener('load', register, { once: true });
   }
   return {

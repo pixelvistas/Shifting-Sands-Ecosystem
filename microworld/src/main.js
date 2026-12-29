@@ -1,3 +1,5 @@
+// (first: the settings kept under the old names are moved before any module reads them)
+import './legacy.js';
 import { createSound, songClip, DEFAULT_VOLUME } from './audio/sound.js';
 import { voiceOf } from './audio/mapping.js';
 import { signalAt } from './audio/motif.js';
@@ -62,7 +64,6 @@ import { familyOf, FAMILIES, glyph } from './input/glyphs.js';
 import { createFocus, canFocus, adjust, isAdjustable } from './input/focus.js';
 import { controlsTable } from './input/controls.js';
 import { createRose } from './rose.js';
-import { storeLinks } from './stores.js';
 import { createPwa, openedAt, appleTouch } from './pwa.js';
 import { canReport, reporting, setReporting, startReports, describeGpu, describeWorld, crumb, reportFailure, reportGpuError, canFeedback, sendFeedback } from './reports.js';
 import { scrubText } from './telemetry.js';
@@ -131,7 +132,7 @@ const phone = () => innerWidth <= 720;
 const stopLoader = startLoader($('intro-anim'));
 // Full screen: the browser's, or in the desktop app the window's (F11's too). The intro has a button of its own
 // from the first moment, so the shaders' compile can be waited out full screen; the rail's (run) follows it.
-const deskFs = globalThis.tidemoteDesktop?.fullscreen || null;
+const deskFs = globalThis.siltDesktop?.fullscreen || null;
 // (an app installed in full screen, src/pwa.js, has no window to leave; nor has an iPhone a full screen to ask for)
 const canFullscreen = !!deskFs || (!!document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen)').matches);
 function flipFullscreen() {
@@ -156,8 +157,7 @@ function flipFullscreen() {
 }
 // the intro's note: where the desktop app is (not in the desktop app itself), and on a phone (or a GPU Auto measures
 // short of AUTO_60, calibrate) what a small GPU gives up
-const gpuNote = (on) => { $('intro-gpu').hidden = !on; $('intro-note').hidden = !on && !!globalThis.tidemoteDesktop; };
-if (!globalThis.tidemoteDesktop) $('intro-stores').innerHTML = storeLinks();
+const gpuNote = (on) => { $('intro-gpu').hidden = !on; $('intro-note').hidden = !on; };
 gpuNote(throttles);
 // the opening screen's error-report choice, the one Settings → Performance → Error reports holds (src/reports.js); a
 // click hands focus back, so the keys that begin still do
@@ -183,7 +183,7 @@ if (serialCompile) setTimeout(() => { if (!$('intro').classList.contains('ready'
 
 // The screen for a world that cannot go on: why, then what can be done. With actions (buttons, each
 // { label, run(button) }) it covers the page and leaves it as it was, for a way back; without, it is a
-// browser that cannot run Tidemote at all, and says what Tidemote is instead. With report ({ id, error, extra }: what
+// browser that cannot run SILT at all, and says what SILT is instead. With report ({ id, error, extra }: what
 // failed, by its message's id, and the error behind it) it goes into an error report (src/reports.js); a browser
 // without WebGPU is no error to report.
 const RELOAD = { label: tr('err.reload', 'Reload the page'), run: () => location.reload() };
@@ -210,32 +210,6 @@ function fail(title, detail, actions = [], report = null) {
   $('lab').hidden = true;
 }
 
-// The films on the screen above (page.html's .watch): each a still and a link to YouTube that a click turns into
-// YouTube's player in its place (youtube-nocookie, so nothing of YouTube loads before then; the still is a lazy image of
-// a hidden screen, fetched only once it shows). The desktop app's page is no web origin YouTube's player accepts
-// (app://), so there the link opens the film in the system browser as any link does (desktop/main.js).
-for (const a of document.querySelectorAll('#nogpu .watch-film[data-yt]')) {
-  a.addEventListener('click', (e) => {
-    if (globalThis.tidemoteDesktop || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    const film = document.createElement('div');
-    film.className = 'watch-film playing';
-    const frame = document.createElement('iframe');
-    frame.src = `https://www.youtube-nocookie.com/embed/${a.dataset.yt}?autoplay=1&rel=0&playsinline=1`;
-    frame.title = a.querySelector('.watch-cap').textContent;
-    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    frame.allowFullscreen = true;
-    frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.className = 'watch-frame';
-    const cap = document.createElement('a');
-    cap.className = 'watch-cap sp';
-    cap.href = a.href; cap.target = '_blank'; cap.rel = 'noopener';
-    cap.textContent = frame.title;
-    film.append(frame, cap);
-    a.replaceWith(film);
-    frame.focus();
-  });
-}
 
 // The error screen's detail, capped: a browser's compile error can be the whole shader source (Safari's is tens of
 // kilobytes of Metal), so past a few lines it shows the first of them and a toggle for the rest.
@@ -277,7 +251,7 @@ function crashFeedback(title, detail, report, eventId) {
   form.innerHTML = `<label class="fb-field"><span class="lbl">${tr('feedback.crash.message', 'What were you doing when this happened?')}</span><textarea id="crash-fb-text" rows="4" maxlength="4000" spellcheck="true" placeholder="${esc(tr('feedback.crash.message.ph', 'For example: I had just loaded a saved world and zoomed in.'))}"></textarea></label>`
     + `<label class="fb-field"><span class="lbl">${tr('feedback.email', 'Email (optional)')}</span><input type="text" id="crash-fb-email" inputmode="email" autocomplete="email" maxlength="200" spellcheck="false" placeholder="${esc(tr('feedback.email.ph', 'Only if you would like a reply'))}"></label>`
     // i18n: the error screen's feedback: what a report carries; {app}: desktop in the desktop app, other in a browser
-    + `<p class="crash-fb-note">${tr('feedback.crash.note', '{app, select, desktop {Sent privately to the developer via Sentry with this error, your system, and graphics card.} other {Sent privately to the developer via Sentry with this error, your browser, and graphics card.}}', { app: globalThis.tidemoteDesktop ? 'desktop' : 'web' })}</p>`
+    + `<p class="crash-fb-note">${tr('feedback.crash.note', '{app, select, desktop {Sent privately to the developer via Sentry with this error, your system, and graphics card.} other {Sent privately to the developer via Sentry with this error, your browser, and graphics card.}}', { app: globalThis.siltDesktop ? 'desktop' : 'web' })}</p>`
     + `<p class="crash-fb-status" role="status"></p><div class="crash-fb-acts"><button type="button" class="crash-fb-send" disabled>${tr('feedback.send', 'Send')}</button></div>`;
   const text = form.querySelector('textarea'), email = form.querySelector('input'), send = form.querySelector('.crash-fb-send'), status = form.querySelector('.crash-fb-status');
   open.onclick = () => { open.hidden = true; form.hidden = false; text.focus(); };
@@ -302,7 +276,7 @@ function crashFeedback(title, detail, report, eventId) {
       form.querySelector('.crash-fb-acts').hidden = true;
       return;
     }
-    status.textContent = tr('feedback.failed', 'Could not send your feedback ({status}). {blocked, select, web {Check your connection and try again. Try disabling ad blockers or privacy extensions as some may block requests to Sentry.} desktop {Check your connection and try again. A firewall or network filter may be blocking requests to Sentry.} other {Please try again later.}}', { status: String(r.status), blocked: r.status !== 'network' ? 'no' : globalThis.tidemoteDesktop ? 'desktop' : 'web' });
+    status.textContent = tr('feedback.failed', 'Could not send your feedback ({status}). {blocked, select, web {Check your connection and try again. Try disabling ad blockers or privacy extensions as some may block requests to Sentry.} desktop {Check your connection and try again. A firewall or network filter may be blocking requests to Sentry.} other {Please try again later.}}', { status: String(r.status), blocked: r.status !== 'network' ? 'no' : globalThis.siltDesktop ? 'desktop' : 'web' });
     send.textContent = tr('feedback.send', 'Send');
     send.disabled = text.disabled = email.disabled = false;
   };
@@ -326,16 +300,16 @@ const bootTimes = {};
 // shader caches in that Chrome profile (Chrome ignores the origin there) and this site's HTTP cache, once
 // per shader change; saves and settings stay. The desktop app empties its cache itself (desktop/main.js); a
 // failed fetch (offline, a file:// page) is ignored.
-/* global __TIDEMOTE_SHADERS__ */
+/* global __SILT_SHADERS__ */
 async function freshShaders() {
-  const key = 'tidemote.shaders';
+  const key = 'silt.shaders';
   try {
-    if (globalThis.tidemoteDesktop || !/^https?:$/.test(location.protocol) || typeof __TIDEMOTE_SHADERS__ === 'undefined') return;
-    if (localStorage.getItem(key) === __TIDEMOTE_SHADERS__) return;
+    if (globalThis.siltDesktop || !/^https?:$/.test(location.protocol) || typeof __SILT_SHADERS__ === 'undefined') return;
+    if (localStorage.getItem(key) === __SILT_SHADERS__) return;
     // (the answer comes once the browser has cleared its cache, which on a phone takes seconds (8 s on a Pixel 11 Pro):
     // the shaders' version is kept whenever it comes, so the next visit does not clear again, while boot waits 2 s at most)
     const asked = fetch('fresh-shaders.txt', { cache: 'no-store' })
-      .then(() => { try { localStorage.setItem(key, __TIDEMOTE_SHADERS__); } catch { /* storage unavailable */ } }) // asked (a server without the file: nothing to clear)
+      .then(() => { try { localStorage.setItem(key, __SILT_SHADERS__); } catch { /* storage unavailable */ } }) // asked (a server without the file: nothing to clear)
       .catch(() => {});
     await Promise.race([asked, new Promise((r) => setTimeout(r, 2000))]);
   } catch { /* storage or network unavailable: compile as usual */ }
@@ -347,9 +321,9 @@ async function boot(tries = 4) {
     // no navigator.gpu and no feature flag brings it (its "WebGPU support for HDR" flag is something else)
     const ua = navigator.userAgent, ios = appleTouch();
     const safari = /AppleWebKit/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg\/|OPR\/|Android/.test(ua);
-    if (safari && ios) fail(tr('err.no-webgpu.safari-ios', 'Safari has WebGPU in iOS 26 or later'), tr('err.no-webgpu.safari-ios.detail', 'Tidemote simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like Chrome.'));
-    else if (safari) fail(tr('err.no-webgpu.safari-mac', 'Safari has WebGPU from macOS 26 onwards'), tr('err.no-webgpu.safari-mac.detail', 'Tidemote simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. Update the system to run it here or use another browser with WebGPU support like Chrome.'));
-    else fail(tr('err.no-webgpu', 'This browser doesn\'t support WebGPU'), tr('err.no-webgpu.detail', 'Tidemote simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.'));
+    if (safari && ios) fail(tr('err.no-webgpu.safari-ios', 'Safari has WebGPU in iOS 26 or later'), tr('err.no-webgpu.safari-ios.detail', 'SILT simulates its world on your graphics card through WebGPU, which Safari offers from iOS and iPadOS 26 and onwards. Update the system to run it here or use another browser with WebGPU support like Chrome.'));
+    else if (safari) fail(tr('err.no-webgpu.safari-mac', 'Safari has WebGPU from macOS 26 onwards'), tr('err.no-webgpu.safari-mac.detail', 'SILT simulates its world on your graphics card through WebGPU, which Safari offers only on macOS 26 Tahoe and later. Update the system to run it here or use another browser with WebGPU support like Chrome.'));
+    else fail(tr('err.no-webgpu', 'This browser doesn\'t support WebGPU'), tr('err.no-webgpu.detail', 'SILT simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.'));
     return;
   }
   // (a browser that finds no high-performance adapter is asked once more for any: a virtual machine's Safari)
@@ -361,8 +335,8 @@ async function boot(tries = 4) {
     adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? await navigator.gpu.requestAdapter();
   } catch (e) {
     if (e?.name !== 'NotSupportedError') throw e;
-    if (/Firefox\//.test(navigator.userAgent)) fail(tr('err.no-webgpu.firefox', 'This version of Firefox doesn\'t run WebGPU'), tr('err.no-webgpu.firefox.detail', 'Tidemote simulates its world on your graphics card through WebGPU, which Firefox offers on Windows from version 141. Update Firefox to run it here or use another browser with WebGPU support like Chrome or Edge.'));
-    else fail(tr('err.no-webgpu', 'This browser doesn\'t support WebGPU'), tr('err.no-webgpu.detail', 'Tidemote simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.'));
+    if (/Firefox\//.test(navigator.userAgent)) fail(tr('err.no-webgpu.firefox', 'This version of Firefox doesn\'t run WebGPU'), tr('err.no-webgpu.firefox.detail', 'SILT simulates its world on your graphics card through WebGPU, which Firefox offers on Windows from version 141. Update Firefox to run it here or use another browser with WebGPU support like Chrome or Edge.'));
+    else fail(tr('err.no-webgpu', 'This browser doesn\'t support WebGPU'), tr('err.no-webgpu.detail', 'SILT simulates its world on your graphics card through WebGPU. Try a current version of Chrome or Edge, Safari on macOS 26 or iOS 26, or Firefox on Windows.'));
     return;
   }
   if (!adapter) { fail(tr('err.no-adapter', 'No GPU adapter available'), tr('err.no-adapter.detail', 'WebGPU is supported, but no graphics adapter was found. Check that hardware acceleration is enabled in your browser settings.')); return; }
@@ -377,12 +351,12 @@ async function boot(tries = 4) {
     .filter((k) => lim[k] !== undefined && lim[k] < STORAGE_BUFFERS);
   if (fewBuffers.length) {
     const limits = Object.fromEntries(fewBuffers.map((k) => [k, lim[k]]));
-    fail(tr('err.few-buffers', 'This browser\'s WebGPU is too limited for Tidemote'),
+    fail(tr('err.few-buffers', 'This browser\'s WebGPU is too limited for SILT'),
       serialCompile
-        // i18n: {n} is how many storage buffers the browser allows in one shader stage, {need} how many Tidemote needs
-        ? tr('err.few-buffers.firefox', 'Firefox\'s WebGPU on this computer lets a shader read {n} buffers at once, and Tidemote\'s need {need}. Chrome or Edge should run it here, as should Safari on macOS 26 or later.', { n: Math.min(...Object.values(limits)), need: STORAGE_BUFFERS })
-        // i18n: {n} is how many storage buffers the browser allows in one shader stage, {need} how many Tidemote needs
-        : tr('err.few-buffers.detail', 'This browser\'s WebGPU lets a shader read {n} buffers at once, and Tidemote\'s need {need}. A current version of Chrome or Edge may run it on this device.', { n: Math.min(...Object.values(limits)), need: STORAGE_BUFFERS }),
+        // i18n: {n} is how many storage buffers the browser allows in one shader stage, {need} how many SILT needs
+        ? tr('err.few-buffers.firefox', 'Firefox\'s WebGPU on this computer lets a shader read {n} buffers at once, and SILT\'s need {need}. Chrome or Edge should run it here, as should Safari on macOS 26 or later.', { n: Math.min(...Object.values(limits)), need: STORAGE_BUFFERS })
+        // i18n: {n} is how many storage buffers the browser allows in one shader stage, {need} how many SILT needs
+        : tr('err.few-buffers.detail', 'This browser\'s WebGPU lets a shader read {n} buffers at once, and SILT\'s need {need}. A current version of Chrome or Edge may run it on this device.', { n: Math.min(...Object.values(limits)), need: STORAGE_BUFFERS }),
       [], { id: 'err.few-buffers', extra: { limits } });
     return;
   }
@@ -406,7 +380,7 @@ async function boot(tries = 4) {
     // i18n: {why} is the driver's own words (English, from the browser) or err.device-lost.reset
     tr('err.device-lost.detail', '{why} The running simulation was lost. Reload the page to start a new world.', { why: info.message || tr('err.device-lost.reset', 'The driver reset the device.') }), [RELOAD],
     { id: 'err.device-lost', extra: { reason: info.reason, message: info.message } }); });
-  device.addEventListener('uncapturederror', (e) => { console.error('[tidemote]', e.error.message); reportGpuError(e.error); });
+  device.addEventListener('uncapturederror', (e) => { console.error('[silt]', e.error.message); reportGpuError(e.error); });
 
   // the display: HDR and wide color as the screen can show them and the viewer asks (src/hdr.js, docs/hdr.md); the
   // canvas a float one where HDR is shown, else the 8-bit one the browser prefers
@@ -422,10 +396,10 @@ async function boot(tries = 4) {
   // (SILT: the canvas setup the desktop window's canvases take, kept as the display's changes reconfigure the page's)
   canvasSetup = { format, config: plan.config };
   // #k={"shade":0.1} opens the page with tunables overridden (DEFAULT_K), to watch a variant live
-  // (SILT keeps Tidemote's own: a cell left on land rests as a cyst and wakes when the water returns)
+  // (SILT keeps SILT's own: a cell left on land rests as a cyst and wakes when the water returns)
   let K = {};
   const kHash = /[#&]k=([^&]*)/.exec(location.hash);
-  if (kHash) { try { K = { ...K, ...JSON.parse(decodeURIComponent(kHash[1])) }; } catch { console.warn('[tidemote] ignoring a #k= that is not JSON'); } }
+  if (kHash) { try { K = { ...K, ...JSON.parse(decodeURIComponent(kHash[1])) }; } catch { console.warn('[silt] ignoring a #k= that is not JSON'); } }
   let eng;
   // a device lost mid-compile may leave getCompilationInfo waiting forever
   const lostWhile = device.lost.then((info) => { throw new Error(`device lost while compiling: ${info.message || info.reason}`); });
@@ -437,7 +411,7 @@ async function boot(tries = 4) {
   catch (e) {
     const msg = String(e.message || e);
     if (tries > 1 && !/^(Shader compile failed|unknown tunables)/.test(msg)) {
-      console.warn('[tidemote] starting the GPU again:', msg);
+      console.warn('[silt] starting the GPU again:', msg);
       device.destroy();
       await new Promise((r) => setTimeout(r, 600));
       return boot(tries - 1);
@@ -500,7 +474,7 @@ const PARTICLE_SIZES = [8192, 16384, 32768, 65536, 131072, 262144, 524288, 10485
 const EVENTS_ON = () => ({ on: true, ...Object.fromEntries(EVENT_TYPES.map((x) => [x, true])) });
 
 // view preferences that outlive the page; those another version saved are dropped for the defaults
-const PREFS_KEY = 'tidemote.view';
+const PREFS_KEY = 'silt.view';
 const PREFS_V = 6;
 const CELL_MARK = 'rgba(241,227,160,0.95)'; // the watched cell, inside its organism's (orange) brackets
 const loadPrefs = () => { try { const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); return p && p.v === PREFS_V ? p : {}; } catch { return {}; } };
@@ -1036,7 +1010,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // the chronicler (chronicler.js): natural history from the census and the species ledger, told rarely
   // (tools: chronDebug collects every candidate weighed, [kind, rank, words, key, moment, low, span], chronTold every
   // story told; __chronTune overrides TUNE; tools/chronicle.mjs, tools/achievelab.mjs)
-  const chron = createChronicler({ K, link: spLink, tune: { worthy: (c) => achOn() && pacer.ready(eng.simTime, performance.now()) && worthy(c, asked), debug: (t, all, live) => all.length && globalThis.__tidemote?.chronDebug?.push({ t, all: all.map((c) => [c.kind, +c.rank.toFixed(2), c.html.replace(/<[^>]+>/g, '').slice(0, 90), c.key, c.moment, c.low, c.span]), live: live.length }), ...globalThis.__chronTune } });
+  const chron = createChronicler({ K, link: spLink, tune: { worthy: (c) => achOn() && pacer.ready(eng.simTime, performance.now()) && worthy(c, asked), debug: (t, all, live) => all.length && globalThis.__silt?.chronDebug?.push({ t, all: all.map((c) => [c.kind, +c.rank.toFixed(2), c.html.replace(/<[^>]+>/g, '').slice(0, 90), c.key, c.moment, c.low, c.span]), live: live.length }), ...globalThis.__chronTune } });
   let watchVer = -1;
   const watchSlots = new Uint32Array(MAXK);
   // censuses waiting for a frame (eng.onCensus, drainCensus)
@@ -1431,7 +1405,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // ------------------------------------------------------------ the desktop app
   // In the desktop app (desktop/preload.cjs), saves are files Steam Cloud keeps, Steam is there for
   // achievements and the Workshop (docs/desktop.md); in a browser, desk is null.
-  const desk = globalThis.tidemoteDesktop || null;
+  const desk = globalThis.siltDesktop || null;
   // Where the page lists saved-world files itself rather than open the system's file chooser: the desktop app under
   // gamescope (a Steam Deck's Game Mode), whose chooser is a window of its own that neither touch nor the controller
   // reaches (desktop/files.js)
@@ -1443,25 +1417,25 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // i18n: a listed saved-world file's line: {where} where it was found (files.where-*), {size} its size (worlds.mb), {when} when it was written
   const fileLine = (f) => tr('files.row', '{where} · {size} · {when}', { where: fileWhere(f), size: `${(f.size / 1048576).toFixed(1)} MB`, when: when(f.at) });
   // i18n: the page's own list of saved-world files, when it finds none
-  const NO_FILES = () => tr('files.none', 'No .tidemote files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.');
+  const NO_FILES = () => tr('files.none', 'No .silt files found in Downloads, Documents, Desktop, your home folder, or on a memory card. Copy a file into one of those locations, or open it in Desktop Mode.');
   const fileRows = (files, attr, busyAt = -1) => files.map((f, i) => `<button type="button" class="f-row" ${attr}="${i}"${busyAt >= 0 ? ' disabled' : ''}><b>${esc(f.name)}</b><span>${busyAt === i ? tr('menu.opening', 'Opening') : esc(fileLine(f))}</span></button>`).join('');
   let steamOn = { on: false };
   desk?.steam?.().then((x) => { steamOn = x; gameMenu?.render(); }).catch(() => {});
   // in a browser, the page as an installable app (src/pwa.js): the menu's Install row follows what the browser offers
-  const pwa = createPwa({ onChange: () => gameMenu?.render(), onInstalled: () => flash(tr('flash.installed', 'Tidemote is installed')) });
+  const pwa = createPwa({ onChange: () => gameMenu?.render(), onInstalled: () => flash(tr('flash.installed', 'SILT is installed')) });
   // achievements (src/achievements.js): each asked of Steam once a session (asked); those Steam took are kept (achieved),
   // so the chronicler stops hastening their stories (T.worthy); core ones come one at a time (createPacer). Tools collect
-  // them in __tidemote.achLog without the desktop app, and measuring a viewer at real time at Max set __achPace { real: 0 }.
-  const ACHIEVED = 'tidemote.achieved';
+  // them in __silt.achLog without the desktop app, and measuring a viewer at real time at Max set __achPace { real: 0 }.
+  const ACHIEVED = 'silt.achieved';
   const achieved = new Set((() => { try { return JSON.parse(localStorage.getItem(ACHIEVED) || '[]'); } catch { return []; } })());
-  const achOn = () => !SILT && (!!desk || !!globalThis.__tidemote?.achLog);
+  const achOn = () => !SILT && (!!desk || !!globalThis.__silt?.achLog);
   const asked = new Set(achieved);
   const pacer = createPacer({ ...PACE, ...globalThis.__achPace });
   function unlock(ids) {
     if (!achOn()) return;
     for (const id of pacer.take(ids, asked, eng.simTime, performance.now())) {
       asked.add(id);
-      globalThis.__tidemote?.achLog?.push({ id, t: eng.simTime });
+      globalThis.__silt?.achLog?.push({ id, t: eng.simTime });
       const keep = () => { achieved.add(id); try { localStorage.setItem(ACHIEVED, JSON.stringify([...achieved])); } catch { /* storage unavailable */ } };
       if (desk) desk.achieve(id).then((ok) => { if (ok) keep(); }).catch(() => {}); else keep();
     }
@@ -1475,12 +1449,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     const events = climate.events.map((e) => ({ type: e.type, end: e.t + eventSpan(e) }));
     const f = worldFacts({ t, living: life.counts[3], count: eng.count, species: life.reg.values(), guildOf: (sp) => dietGuild(sp.genome),
       events, top: life.top, topSince: life.topSince, peak: life.peakLiving, low: life.lowLiving, signal: life.signals, founders: eng.founders });
-    if (globalThis.__tidemote?.achLog) globalThis.__tidemote.achFacts = f;
+    if (globalThis.__silt?.achLog) globalThis.__silt.achFacts = f;
     unlock(reached(f));
   }
   function storiesRead() {
     let n = 0;
-    try { n = (+localStorage.getItem('tidemote.storiesRead') || 0) + 1; localStorage.setItem('tidemote.storiesRead', String(n)); } catch { /* storage unavailable */ }
+    try { n = (+localStorage.getItem('silt.storiesRead') || 0) + 1; localStorage.setItem('silt.storiesRead', String(n)); } catch { /* storage unavailable */ }
     return n;
   }
 
@@ -1571,7 +1545,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       }
       applyWorld(w);
     } catch (e) {
-      console.error('[tidemote] loading a world:', e);
+      console.error('[silt] loading a world:', e);
       // the world being replaced may be half overwritten: a new one, or a reload
       fail(tr('err.load', 'Could not load the world'), String(e.message || e), [
         { label: tr('err.new-world', 'Start a new world'), run: () => { $('nogpu').hidden = true; seedWorld(eng.count); state.busy = false; state.phase = 'running'; sound.overture(); } },
@@ -1801,7 +1775,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   // history chart's samples span the whole world, so the species it stacks are many and keep turning over:
   // of those it keeps only what the chart draws (life.chartSp: name and color).
   const PRUNE_EVERY = 600, PRUNE_KEEP = 6 * 3600, PRUNE_LINEAGE = 8;
-  const pruned = { at: 0, kept: 0, removed: 0, why: {} }; // the last pass, for tools (__tidemote.pruned)
+  const pruned = { at: 0, kept: 0, removed: 0, why: {} }; // the last pass, for tools (__silt.pruned)
   // the species the history chart stacks: those on record, else what pruning kept of them for it
   const chartReg = { get: (serial) => life.reg.get(serial) || life.chartSp.get(serial) };
   // the species a log entry links, read from its html once (3000 entries' regexes each pass took 14 ms; kept
@@ -2130,7 +2104,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // (SILT: no stories are told; the chronicler still keeps the species it watches for the census)
     for (const s of SILT ? [] : told) {
       pushEvent(s.html, s.col, 'story');
-      globalThis.__tidemote?.chronTold?.push({ t: c.simTime, kind: s.kind, key: s.key, moment: s.moment, low: s.low, span: s.span });
+      globalThis.__silt?.chronTold?.push({ t: c.simTime, kind: s.kind, key: s.key, moment: s.moment, low: s.low, span: s.span });
       if (achOn()) unlock(earned(s, storiesRead()));
       const sp = s.subjects.map((k) => life.reg.get(k)).find((k) => k && k.alive);
       if (sp) director.spotlight(sp.slot, sp.serial, { story: s.text });
@@ -3062,7 +3036,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     if (!f) return;
     e.preventDefault();
     const png = new Uint8Array(await f.arrayBuffer()), bytes = cardFromPng(png);
-    if (!bytes) { flash(tr('flash.card-not-card', 'That image is not a Tidemote species card')); return; }
+    if (!bytes) { flash(tr('flash.card-not-card', 'That image is not a SILT species card')); return; }
     receiveCard(bytes, png);
   });
 
@@ -3788,7 +3762,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // i18n: a saved world's line under its name (Settings → Worlds): a question while an act waits to be confirmed,
       // why it cannot open, or {age} its world time, {count} its particles (64k), {species} its species thriving, {when} when saved
       const line = a === 'load' ? `<em>${tr('worlds.ask-load', 'Discard this world?')}</em>`
-        : can !== 'ok' ? tr('worlds.cannot-open', '<em>{why, select, newer {Needs a newer Tidemote} other {From an older Tidemote}}</em> · {when}', { why: can, when: when(m.savedAt) }) : a === 'del' ? `<em>${ws ? tr('worlds.ask-unsubscribe', 'Unsubscribe from this world?') : tr('worlds.ask-delete', 'Delete this save?')}</em>`
+        : can !== 'ok' ? tr('worlds.cannot-open', '<em>{why, select, newer {Needs a newer SILT} other {From an older SILT}}</em> · {when}', { why: can, when: when(m.savedAt) }) : a === 'del' ? `<em>${ws ? tr('worlds.ask-unsubscribe', 'Unsubscribe from this world?') : tr('worlds.ask-delete', 'Delete this save?')}</em>`
         : a === 'share' ? `<em>${m.workshop ? tr('worlds.ask-update', 'Update this world on the Steam Workshop?') : tr('worlds.ask-share', 'Share this world publicly on the Steam Workshop?')}</em>`
         : m.downloading != null ? tr('worlds.downloading', 'Downloading · {pct}%', { pct: Math.round(m.downloading * 100) })
         : tr('worlds.row', '{age} · {count} · {species, plural, other {{species} species}} · {when}', { age: fmtDur(m.simTime), count: kfmt(m.count), species: +m.thriving || 0, when: when(m.savedAt) });
@@ -3828,9 +3802,9 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     // a shared world's words on the Workshop (the sharer may change them there)
     // i18n: a world shared on the Steam Workshop, its description there: {age} how long it has run (in words), {count}
     // its particles (64k), {species} its species thriving
-    const wsDescription = (m) => tr('worlds.ws-description', 'A Tidemote world after {age}: {count} particles, {species, plural, other {{species} species}} thriving.', { age: durWords(m.simTime), count: kfmt(m.count), species: +m.thriving || 0 });
+    const wsDescription = (m) => tr('worlds.ws-description', 'A SILT world after {age}: {count} particles, {species, plural, other {{species} species}} thriving.', { age: durWords(m.simTime), count: kfmt(m.count), species: +m.thriving || 0 });
     // i18n: a saved world's file name when its name has no letters to keep
-    const download = (m, bytes) => saveFile(new Blob([bytes], { type: 'application/gzip' }), `${m.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || tr('worlds.file-name', 'world')}.tidemote`);
+    const download = (m, bytes) => saveFile(new Blob([bytes], { type: 'application/gzip' }), `${m.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || tr('worlds.file-name', 'world')}.silt`);
     async function worldAct(id, v) {
       const busy = async (what, fn) => {
         wBusy = what; render();
@@ -3883,7 +3857,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         const f = files?.[+v];
         if (!f || wBusy) return;
         fileAt = +v; render();
-        await keepFile(`${f.name}.tidemote`, () => desk.files.read(f.path), true);
+        await keepFile(`${f.name}.silt`, () => desk.files.read(f.path), true);
         fileAt = -1;
       }
     }
@@ -3925,23 +3899,22 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     function about_() {
       const link = (href) => (c) => ext(href, c.join(''));
       // i18n: {app}: desktop in the desktop app (saves are files there, in Steam Cloud when it is on), other in a browser
-      const privacy = tr('settings.about.privacy', '{app, select,desktop {Everything runs locally on this computer — no account, no analytics, and no tracking. Saved worlds are stored as files on this computer and synced to Steam Cloud if connected.}other {Everything runs locally on this device — no account, no analytics, and no tracking. Saved worlds stay in this browser unless you download them.}}', { app: globalThis.tidemoteDesktop ? 'desktop' : 'web' })
+      const privacy = tr('settings.about.privacy', '{app, select,desktop {Everything runs locally on this computer — no account, no analytics, and no tracking. Saved worlds are stored as files on this computer and synced to Steam Cloud if connected.}other {Everything runs locally on this device — no account, no analytics, and no tracking. Saved worlds stay in this browser unless you download them.}}', { app: globalThis.siltDesktop ? 'desktop' : 'web' })
         // (error reports, src/reports.js, where the build can send them)
         // i18n: Settings → About: what error reports send and how to turn them off; {state} on or off, as the viewer has them now
-        + (canReport ? ` ${tr('settings.about.reports', 'The only exception is error reports. When something goes wrong, Tidemote sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}', { state: reporting() ? 'on' : 'off' })}` : '');
+        + (canReport ? ` ${tr('settings.about.reports', 'The only exception is error reports. When something goes wrong, SILT sends the error details, browser, graphics card, and world settings to the developer via Sentry so bugs can be fixed. It never sends your saved worlds or personal information. Error reports are optional and on by default. {state, select,on {You can turn them off in Settings → Performance → Error reports, or on the opening screen.}other {They are currently off. You can turn them back on in Settings → Performance → Error reports.}}', { state: reporting() ? 'on' : 'off' })}` : '');
       return group('intro', '', `<div class="about"><p>${tr('settings.about.p1', "A sealed ecosystem of up to millions of particles, and all of them live, eat, breed, and die in your browser, simulated on the GPU with WebGPU. Some cells drink the moving light of the tide. Others graze on the producers, and others hunt the grazers. Scavengers break down the dead and return them to the water as silt, and from that silt the next generation builds its children. Children mutate into new species. Species that bond grow into bodies: filaments, branched fronds, spirals, packed tissues. Some of these bodies grow beating tails and swim. Every 10 to 18 minutes the climate turns, and the world has to begin again in its own way. It makes its own music, too: each cell sings its species' song, over a chorus of the births, kills, and deaths in view.")}</p>
 <p>${tr('settings.about.p2', "No hand steers any of this: every ecological rule is local. The complex interacting colonies emerge from simple rules acting on the mutating genome each cell carries. The Field Lab's <guide>Guide</guide> explains how it works.", { guide: (c) => `<button type="button" class="link" data-o="guide" data-v="0">${c.join('')}</button>` })}</p></div>`)
         // i18n: the credits: <a1> a link to the developer's site, <a2> to Claude Code's page, <a4> to Codex's, <a3> to SuperCollider's
         + group('made', tr('settings.about.made-by', 'Made by'), `<div class="about"><p>${tr('settings.about.credits', "Developed by <a1>Tyler Hallada</a1> with AI coding tools (<a2>Claude Code</a2> and <a4>Codex</a4>), which wrote most of the code. Graphics and sounds in this game are procedurally generated from code. No generative image, video, or sound AI model content is used in this game. The soundtrack is composed live from the simulation and the cells in view, played in a custom browser port of <a3>SuperCollider</a3>. Every line of text in the interface was reviewed and edited by hand.", { a1: link('https://www.hallada.net'), a2: link('https://claude.com/claude-code'), a3: link('https://supercollider.github.io/'), a4: link('https://openai.com/codex/') })}</p></div>`)
-        + group('src', tr('settings.about.source', 'Source'), `<div class="about"><p>${tr('settings.about.license', 'Free software under the <a1>GPL-3.0</a1>: the code, design notes, and tools used in development are on <a2>GitHub</a2>. Feedback, bug reports, and ideas are welcome through Send feedback in the menu, or as issues on GitHub.', { a1: link('https://www.gnu.org/licenses/gpl-3.0.html'), a2: link('https://github.com/thallada/tidemote') })}</p>
+        + group('src', tr('settings.about.source', 'Source'), `<div class="about"><p>${tr('settings.about.license', 'Free software under the <a1>GPL-3.0</a1>.', { a1: link('https://www.gnu.org/licenses/gpl-3.0.html') })}</p>
 <p>${privacy}</p></div>`)
-        // (where to get the desktop app, except in it)
-        + (globalThis.tidemoteDesktop ? '' : group('desktop', tr('settings.about.desktop', 'Desktop'), `<div class="about"><p>${tr('settings.about.desktop-p', 'Tidemote is also available as a desktop app, which runs best on a computer with a dedicated graphics card.')}</p><div class="stores">${storeLinks()}</div></div>`));
+        ;
     }
     // Installing on an iPhone or iPad, which offers no dialog of its own: how, and that the app's saves are its own
     function install_() {
       // i18n: the menu's Install page on an iPhone or iPad: <share> is the Share button's icon
-      return group('install', '', `<div class="about"><p>${tr('gamemenu.install-how', 'Tap Share <share></share>, then Add to Home Screen. You can then open Tidemote full screen from its icon, even offline.', { share: () => '<svg class="gm-ico" aria-hidden="true"><use href="#i-share"/></svg>' })}</p>`
+      return group('install', '', `<div class="about"><p>${tr('gamemenu.install-how', 'Tap Share <share></share>, then Add to Home Screen. You can then open SILT full screen from its icon, even offline.', { share: () => '<svg class="gm-ico" aria-hidden="true"><use href="#i-share"/></svg>' })}</p>`
         + `<p>${tr('gamemenu.install-saves', 'The installed app stores its saved worlds separately from this browser. To transfer a world, download it from Save and load, then open the file in the app.')}</p></div>`);
     }
     // Send feedback (src/reports.js sendFeedback; docs/error-reports.md, Feedback): its kind, the words, an address for a
@@ -4025,7 +3998,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         if (!fbWith[k] || !fbCan[k]()) return;
         fbBusy = busy; render();
         try { const f = await fn(); if (f) files.push(f); else left.push(k); }
-        catch (e) { console.warn(`[tidemote] ${k} for feedback:`, e); left.push(k); }
+        catch (e) { console.warn(`[silt] ${k} for feedback:`, e); left.push(k); }
       };
       await take('window', 'capture', async () => { const b = await windowShot(); return b && { filename: 'window.jpg', data: b, contentType: 'image/jpeg' }; });
       await take('view', 'capture', async () => { const b = await viewPicture(); return b && { filename: 'view.jpg', data: b, contentType: 'image/jpeg' }; });
@@ -4033,12 +4006,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         if (eng.count > FB_WORLD_MAX) return null;
         // i18n: the name of a world sent with feedback, as a save: the era's name ({era}) and the world's age ({age}, a duration)
         const { bytes } = await worldFile(tr('feedback.world-name', 'Feedback · {era} · {age}', { era: eraName(climate.name), age: fmtDur(eng.simTime) }));
-        return { filename: 'world.tidemote', data: new Uint8Array(bytes), contentType: 'application/gzip' };
+        return { filename: 'world.silt', data: new Uint8Array(bytes), contentType: 'application/gzip' };
       });
       await take('profile', 'profile', async () => ({ filename: 'profile.json', data: JSON.stringify(await measureProfile(), null, 1), contentType: 'application/json' }));
       // (over Sentry's limit, the world goes first, then the pictures: the report and the rest still go)
       const size = () => files.reduce((a, f) => a + (f.data.length ?? f.data.byteLength), 0);
-      for (const name of ['world.tidemote', 'window.jpg', 'view.jpg']) {
+      for (const name of ['world.silt', 'window.jpg', 'view.jpg']) {
         if (size() <= FB_BYTES) break;
         const i = files.findIndex((f) => f.filename === name);
         if (i >= 0) { files.splice(i, 1); left.push(`${name}: over the size limit`); } // i18n-ignore (a report's own words)
@@ -4102,8 +4075,8 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       // i18n: the menu's Quit, in the desktop app: the row, its question when this world has run since it was last saved,
       // its answers, and what it says while it saves the world as the last session and quits
       if (quitting) return `<button type="button" class="gm-item" data-g="quit" disabled><span>${quitting === 'save' ? tr('gamemenu.quitting-save', 'Saving and quitting') : tr('gamemenu.quitting', 'Quitting')}</span></button>`;
-      if (!quitAsk) return item('quit', tr('gamemenu.quit', 'Quit Tidemote'));
-      return `<div class="gm-quit" role="group" aria-label="${tr('gamemenu.quit', 'Quit Tidemote')}"><p>${tr('gamemenu.quit-ask', 'Save this world before quitting? It will be kept as your last session so you can continue where you left off.')}</p>`
+      if (!quitAsk) return item('quit', tr('gamemenu.quit', 'Quit SILT'));
+      return `<div class="gm-quit" role="group" aria-label="${tr('gamemenu.quit', 'Quit SILT')}"><p>${tr('gamemenu.quit-ask', 'Save this world before quitting? It will be kept as your last session so you can continue where you left off.')}</p>`
         + `<div class="gm-acts"><button type="button" class="btn" data-g="quit-no">${tr('gamemenu.quit-cancel', 'Cancel')}</button>`
         + `<button type="button" class="btn" data-g="quit-now">${tr('gamemenu.quit-without', 'Quit without saving')}</button>`
         + `<button type="button" class="btn hot-btn" data-g="quit-save">${tr('gamemenu.quit-save', 'Save and quit')}</button></div></div>`;
@@ -4121,20 +4094,20 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         + '<hr>'
         + item('settings', tr('gamemenu.settings', 'Settings'), 'V')
         + item('controls', tr('gamemenu.controls', 'Controls'), '?')
-        + item('about', tr('gamemenu.about', 'About Tidemote'))
+        + item('about', tr('gamemenu.about', 'About SILT'))
         + (canFeedback ? item('feedback', tr('gamemenu.feedback', 'Send feedback')) : '')
-        + (pwa.can() ? item('install', tr('gamemenu.install', 'Install Tidemote')) : '')
+        + (pwa.can() ? item('install', tr('gamemenu.install', 'Install SILT')) : '')
         + (desk ? `<hr>${quitRow()}` : '') + '</nav>';
     }
     // i18n: the menu's pages, their headings
-    const TITLE = () => ({ worlds: tr('gamemenu.worlds-title', 'Save and load'), files: tr('gamemenu.files-title', 'Open a file'), new: tr('gamemenu.new-title', 'New world'), events: tr('gamemenu.events-title', 'Pool events'), about: tr('gamemenu.about-title', 'About Tidemote'), feedback: tr('gamemenu.feedback-title', 'Send feedback'), install: tr('gamemenu.install-title', 'Install Tidemote') });
+    const TITLE = () => ({ worlds: tr('gamemenu.worlds-title', 'Save and load'), files: tr('gamemenu.files-title', 'Open a file'), new: tr('gamemenu.new-title', 'New world'), events: tr('gamemenu.events-title', 'Pool events'), about: tr('gamemenu.about-title', 'About SILT'), feedback: tr('gamemenu.feedback-title', 'Send feedback'), install: tr('gamemenu.install-title', 'Install SILT') });
     function header() {
       const x = `<button type="button" class="ghost" data-g="close" aria-label="${tr('gamemenu.close', 'Close menu')}"><svg><use href="#i-close"/></svg></button>`;
       if (page === 'root') {
         // i18n: under the menu's title: this world's era ({era}), age ({age}, a duration) and particles ({count}, short: 64k)
         const sub = state.phase === 'running' ? tr('gamemenu.world', '{era} · {age} · {count}', { era: eraName(climate.name), age: fmtDur(eng.simTime), count: kfmt(eng.count) }) : '';
         // (the product's name, as the rail's wordmark has it)
-        return `<h2 class="gm-title"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">Tidemote</span></h2>${x}<p class="gm-sub">${sub}</p>`; // i18n-ignore (the product's name)
+        return `<h2 class="gm-title"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">SILT</span></h2>${x}<p class="gm-sub">${sub}</p>`; // i18n-ignore (the product's name)
       }
       return `<button type="button" class="ghost gm-back" data-g="root" aria-label="${tr('gamemenu.back-list', 'Back to menu')}"><svg><use href="#i-back"/></svg></button><h2>${TITLE()[page]}</h2>${x}`;
     }
@@ -4219,7 +4192,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         // i18n: the last session's name, as a save: the era's name ({era}) and the world's age ({age}, a duration)
         if (save) await saveWorld(tr('worlds.last-name', 'Last session · {era} · {age}', { era: eraName(climate.name), age: fmtDur(eng.simTime) }), { last: true });
       } catch (e) {
-        console.error('[tidemote] quitting:', e);
+        console.error('[silt] quitting:', e);
         if (strict) { quitting = ''; flash(String(e.message || e)); render(); return; }
       }
       desk.quit();
@@ -5814,7 +5787,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
   }
   // ------------------------------------------------------------ the menu
   // The intro is the main menu. Begin starts the new world, as a click or a key anywhere else does; under it,
-  // for those who know Tidemote, the new world's particle count and the saved worlds, each opening a framed
+  // for those who know SILT, the new world's particle count and the saved worlds, each opening a framed
   // panel (opened, the reticle folds away). They are there once the shaders have compiled, while the GPU is
   // measured: a choice then cuts the measuring short. A count chosen seeds a new world at once (Begin then
   // starts it) and is kept as Settings → Performance keeps it; a saved world chosen is loaded and begins
@@ -5852,7 +5825,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     function row(m) {
       const sw = [0, 1, 2, 3].map((i) => `<i${m.cols?.[i] != null ? ` style="background:${cssCol(m.cols[i])}"` : ''}></i>`).join('');
       const can = openable(m.version);
-      const line = can !== 'ok' ? tr('worlds.cannot-open', '<em>{why, select, newer {Needs a newer Tidemote} other {From an older Tidemote}}</em> · {when}', { why: can, when: when(m.savedAt) })
+      const line = can !== 'ok' ? tr('worlds.cannot-open', '<em>{why, select, newer {Needs a newer SILT} other {From an older SILT}}</em> · {when}', { why: can, when: when(m.savedAt) })
         : tr('worlds.row', '{age} · {count} · {species, plural, other {{species} species}} · {when}', { age: fmtDur(m.simTime), count: kfmt(m.count), species: +m.thriving || 0, when: when(m.savedAt) });
       return `<button type="button" class="w-row" data-w="${esc(m.id)}"${can !== 'ok' || busy ? ' disabled' : ''}${can !== 'ok' ? ` aria-description="${esc(WHY_NOT[can])}"` : ''}>`
         + `<span class="w-sw" aria-hidden="true">${sw}</span><span class="w-txt"><b>${esc(m.name)}</b><span>${line}</span></span>`
@@ -5865,7 +5838,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         : `<p class="menu-note">${tr('menu.no-saves', 'No saved worlds yet. Save one from the menu (Esc).')}</p>`;
       return `<div class="menu-h"><span>${tr('menu.open-saved', 'Open a saved world')}</span><b>${ws.length || ''}</b></div>${list}`
         + (err ? `<p class="menu-note"><em>${esc(err)}</em></p>` : '')
-        + `<div class="menu-foot"><span class="lbl">${desk ? tr('menu.kept-computer', 'On this computer') : tr('menu.kept-browser', 'In this browser')}</span><button type="button" class="btn" data-m="file" data-hint="${tr('menu.file.hint', 'Open a .tidemote file\nSaved from the menu')}"${busy ? ' disabled' : ''}>${busy === 'file' ? tr('menu.opening', 'Opening') : tr('menu.file', 'Open a file')}</button></div>`;
+        + `<div class="menu-foot"><span class="lbl">${desk ? tr('menu.kept-computer', 'On this computer') : tr('menu.kept-browser', 'In this browser')}</span><button type="button" class="btn" data-m="file" data-hint="${tr('menu.file.hint', 'Open a .silt file\nSaved from the menu')}"${busy ? ' disabled' : ''}>${busy === 'file' ? tr('menu.opening', 'Opening') : tr('menu.file', 'Open a file')}</button></div>`;
     }
     // the saved-world files the page lists itself (ownFiles), in the saved worlds' place
     function fPanel() {
@@ -5911,7 +5884,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       cutNow();
       await startedP;
       try { await fn(); } catch (e) {
-        console.error('[tidemote] the menu:', e); err = String(e.message || e); startAfter = false;
+        console.error('[silt] the menu:', e); err = String(e.message || e); startAfter = false;
         // (a count this GPU could not hold: reported with the GPU's own words, as the start's failure is)
         if (e?.gpu) reportFailure('err.alloc', err, e, { gpu: e.gpu, particles: P.particles });
       }
@@ -5940,7 +5913,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       start();
     }
     const pickW = (id) => take(`w:${id}`, async () => openIt(await openWorld(await worldStore.get(id))));
-    // a .tidemote file (downloaded from the menu's saves on any device): kept with the saves, then opened
+    // a .silt file (downloaded from the menu's saves on any device): kept with the saves, then opened
     $('menu-file').addEventListener('change', (e) => {
       const f = e.target.files[0];
       e.target.value = '';
@@ -5973,7 +5946,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       take(`f:${i}`, async () => {
         const got = await desk.files.read(f.path), bytes = got.buffer.slice(got.byteOffset, got.byteOffset + got.byteLength);
         let w;
-        try { w = await openWorld(bytes); } catch (x) { throw new Error(tr('flash.open-failed', 'Could not open {file}: {why}', { file: `${f.name}.tidemote`, why: String(x.message || x) })); }
+        try { w = await openWorld(bytes); } catch (x) { throw new Error(tr('flash.open-failed', 'Could not open {file}: {why}', { file: `${f.name}.silt`, why: String(x.message || x) })); }
         await worldStore.put({ ...w.meta, bytes: bytes.byteLength }, bytes);
         await openIt(w);
       });
@@ -7458,15 +7431,15 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     source: () => { const d = Math.min(devicePixelRatio || 1, 2); return [Math.round(innerWidth * d), Math.round(innerHeight * d)]; },
     audio: () => (sound.playing ? sound.stream() : null),
     // i18n: the film's title, burned in: the world's time (h:mm:ss) and its era
-    title: () => tr('film.title', 'TIDEMOTE · {time} · {era}', { time: fmtClock(eng.simTime), era: eraName(climate.name) }),
-    name: () => `tidemote-${fmtClock(eng.simTime).replace(/:/g, '-')}`,
+    title: () => tr('film.title', 'SILT · {time} · {era}', { time: fmtClock(eng.simTime), era: eraName(climate.name) }),
+    name: () => `silt-${fmtClock(eng.simTime).replace(/:/g, '-')}`,
     desktop: desk?.film || null,
     // (a film is made in SDR's sRGB: applyDisplay)
     onChange: (s) => { renderFilm(s); applyDisplay(); },
     onSaved: (f) => {
       if (f.blob) saveFile(f.blob, f.name);
       // i18n: a film saved (or stopped at its limit), in the desktop app into its Videos folder; {size} its size
-      flash(tr('flash.film-saved', '{why, select, limit {Film stopped at its limit} other {Film saved}}{where, select, videos { in Videos › Tidemote} other {}} · {size}', { why: f.why === 'limit' ? 'limit' : 'done', where: f.path ? 'videos' : 'download', size: fmtBytes(f.bytes) }));
+      flash(tr('flash.film-saved', '{why, select, limit {Film stopped at its limit} other {Film saved}}{where, select, videos { in Videos › SILT} other {}} · {size}', { why: f.why === 'limit' ? 'limit' : 'done', where: f.path ? 'videos' : 'download', size: fmtBytes(f.bytes) }));
     },
     onError: (m) => flash(m),
   });
@@ -7496,7 +7469,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         dspBusy = false;
         if (commit) { commit(); noteGL.setFormat(eng.format); }
         applyDisplay();
-      }, (e) => { dspBusy = false; console.error('[tidemote] display', e?.message || e); });
+      }, (e) => { dspBusy = false; console.error('[silt] display', e?.message || e); });
     }
     return plan;
   }
@@ -7553,7 +7526,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     recBar.classList.toggle('near', s === 'recording' && left < 60);
     if (s === 'recording' && Number.isFinite(cap)) {
       // i18n: the film's size's hint: where it goes as it is made, the size it stops itself at ({cap}), and when ({left}, a duration)
-      $('rec-mb').dataset.hint = tr('film.size.hint-limit', "The film's size so far, {sink, select, desktop {written to Videos › Tidemote as it is recorded} disk {written to disk as it is recorded, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
+      $('rec-mb').dataset.hint = tr('film.size.hint-limit', "The film's size so far, {sink, select, desktop {written to Videos › SILT as it is recorded} disk {written to disk as it is recorded, downloaded when it ends} memory {kept in memory until it ends} other {}}. It stops itself at {cap}{soon, select, yes {, about {left} from now} other {}}.",
         { sink: film.sink() || 'none', cap: fmtBytes(cap), soon: Number.isFinite(left) ? 'yes' : 'no', left: Number.isFinite(left) ? fmtDur(left) : '' });
     }
   }
@@ -7954,12 +7927,12 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     requestAnimationFrame(frame);
   }
   function stopped(e) {
-    console.error('[tidemote] the world stopped:', e);
+    console.error('[silt] the world stopped:', e);
     const again = performance.now() - lastStop < 15000; // going on failed at once: don't offer it again
     lastStop = performance.now();
     const go = () => { $('nogpu').hidden = true; last = performance.now(); requestAnimationFrame(frame); };
     // (a report for the developers, in English whatever the page's language)
-    const report = () => `${e && e.stack || e}\n\nTidemote ${SAVE_VERSION} · world time ${fmtClock(eng.simTime)} · ${eng.count} particles · ${navigator.userAgent}`; // i18n-ignore
+    const report = () => `${e && e.stack || e}\n\nSILT ${SAVE_VERSION} · world time ${fmtClock(eng.simTime)} · ${eng.count} particles · ${navigator.userAgent}`; // i18n-ignore
     // i18n: the error screen: {why} what went wrong (the browser's or the code's words, English), {time} the world's time (h:mm:ss)
     fail(tr('err.stopped', 'The world stopped'), tr('err.stopped.detail', 'Something went wrong while running the simulation: {why}. It stopped at {time} of simulated time.', { why: String(e && e.message || e), time: fmtClock(eng.simTime) }), [
       ...(again ? [] : [{ label: tr('err.go-on', 'Try to continue'), run: go }]),
@@ -7967,7 +7940,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
         b.disabled = true; b.textContent = tr('err.saving', 'Saving…');
         // i18n: the name of a world saved from the error screen: its era's name and its age (a duration)
         try { await saveWorld(tr('err.saved-name', '{era} · {age} (stopped)', { era: eraName(climate.name), age: fmtDur(eng.simTime) })); b.textContent = tr('err.saved', 'Saved — you can load it from the menu'); }
-        catch (err) { console.error('[tidemote] saving the stopped world:', err); b.textContent = tr('err.save-failed', 'Could not save: {why}', { why: String(err.message || err) }); }
+        catch (err) { console.error('[silt] saving the stopped world:', err); b.textContent = tr('err.save-failed', 'Could not save: {why}', { why: String(err.message || err) }); }
       } },
       { label: tr('err.new-world', 'Start a new world'), run: () => { seedWorld(eng.count); sound.overture(); go(); } },
       { label: tr('err.copy', 'Copy details'), run: (b) => navigator.clipboard.writeText(report()).then(() => { b.textContent = tr('err.copied', 'Copied'); }, () => { b.textContent = tr('err.copy-failed', 'Could not copy'); }) },
@@ -7984,7 +7957,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
     sound.away(document.hidden);
   });
   // a handle for tools/perf, which profiles the page in a real browser
-  globalThis.__tidemote = { state, cam, deskView, perf, eng, notes, noteView, sound, lab, life: () => life, climate: () => climate, renderScale: () => renderScale, maxZoom, setSpeed, findMember, deselect,
+  globalThis.__silt = { state, cam, deskView, perf, eng, notes, noteView, sound, lab, life: () => life, climate: () => climate, renderScale: () => renderScale, maxZoom, setSpeed, findMember, deselect,
     chron, cards, film, filmAct, openSpecies, director, saveWorld, worlds: worldStore, boot: bootTimes, pruned,
     setScale(v) { state.perf.scale = v; if (v !== 'auto') renderScale = v; resetAdapt(); fit(); },
     // the tuner's knobs' levels; setEffects('low' | 'high' | 'auto') pins the dressing's knobs (not the neighbors,
@@ -8011,7 +7984,7 @@ function run(eng, device, ctx, specCtx, hasTS, { caps, preferred }) {
       onFrame: (f) => { frameTaps.push(f); },
       state: () => ({ format: eng.format, display: { ...eng.display }, caps: { ...caps }, prefs: { ...dsp }, config: ctx.getConfiguration?.() && { colorSpace: ctx.getConfiguration().colorSpace, toneMapping: ctx.getConfiguration().toneMapping?.mode } }),
     },
-    // a .tidemote file's bytes, as the menu's saves open one
+    // a .silt file's bytes, as the menu's saves open one
     openWorld: async (bytes) => loadWorld(await openWorld(bytes)),
     // riding, for tools/ridelab.mjs: its state, the specimen, the body traced
     ride: { state: ride, sel: () => sel, members: () => members, viewShort },
@@ -8095,7 +8068,7 @@ async function linkedCard(bytes) {
   // i18n: a card's link opened: {name} its species
   img.alt = tr('linked.img.alt', 'The species card of {name}', { name: c.name });
   $('linked-h').textContent = c.name;
-  $('linked-note').textContent = tr('linked.note', 'A species from {home}. Open Tidemote to save its card in your cabinet so you can insert it in a world.', { home: eraName(c.home) });
+  $('linked-note').textContent = tr('linked.note', 'A species from {home}. Open SILT to save its card in your cabinet so you can insert it in a world.', { home: eraName(c.home) });
   // i18n: a card's file name when its species' name has no letters to keep
   $('linked-png').onclick = () => saveFile(new Blob([linkedPng], { type: 'image/png' }), `${c.name.replace(/[^\w -]+/g, '').trim() || tr('linked.file-name', 'species')}.png`);
   pageTips();
@@ -8113,7 +8086,7 @@ async function linkedCard(bytes) {
       portraitStatus('done', tr('linked.portrait.done', 'Portrait drawn'));
     })
     .catch((e) => {
-      console.warn('[tidemote] the linked card\'s portrait:', e);
+      console.warn('[silt] the linked card\'s portrait:', e);
       // i18n: a card's link opened and its portrait not drawn: why its sigil stands in, and in its hint, how a portrait is drawn and the error ({error})
       if (!left) portraitStatus('fail', e?.noGpu ? tr('linked.portrait.no-gpu', 'Species sigil displayed: no GPU available to draw its portrait') : tr('linked.portrait.failed', 'Species sigil displayed: its portrait could not be drawn'),
         tr('linked.portrait.fail-hint', 'Its portrait is drawn on the GPU, through WebGPU.\n{error}', { error: e?.message || e }));
@@ -8133,7 +8106,7 @@ async function start() {
   const bytes = cardFromHash(location.hash);
   if (bytes) {
     // (a card refused, or not drawn, says why once the world runs)
-    try { await linkedCard(bytes); } catch (e) { console.warn('[tidemote] the linked card:', e); $('linked').hidden = true; }
+    try { await linkedCard(bytes); } catch (e) { console.warn('[silt] the linked card:', e); $('linked').hidden = true; }
   }
   await boot();
 }

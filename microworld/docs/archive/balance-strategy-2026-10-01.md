@@ -1,4 +1,4 @@
-# Balancing Tidemote without regulators: strategy, 2026-10-01
+# Balancing SILT without regulators: strategy, 2026-10-01
 
 > **Archived.** Kept as a historical record of how the work was planned and measured, not as a description of the code now. See [docs/README.md](../README.md) for the current docs.
 

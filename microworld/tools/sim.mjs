@@ -56,14 +56,14 @@ async function runChrome() {
   const { chromium } = await import('playwright-core');
   const bundle = await build({
     entryPoints: [fileURLToPath(new URL('../src/headless.js', import.meta.url))],
-    bundle: true, format: 'iife', globalName: 'Tidemote', write: false,
+    bundle: true, format: 'iife', globalName: 'SILT', write: false,
   });
-  const dir = fs.mkdtempSync(path.join(tmpdir(), 'tidemote-chrome-'));
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'silt-chrome-'));
   let browser;
   try {
     const html = path.join(dir, 'index.html');
-    fs.writeFileSync(html, '<!doctype html><meta charset="utf-8"><title>Tidemote headless</title>');
-    // TIDEMOTE_VK (Linux, no display): Chromium on the real GPU through Vulkan (tools/vk.mjs)
+    fs.writeFileSync(html, '<!doctype html><meta charset="utf-8"><title>SILT headless</title>');
+    // SILT_VK (Linux, no display): Chromium on the real GPU through Vulkan (tools/vk.mjs)
     browser = await chromium.launch(launchOptions({ browser: 'chromium', args: ['--enable-unsafe-webgpu'] }));
     const page = await browser.newPage();
     page.setDefaultTimeout(0);
@@ -78,7 +78,7 @@ async function runChrome() {
       config.adapter = [info.vendor, info.architecture, info.device, info.description, 'Chromium'].filter(Boolean).join(' / ');
       const device = await adapter.requestDevice({ requiredLimits: { maxStorageBuffersPerShaderStage: 10 } });
       try {
-        return await Tidemote.runHeadless(device, config, { print: (line) => console.log(line), width, height });
+        return await SILT.runHeadless(device, config, { print: (line) => console.log(line), width, height });
       } finally {
         device.destroy();
       }

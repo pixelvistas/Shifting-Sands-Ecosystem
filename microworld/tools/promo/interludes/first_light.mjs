@@ -75,7 +75,7 @@ export function makeSong(d2m) {
             }
             play('bass', ts, 'sub', { freq: midicps(note(0, -1)), amp: nm === 'zenith' ? 0.15 : 0.11, atk: bar * 0.45, sus: bar * 0.9, rel: bar * 0.9, bright: 0.22, rev: 0.35 });
           }
-          // Organic Tidemote water wakes & solar glints
+          // Organic SILT water wakes & solar glints
           if (nm === 'stir' && i % 3 === 1) wake(ts + s16 * 6, -0.7, 0.68, 4, 0.10, 11);
           if (nm === 'bloom' && i % 3 === 0) wake(ts + s16 * 10, 0.72, -0.7, 6, 0.10, 12);
           if (nm === 'zenith' && (i === 0 || i === 4)) sparkle(ts, s16, 6, 0, 0.032);

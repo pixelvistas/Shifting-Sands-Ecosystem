@@ -3,7 +3,7 @@
 // show as the world runs. Each build is loaded with the world, run at --speed from the saved moment and filmed for
 // --secs (CDP screencast, the page's chrome hidden). The spot is the 8-unit patch with the most newborns, or --at x,y,
 // chosen once and kept in OUT/spot.json, so a later run (other builds, --hdr) films the same place.
-//   tools/gpu-node.sh tools/anim/farfilm.mjs --out runs/anim/far/NAME --html 'a=OLD.html,b=dist/tidemote.html'
+//   tools/gpu-node.sh tools/anim/farfilm.mjs --out runs/anim/far/NAME --html 'a=OLD.html,b=dist/silt.html'
 //     [--world runs/bonds/world.bin --n 131072] [--zoom 20] [--secs 8] [--speed 1] [--w 1000 --h 700] [--at x,y]
 //     [--hdr 4] [--crop x,y,w,h,scale] [--k '{...}']
 //   then, under WSL (Windows' node has no ffmpeg), the clips: node tools/anim/farfilm.mjs --encode 1 with the same
@@ -18,7 +18,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } 
 import { openPage, aim, cliArgs } from '../pagelab.mjs';
 import { loadBinWorld } from '../lib/world.mjs';
 
-const v = { world: 'runs/bonds/world.bin', n: 131072, out: 'runs/anim/far/x', html: 'now=dist/tidemote.html', zoom: 20, secs: 8, speed: 1, w: 1000, h: 700, hdr: 0,
+const v = { world: 'runs/bonds/world.bin', n: 131072, out: 'runs/anim/far/x', html: 'now=dist/silt.html', zoom: 20, secs: 8, speed: 1, w: 1000, h: 700, hdr: 0,
   // (no climate event and no low era: the same weather in every build's run)
   k: '{"lowEras":0,"eventPlan":"none@1000000000"}', ...cliArgs() };
 fs.mkdirSync(v.out, { recursive: true });
@@ -41,17 +41,17 @@ function pageFile(b) {
 async function film(b, worldUrl) {
   const { page, close } = await openPage({ html: pageFile(b), n: +v.n, w: +v.w, h: +v.h, mature: 1, k: v.k, tmp: 'far-' });
   await loadBinWorld(page, worldUrl);
-  await page.evaluate(() => globalThis.__tidemote.setSpeed(0));
+  await page.evaluate(() => globalThis.__silt.setSpeed(0));
   if (+v.hdr > 1) {
-    await page.evaluate((peak) => globalThis.__tidemote.display.set({ caps: { hdrScreen: true }, prefs: { hdr: true, peak, wide: 0 } }), +v.hdr);
-    await page.waitForFunction(() => globalThis.__tidemote.display.state().format === 'rgba16float', null, { polling: 250, timeout: 120000 });
+    await page.evaluate((peak) => globalThis.__silt.display.set({ caps: { hdrScreen: true }, prefs: { hdr: true, peak, wide: 0 } }), +v.hdr);
+    await page.waitForFunction(() => globalThis.__silt.display.state().format === 'rgba16float', null, { polling: 250, timeout: 120000 });
   }
   let spot;
   if (fs.existsSync(spotFile)) spot = JSON.parse(fs.readFileSync(spotFile, 'utf8'));
   else if (v.at) { const [x, y] = String(v.at).split(',').map(Number); spot = { x, y }; }
   else {
     spot = await page.evaluate(async () => {
-      const eng = globalThis.__tidemote.eng, [W, H] = eng.grid;
+      const eng = globalThis.__silt.eng, [W, H] = eng.grid;
       const res = await eng.requestPick([W / 2, H / 2], Math.hypot(W, H), 0xffffffff, { maxOut: eng.count, raw: true });
       const { u32, f32, count } = res.raw, PW = 12, cell = 8, score = new Map();
       for (let i = 0; i < count; i++) {
@@ -67,7 +67,7 @@ async function film(b, worldUrl) {
   }
   fs.writeFileSync(spotFile, JSON.stringify(spot));
   await aim(page, [spot.x, spot.y], +v.zoom);
-  await page.evaluate((s) => globalThis.__tidemote.setSpeed(s), +v.speed);
+  await page.evaluate((s) => globalThis.__silt.setSpeed(s), +v.speed);
   await page.waitForTimeout(1500);
   const dir = path.join(v.out, b.name);
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });

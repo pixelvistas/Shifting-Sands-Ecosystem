@@ -13,10 +13,10 @@ fs.mkdirSync(out, { recursive: true });
 
 const env = await start();
 const page = await open(env, { particles: n, hash: k ? `#k=${encodeURIComponent(k)}` : '' });
-await page.evaluate(() => globalThis.__tidemote.setSpeed(Infinity));
+await page.evaluate(() => globalThis.__silt.setSpeed(Infinity));
 
 const snap = () => page.evaluate(() => {
-  const T = globalThis.__tidemote, life = T.life();
+  const T = globalThis.__silt, life = T.life();
   return {
     simTime: T.eng.simTime,
     reg: [...life.reg.values()].filter((s) => s.established).map((s) => ({ ...s, genome: { col: s.genome.col }, series: { t: Array.from(s.series.t), v: Array.from(s.series.v) } })),

@@ -1,5 +1,5 @@
 /***********************************************************************
-SandBridge.h - the sandbox sent to the microworld program (Tidemote, in
+SandBridge.h - the sandbox sent to the microworld program (SILT, in
 microworld/) over a local WebSocket
 
 Each update takes a height map of the sandbox in projector space (the

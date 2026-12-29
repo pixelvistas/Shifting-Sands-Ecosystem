@@ -16,7 +16,7 @@ const tile = +arg('--size', 240);
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-// the parts of the drawing module the husks need, cut out of it (the rest needs Tidemote's draw module)
+// the parts of the drawing module the husks need, cut out of it (the rest needs SILT's draw module)
 const cut = (from, to) => { const a = SILT_DRAW_WGSL.indexOf(from), b = to ? SILT_DRAW_WGSL.indexOf(to, a) : SILT_DRAW_WGSL.length; if (a < 0 || b < 0) throw new Error(from); return SILT_DRAW_WGSL.slice(a, b); };
 const HUSK = cut('fn siltRgb(', '// A colonial sphere') + cut('// SILT: a husk drawn as the dead form', null);
 const STUBS = /* wgsl */ `

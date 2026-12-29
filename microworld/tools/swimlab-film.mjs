@@ -29,23 +29,23 @@ const genomes = bodies.map((b, k) => {
 });
 const plans = bodies.map((b, k) => { const cells = layout(b); return { cells, ...placeBody(cells, genomes[k].g, 0, 0) }; });
 
-const server = http.createServer((req, res) => { const url = decodeURIComponent(req.url.split('?')[0]); const file = path.join(path.resolve(v.dist), url === '/' ? 'tidemote.html' : url); if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(file).pipe(res); });
+const server = http.createServer((req, res) => { const url = decodeURIComponent(req.url.split('?')[0]); const file = path.join(path.resolve(v.dist), url === '/' ? 'silt.html' : url); if (!fs.existsSync(file)) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': 'text/html' }); fs.createReadStream(file).pipe(res); });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'film-')), { ...launchOptions({ args: ['--window-size=1000,640', '--no-first-run'], vk: false }), viewport: { width: 1000, height: 640 } });
 const page = await ctx.newPage();
 // the interface hidden (Settings → Display → Interface, U): only the world shows
-await page.addInitScript((view) => { try { localStorage.setItem('tidemote.view', JSON.stringify(view)); } catch {} }, viewPrefs({ auto: false, ui: false }));
+await page.addInitScript((view) => { try { localStorage.setItem('silt.view', JSON.stringify(view)); } catch {} }, viewPrefs({ auto: false, ui: false }));
 page.on('pageerror', (e) => console.log('pageerror', e.message));
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
-await page.waitForFunction(() => globalThis.__tidemote?.state.phase === 'running', null, { timeout: 60000 });
+await page.waitForFunction(() => globalThis.__silt?.state.phase === 'running', null, { timeout: 60000 });
 // the intro gone (in an automated browser it goes by itself a few seconds after the world first runs) and faded out
 await page.waitForFunction(() => document.body.classList.contains('live') && getComputedStyle(document.getElementById('intro')).opacity === '0', null, { polling: 250, timeout: 60000 });
 // nothing in hand (0, Pan): the loupe, the tool a page opens with, would follow the pointer over the frame
 await page.mouse.move(999, 1); await page.keyboard.press('0');
-await page.evaluate(() => __tidemote.setSpeed(1));
+await page.evaluate(() => __silt.setSpeed(1));
 await page.waitForTimeout(500);
 const info = await page.evaluate(async ({ genomes, plans, words, PW, width, gap }) => {
-  const T = __tidemote, eng = T.eng;
+  const T = __silt, eng = T.eng;
   const st = await eng.readState();
   const [W, H] = st.cpu.grid, N = st.cpu.count;
   const pu = new Uint32Array(st.gpu.parts), pf = new Float32Array(st.gpu.parts), iu = new Uint32Array(st.gpu.intent);
@@ -95,11 +95,11 @@ for (let f = 0; f < +v.frames; f++) {
   const t0 = Date.now();
   await page.screenshot({ path: path.join(v.out, `f${String(f).padStart(3, '0')}.png`) });
   log.push(await page.evaluate(async (n) => {
-    const eng = __tidemote.eng, [W, H] = eng.grid;
+    const eng = __silt.eng, [W, H] = eng.grid;
     const r = await eng.requestPick([W / 2, H / 2], 30, 0xffffffff, { maxOut: 4096, raw: true });
     const c = Array.from({ length: n }, () => [0, 0, 0]);
     for (let i = 0; i < r.raw.count; i++) { const k = r.raw.u32[i * 12 + 4] - 5; if (k >= 0 && k < n) { c[k][0] += r.raw.f32[i * 12]; c[k][1] += r.raw.f32[i * 12 + 1]; c[k][2]++; } }
-    return { t: eng.simTime, ticks: __tidemote.perf.ticks, at: c.map(([x, y, m]) => (m ? [x / m, y / m, m] : null)) };
+    return { t: eng.simTime, ticks: __silt.perf.ticks, at: c.map(([x, y, m]) => (m ? [x / m, y / m, m] : null)) };
   }, bodies.length));
   await page.waitForTimeout(Math.max(0, +v.every - (Date.now() - t0)));
 }

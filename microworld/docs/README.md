@@ -1,6 +1,6 @@
-# Tidemote's docs
+# SILT's docs
 
-These pages describe Tidemote as it is built now. Start with [simulation.md](simulation.md) for how the world
+These pages describe SILT as it is built now. Start with [simulation.md](simulation.md) for how the world
 works, or [playing.md](playing.md) for what a viewer sees and does.
 
 Some topic pages keep dated sections (measurements, things tried, why a rule changed): those are logs of that day,
@@ -40,7 +40,7 @@ Plans, brainstorms and studies whose content is no longer current are in [archiv
 
 ## Running it
 
-- [web.md](web.md): running the page, tidemote.com, branch previews, the installable web app.
+- [web.md](web.md): running the page, silt.example, branch previews, the installable web app.
 - [desktop.md](desktop.md): the Electron app for Steam: saves, the Workshop, achievements, the Steam helper.
 - [release.md](release.md): building and shipping the desktop app (CI, Steam branches, itch.io, Sentry).
 - [error-reports.md](error-reports.md): what error reports hold and how the viewer's choice works.

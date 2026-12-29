@@ -14,6 +14,7 @@
 // may lose low mantissa bits on the way (encodeWorld's layout), invisible in a world that is never
 // bit-reproducible anyway, and the zeros compress. docs/desktop.md has the sizes.
 
+import { legacyMoved } from './legacy.js';
 import { tr } from './i18n.js';
 
 /**
@@ -35,7 +36,7 @@ const major = (v) => (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) ? +v.sp
 
 /**
  * Whether this version opens a save of version v (meta.version, or the head's): 'ok', 'newer' (a later
- * major: the save needs a newer Tidemote) or 'older' (an earlier major, or a save from before versions).
+ * major: the save needs a newer SILT) or 'older' (an earlier major, or a save from before versions).
  */
 export function openable(v) {
   const m = major(v), mine = major(SAVE_VERSION);
@@ -43,8 +44,8 @@ export function openable(v) {
 }
 // i18n: why a saved world cannot be opened
 export const WHY_NOT = {
-  newer: tr('worlds.store.newer', 'This world was saved by a newer version of Tidemote. Update Tidemote to open it.'),
-  older: tr('worlds.store.older', 'This world was saved by an older version of Tidemote that is no longer supported.'),
+  newer: tr('worlds.store.newer', 'This world was saved by a newer version of SILT. Update SILT to open it.'),
+  older: tr('worlds.store.older', 'This world was saved by an older version of SILT that is no longer supported.'),
 };
 const TYPED = { Float32Array, Float64Array, Uint32Array, Int32Array, Uint16Array, Int16Array, Uint8Array, Int8Array };
 
@@ -205,8 +206,8 @@ export async function encodeWorld({ meta, cpu, gpu, page, layout = {} }) {
 export async function decodeWorld(data) {
   let b; // a fresh buffer: offsets into it are offsets into b
   // i18n: a file opened as a saved world that is not one
-  try { b = await pipe(new Blob([data]), new DecompressionStream('gzip')); } catch { throw new Error(tr('worlds.store.not-world', 'Not a Tidemote world.')); }
-  if (b.length < 8 || MAGIC.slice(0, 3).some((c, i) => b[i] !== c)) throw new Error(tr('worlds.store.not-world', 'Not a Tidemote world.'));
+  try { b = await pipe(new Blob([data]), new DecompressionStream('gzip')); } catch { throw new Error(tr('worlds.store.not-world', 'Not a SILT world.')); }
+  if (b.length < 8 || MAGIC.slice(0, 3).some((c, i) => b[i] !== c)) throw new Error(tr('worlds.store.not-world', 'Not a SILT world.'));
   // TMW1 and TMW2: the formats before versions
   if (b[3] !== MAGIC[3]) throw new Error(WHY_NOT.older);
   const n = new DataView(b.buffer).getUint32(4, true);
@@ -227,9 +228,9 @@ export async function decodeWorld(data) {
  * The saves kept in this browser: a list of each one's meta (newest first) and its file bytes,
  * apart, so the list opens without reading the worlds.
  */
-export function createWorldStore(name = 'tidemote') {
+export function createWorldStore(name = 'silt') {
   let db = null;
-  const open = () => (db ??= new Promise((res, rej) => {
+  const open = () => (db ??= legacyMoved.then(() => new Promise((res, rej) => {
     const r = indexedDB.open(name, 1);
     r.onupgradeneeded = () => {
       r.result.createObjectStore('saves', { keyPath: 'id' });
@@ -237,7 +238,7 @@ export function createWorldStore(name = 'tidemote') {
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => { db = null; rej(r.error); };
-  }));
+  })));
   async function tx(stores, mode, fn) {
     const t = (await open()).transaction(stores, mode);
     const out = fn(...stores.map((s) => t.objectStore(s)));

@@ -20,7 +20,7 @@ const v = { dir: 'runs/look', k: '{}', n: 262144, mature: 90, ...args };
 fs.mkdirSync(v.dir, { recursive: true });
 const { page, simTime, runTo, evalCode, close } = await openPage({ ...v, tmp: 'look-' });
 // while a scene is staged the climate holds still (the page ticks it even when paused, which would reset the weather)
-await page.evaluate(() => { const c = globalThis.__tidemote.climate(), tick = c.tick.bind(c); c.tick = (dt) => { if (!globalThis.__lookHold) tick(dt); }; });
+await page.evaluate(() => { const c = globalThis.__silt.climate(), tick = c.tick.bind(c); c.tick = (dt) => { if (!globalThis.__lookHold) tick(dt); }; });
 console.log('ready', (await simTime()).toFixed(0));
 
 let last = null;
@@ -34,7 +34,7 @@ for (;;) {
   if (cmd.quit) break;
   let errors = [];
   if (cmd.eval) console.log('eval', JSON.stringify(await evalCode(cmd.eval)));
-  if (cmd.wgsl) errors = await page.evaluate((code) => globalThis.__tidemote.eng.hotComposite(code), fs.readFileSync(cmd.wgsl, 'utf8'));
+  if (cmd.wgsl) errors = await page.evaluate((code) => globalThis.__silt.eng.hotComposite(code), fs.readFileSync(cmd.wgsl, 'utf8'));
   for (const s of errors.length ? [] : cmd.scenes ?? []) {
     if (s.run) {
       await page.evaluate(() => { globalThis.__lookHold = false; });
@@ -43,7 +43,7 @@ for (;;) {
     await page.evaluate((s) => {
       globalThis.__lookHold = !s.live;
       if (s.live) return;
-      const e = globalThis.__tidemote.eng;
+      const e = globalThis.__silt.eng;
       e.level = s.level ?? 1; e.frost = s.frost ?? 0; e.rain = s.rain ?? (s.drops?.length ? 1 : 0); e.freezing = s.freezing ?? 0;
       // (ice is the water's: frozen where the frost's order lies under the scene's frost)
       e.stageIce(e.frost);
@@ -51,7 +51,7 @@ for (;;) {
     const [x, y] = await aim(page, s.at, s.zoom ?? 'fit', s.off);
     if (!s.live) {
       await page.evaluate(([drops, x, y]) => {
-        const e = globalThis.__tidemote.eng;
+        const e = globalThis.__silt.eng;
         e.drops.fill(0);
         drops.forEach(([dx, dy, age, w], k) => e.drops.set([x + dx, y + dy, e.simTime - age, w ?? 2], k * 4));
       }, [s.drops ?? [], x, y]);

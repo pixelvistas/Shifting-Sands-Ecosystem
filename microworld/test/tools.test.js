@@ -56,14 +56,14 @@ test('browser tools launch through tools/lib/browser.mjs', () => {
   for (const f of walk('tools').filter((f) => !own.includes(f))) {
     fs.readFileSync(path.join(root, f), 'utf8').split('\n').forEach((line, i) => {
       if (/^\s*\/\//.test(line)) return;
-      if (/chrome\.exe|Google Chrome\.app|vkLaunch\(|'tidemote\.view', JSON\.stringify\(\{/.test(line)) copies.push(`${f}:${i + 1}`);
+      if (/chrome\.exe|Google Chrome\.app|vkLaunch\(|'silt\.view', JSON\.stringify\(\{/.test(line)) copies.push(`${f}:${i + 1}`);
     });
   }
   assert.deepEqual(copies, [], 'launch the browser with launchOptions (tools/lib/browser.mjs) and write preferences with viewPrefs (tools/lib/prefs.mjs)');
 });
 
 // The launches of the tools that last took up launchOptions: playwright-core replaced by a stub that records what a tool
-// asks chromium for and exits, on Windows (where they run, through tools/gpu-node.sh), with TIDEMOTE_VK off and on.
+// asks chromium for and exits, on Windows (where they run, through tools/gpu-node.sh), with SILT_VK off and on.
 test('browser tools launch as they did', () => {
   const js = (s) => `data:text/javascript,${encodeURIComponent(s)}`;
   const stub = js(`import fs from 'node:fs';
@@ -79,7 +79,7 @@ test('browser tools launch as they did', () => {
   const film = shown(['--window-size=1000,640', '--no-first-run'], { viewport: { width: 1000, height: 640 } });
   const flash = shown(['--window-size=1600,900', '--autoplay-policy=no-user-gesture-required'], { viewport: null });
   const shots = shown(['--window-size=1600,900', '--window-position=0,0'], { viewport: null });
-  // [tool, its arguments, what it launches with TIDEMOTE_VK off, and on]
+  // [tool, its arguments, what it launches with SILT_VK off, and on]
   const tools = [
     ['tools/swimlab-film.mjs', ['--out', tmp], film, film],
     ['tools/perf/flash.mjs', [], flash, flash],
@@ -90,12 +90,12 @@ test('browser tools launch as they did', () => {
     for (const [tool, args, off, on] of tools) for (const [vk, want] of [['', off], ['1', on]]) {
       const out = path.join(tmp, 'launch.json');
       fs.rmSync(out, { force: true });
-      const env = { ...process.env, STUB_OUT: out, TEMP: tmp, TIDEMOTE_VK: vk };
-      if (!vk) delete env.TIDEMOTE_VK;
+      const env = { ...process.env, STUB_OUT: out, TEMP: tmp, SILT_VK: vk };
+      if (!vk) delete env.SILT_VK;
       delete env.PLAYWRIGHT_CHROMIUM;
       const r = spawnSync(process.execPath, ['--import', pre, tool, ...args], { cwd: fileURLToPath(new URL('../', import.meta.url)), env, encoding: 'utf8' });
       assert.ok(fs.existsSync(out), `${tool} launched no browser: ${r.stderr.slice(0, 400)}`);
-      assert.deepEqual(JSON.parse(fs.readFileSync(out, 'utf8')), want, `${tool} with TIDEMOTE_VK ${vk ? 'on' : 'off'}`);
+      assert.deepEqual(JSON.parse(fs.readFileSync(out, 'utf8')), want, `${tool} with SILT_VK ${vk ? 'on' : 'off'}`);
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

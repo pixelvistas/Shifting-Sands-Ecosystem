@@ -1,13 +1,13 @@
-// Local audition player for Tidemote's Interlude Songs with live synced choreography & timesheet HUD.
+// Local audition player for SILT's Interlude Songs with live synced choreography & timesheet HUD.
 // Usage:
-//   node tools/promo/interludes/player.mjs [--dir /tmp/tidemote-interludes] [--port 8765]
+//   node tools/promo/interludes/player.mjs [--dir /tmp/silt-interludes] [--port 8765]
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import { ROOT, cliArgs } from '../paths.mjs';
 
 const args = {
-  dir: fs.existsSync('/tmp/tidemote-interludes/manifest.json') ? '/tmp/tidemote-interludes' : path.join(ROOT, 'interludes'),
+  dir: fs.existsSync('/tmp/silt-interludes/manifest.json') ? '/tmp/silt-interludes' : path.join(ROOT, 'interludes'),
   port: 8765,
   ...cliArgs(),
 };
@@ -57,7 +57,7 @@ const HTML = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Tidemote — Choreographed Interludes</title>
+<title>SILT — Choreographed Interludes</title>
 <style>
   :root {
     --bg: #070b11;
@@ -297,7 +297,7 @@ const HTML = `<!doctype html>
 <body>
 <header>
   <div>
-    <h1>Tidemote — Choreographed Interludes</h1>
+    <h1>SILT — Choreographed Interludes</h1>
     <div class="sub">Click any track, section bar, or timesheet row to audition. Space = play/pause, ←/→ = ±5s.</div>
   </div>
   <div class="dl-row">

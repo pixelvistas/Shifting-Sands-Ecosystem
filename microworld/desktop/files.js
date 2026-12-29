@@ -1,4 +1,4 @@
-// Saved-world files (.tidemote) for the page's own file list, where a system file chooser cannot be used: under
+// Saved-world files (.silt) for the page's own file list, where a system file chooser cannot be used: under
 // gamescope (a Steam Deck's Game Mode, Steam's gamescope session anywhere) there is no desktop portal, and the GTK
 // chooser Chromium falls back to opens as a window of its own that neither touch nor the controller reaches, and that
 // cannot be closed (docs/controller.md, Opening a file). So there the page lists the files in the places a world is
@@ -12,7 +12,9 @@ import { userInfo } from 'node:os';
 /** Whether the window is gamescope's (the same test as fullscreen:forced). */
 export const gamescope = () => !!process.env.GAMESCOPE_WAYLAND_DISPLAY || process.env.XDG_CURRENT_DESKTOP === 'gamescope';
 
-const EXT = '.tidemote';
+const EXT = '.silt';
+// (and the extension saved worlds had before the rename, still listed)
+const EXTS = [EXT, '.tidemote'];
 const MAX = 200;
 const listed = new Set(); // the files list() has shown: read() opens only these
 
@@ -38,7 +40,7 @@ async function places() {
 }
 
 /**
- * The .tidemote files in those places (not their subfolders), newest first: [{ path, name, where, volume, size, at }],
+ * The .silt files in those places (not their subfolders), newest first: [{ path, name, where, volume, size, at }],
  * where: downloads, documents, desktop, home or media (volume: its name).
  */
 export async function list() {
@@ -47,11 +49,12 @@ export async function list() {
     let names;
     try { names = await readdir(dir); } catch { continue; }
     for (const name of names) {
-      if (!name.toLowerCase().endsWith(EXT)) continue;
+      const ext = EXTS.find((x) => name.toLowerCase().endsWith(x));
+      if (!ext) continue;
       const p = join(dir, name);
       try {
         const s = await stat(p);
-        if (s.isFile()) files.push({ path: p, name: name.slice(0, -EXT.length), where, volume: where === 'media' ? basename(dir.replace(/\/(Downloads|Documents)$/, '')) : '', size: s.size, at: s.mtimeMs });
+        if (s.isFile()) files.push({ path: p, name: name.slice(0, -ext.length), where, volume: where === 'media' ? basename(dir.replace(/\/(Downloads|Documents)$/, '')) : '', size: s.size, at: s.mtimeMs });
       } catch { /* gone, or not ours to read */ }
     }
   }

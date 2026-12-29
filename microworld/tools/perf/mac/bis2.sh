@@ -6,7 +6,7 @@
 git -C "$W" checkout -q -f --detach "$c" || exit 1
 ln -sfn "$R/node_modules" "$W/node_modules"
 (cd "$W" && npm run build >/dev/null 2>&1) || { echo "$c build-failed"; exit 0; }
-cp "$W/dist/tidemote.html" "$R/runs/perf/pages/bis-$c.html"
+cp "$W/dist/silt.html" "$R/runs/perf/pages/bis-$c.html"
 python3 - "$c" "$S" <<'PY'
 import json,sys
 c,S=sys.argv[1],sys.argv[2]; K={"lowEras":0,"eventPlan":"none@1000000000"}; w=f"b-{c}"
