@@ -7348,6 +7348,14 @@ fn spriteOfWith(p: Particle, ii: u32, st: Sway, hasSt: bool) -> Sprite {
     // life sparked from silt glows as it grows
     if (!dead && cause == 8u) { b *= 1.0 + 2.0 * max(0.0, 1.0 - p.age / birthDur(p.id)); }
     col = unpack4x8unorm(p.col).rgb;
+    // SILT: a shaded producer's dimming (lifeMain: its colour's luminance against its role colour's) is a brightness as
+    // seen, so it is drawn as light by the display's curve (to the power 2.2): stored at 25 %, it reads as 25 % on the
+    // projector, where taken linearly the display's gamma would show it at about 55 % (the brightness never normalised,
+    // only compressed). A producer at its lit brightness, or above it in a dawn's flare, is drawn as it was.
+    if (!dead && g.photo > 0.55) {
+      let rel = dot(col, vec3f(0.2126, 0.7152, 0.0722)) / max(dot(roleColor(g, roleOf(p.info)), vec3f(0.2126, 0.7152, 0.0722)), 1e-3);
+      if (rel < 0.97) { col *= pow(clamp(rel, 0.05, 1.0), 1.2); }
+    }
     col = mix(col, vec3f(0.62, 0.66, 0.74) * dot(col, vec3f(0.3, 0.5, 0.2)) * 1.6, 0.5 * sleep);
     // stranded on the drying mud a cell desiccates: it shrivels, its color drains to a dull brown and it darkens;
     // caught in the ice it is frozen: still, its color drained toward a pale frosted blue-white, a little rimed
