@@ -1,18 +1,18 @@
-// Field guide text and the glossary that powers hover hints.
+// The Guide's text (Field Lab → Guide) and the glossary that powers hover hints.
 import { tr } from './i18n.js';
 import { term } from './fmt.js';
+import { GUIDE_ART } from './silt/guide-art.js';
 
 // i18n: a glossary term's hint: shown when the pointer rests on (or a finger taps) the term, wherever it is underlined
 export const GLOSSARY = {
   silt: tr('gloss.silt', 'Inert mineral grit that makes up most of the world’s matter. It drifts on currents, provides the raw material cells use to build offspring, and occasionally sparks into new life in bright water.'),
-  husk: tr('gloss.husk', 'A dead cell’s remains. Starved, elderly, killed and scalded cells all leave one. Eaters drop dung (smaller olive pellets), a variant of husk. Husk holds leftover energy for scavengers and crumbles back into silt after about half a minute. Cold water keeps carcasses for the scavengers, warm water rots them fast, and a rotting pile warms the water a little.'),
+  husk: tr('gloss.husk', 'A dead cell’s remains. Starved, elderly, killed and scalded cells all leave one. Eaters drop dung (smaller olive pellets), a variant of husk. Husk holds leftover energy for scavengers and crumbles back into silt after about half a minute. A cell that dies under a hand’s shade leaves its organism’s empty shell or skeleton instead, which breaks apart as it rots. Cold water keeps carcasses for the scavengers, warm water rots them fast, and a rotting pile warms the water a little.'),
   living: tr('gloss.living', 'Cells: particles with a genome. They feed, pay upkeep, divide by building a child out of silt, and die into husks.'),
-  tide: tr('gloss.tide', 'Four slow waves that drift across the wrap-around world. The light is brightest where the waves peak, so producers bloom where they pass. The light level in the tide bands varies throughout the season.'),
-  light: tr('gloss.light', 'Producers feed on light. The light level in the pool varies with the era and is brightest inside tide bands, most of all at the height of the season.'),
+  tide: tr('gloss.tide', 'Four slow waves that drift across the pool. The light is brightest where the waves peak, so producers bloom where they pass. The light level in the tide bands varies throughout the season.'),
+  light: tr('gloss.light', 'Producers feed on light. The light level in the pool varies with the era and is brightest inside tide bands, most of all at the height of the season. A hovering hand’s shadow takes it away.'),
   season: tr('gloss.season', 'A 5-minute cycle that swings tide strength between 10% and 100%. The light intensity in the tide bands follows the tide strength.'),
-  era: tr('gloss.era', 'Every 10–18 minutes the climate turns: the baseline light and the water’s temperature change, one tide wave is replaced, and the currents shift. In about one era in six the water stands low and the highest ground shows as islands of dry land.'),
+  era: tr('gloss.era', 'Every 10–18 minutes the climate turns: the baseline light and the water’s temperature change, one tide wave is replaced, and the currents shift.'),
   water: tr('gloss.water', 'The water’s background temperature, set by the climate: it walks from era to era between 4° and 28°, swings ±2.5° with the season, and now and then a heat wave or cold snap passes. Life warms its own water above the background temperature: every cell’s spent energy becomes heat, so crowds create warm patches.'),
-  tidemap: tr('gloss.tidemap', 'Render the tide bands: violet to pale blue where the bands are brightest. A dashed line shows where the bands will be in 20 seconds.'),
   maps: tr('gloss.maps', 'One map over the view at a time. Light colors every point by the light a photosynthesizing cell would get there; Heat is a thermal camera, deep blue to teal to amber to white over a span from 2° below the background water to 10° above it, with a contour line every 2°; Tide shows the light the Tide brings and where its bands are heading. Its key (G, E, H) or gauge opens it, and again closes it.'),
   haze: tr('gloss.haze', 'Warm water bends light like the air over a hot road. Off, the view holds still over warm water (boiling water still roils). Auto draws it, and Adaptation may turn it off while frames run late.'),
   thermal: tr('gloss.thermal', 'How well a cell works at its temperature: a rate that scales its photosynthesis, digestion, and swimming. It is at its best within a narrow tolerance of the species’ optimum. Away from its optimum a cell also pays extra upkeep for the stress.'),
@@ -24,10 +24,10 @@ export const GLOSSARY = {
   phototaxis: tr('gloss.phototaxis', 'Some species sense which way the light grows and push themselves toward it, or, shunning it, away into the dim water (phototaxis).'),
   thermotaxis: tr('gloss.thermotaxis', 'Cells that can swim that are not at their optimum temperature may steer up or down the warmth of the water toward more temperate waters.'),
   framboid: tr('gloss.framboid', 'A pyrite framboid: a sphere of tiny iron sulfide crystals, a few microns across like the cells. Framboids grow where a pile of husks rots in cool water (the rot releases the sulfide), and a few lie in the mud from the start. As one oxidizes it warms its water, burning faster the warmer that water is, so a crowded, hot cluster burns itself out. Once spent, it crumbles to silt. Framboids are solid and anchored in the currents like stone.'),
-  poolevents: tr('gloss.poolevents', 'Now and then (about once an hour of world time) the pool suffers an event: a drought, a storm, duckweed, or a frost. Each lasts a few minutes, testing the resiliency of the cells in the pool.'),
-  evdrought: tr('gloss.evdrought', 'A drought: the water falls over several minutes until a third to two thirds of the floor lies dry, parting the pool into separate pools. Cells stranded on the mud shrivel; most rest as cysts. After a while, rain refills it, cold, and dim. Then, the cysts that survived wake.'),
+  poolevents: tr('gloss.poolevents', 'A drought, a storm, duckweed, or a frost. Each lasts a few minutes. They are off by default: start one from the Pool tab, or turn on Events on their own to let them come now and then.'),
+  evdrought: tr('gloss.evdrought', 'A drought: the water falls over several minutes and more of the sand lies dry. Cells stranded on the sand shrivel; most rest as cysts. After a while, rain refills the pool, cold and dim. Then the cysts that survived wake.'),
   evstorm: tr('gloss.evstorm', 'A storm: cold rain for a few minutes. Raindrops ripple the surface and shove the water outward, currents run rough and the light dims under the cloud.'),
-  evduckweed: tr('gloss.evduckweed', 'Duckweed (Lemna, among the smallest flowering plants): a few fronds, each 1 to 5 mm long, drift onto the pool for several minutes, turning slowly. Their shade starves the producers under them; each frond hangs a single root down into the water.'),
+  evduckweed: tr('gloss.evduckweed', 'Duckweed (Lemna, among the smallest flowering plants): rafts of fronds drift onto the pool for several minutes, turning slowly and budding new fronds. Their shade starves the producers under them. A touching hand pushes the fronds aside.'),
   evfrost: tr('gloss.evfrost', 'A frost: a cold night chills the water to near 0° and ice grows over most of the pool from the shallows, pushing cells into the veins of water between ice sheets. Cells caught in the ice freeze as cysts or die. After some time the ice thaws.'),
   evstart: tr('gloss.evstart', 'Start a specified event now.'),
   cystdry: tr('gloss.cystdry', 'A cell stranded on the mud or caught in the ice cannot move or feed. It shows dried (shriveled, dull brown) or frozen (pale, frosted). Cysts lose energy very slowly until the water returns, or starve.'),
@@ -51,10 +51,10 @@ export const GLOSSARY = {
   calcify: tr('gloss.calcify', 'How much of a skeleton a cell lays down. Calcifying costs upkeep. When a settled calcifying cell dies of hunger or old age it may leave stone instead of a husk, far more often beside stone already there, so reefs grow outward from rock. Drifting cells seldom leave stone. Calcifiers can settle on stone; to everything else it is solid.'),
   adhesion: tr('gloss.adhesion', 'How strongly cells of one species bond. Above 15%, each cell keeps up to two same-species partners with springs. Empty slots find the nearest neighbors within bond range; children start bonded to their parent if they are the same species. Bonds last until a partner dies, changes kind, or stretches too far away. Bonds form visible links and they physically hold bodies together. Bonded cells share the cost of living (up to 15% less upkeep), shade each other less, and are armored against attack. They still pay crowding beyond their bond partners, disperse poorly, and their inner cells struggle to reach silt to divide. Species without adhesion are single-celled.'),
   bond: tr('gloss.bond', 'A persistent spring between two cells of the same species. Drawn as a link. Bonds break if a partner dies, changes kind, or stretches too far. A connected web of bonds forms an organism.'),
-  growth: tr('gloss.growth', 'How a multicellular species arranges its cells as it grows, inherited and mutated like any other trait. Some grow as branching trees or filaments, budding new cells from tips at set angles and curling or zigzagging (like filamentous algae or branched cyanobacteria), with inner cells feeding the growing tips. Others pack together into a tiled mat.'),
+  growth: tr('gloss.growth', 'How a multicellular species arranges its cells as it grows, inherited and mutated like any other trait. In SILT no species grows as a branching tree or filament: bonded species pack together into small bodies (twin cells and colonies).'),
   organism: tr('gloss.organism', 'A body: all same-species cells connected through bonds. A species only forms bodies if its adhesion is above 15%; otherwise every cell is its own organism, even when the species has several cell types or gathers into swarms. Selecting a cell of a body selects the whole body: if the watched cell dies the watch passes to another of its cells, and if the body splits it follows the larger part.'),
   swimming: tr('gloss.swimming', 'Self-propulsion: a steady push in the direction the cell is already moving. Reduced by photosynthesis.'),
-  beat: tr('gloss.beat', 'How strongly and how often a multicellular body beats. A wave of contractions ripples down a branching body or a mat\'s tails, rowing it through the water (packed bodies without tails cannot move this way). Cells adjust how hard they beat based on need: consumers beat harder when hungry and slow down when food is in reach, while producers beat in the light. Bodies low on energy rest, and bodies with a predator nearby beat at full strength. Stronger beating burns more energy.'),
+  beat: tr('gloss.beat', 'How strongly and how often a multicellular body beats. In SILT no body grows the tails or branches that row it through the water, so no body moves by beating.'),
   schooling: tr('gloss.schooling', 'Steering toward the average velocity of nearby cells of the same species. Makes schools and coherent bodies move together.'),
   reach: tr('gloss.reach', 'How far a cell’s attraction and repulsion forces extend, in micrometers (at most about 60 µm).'),
   personalspace: tr('gloss.personalspace', 'The inner part of the cell\'s reach where any living cell is pushed away. This defines how tightly packed bodies are.'),
@@ -66,7 +66,7 @@ export const GLOSSARY = {
   childshare: tr('gloss.childshare', 'Fraction of the parent’s energy handed to each child.'),
   upkeep: tr('gloss.upkeep', 'Energy burned per second. Grows with thrust, reach, swimming, schooling, adhesion, lifespan, size, and anchoring. Starving cells burn slower. Crowding raises it: a cell packed among more than four of its own kind (not counting its bond partners) pays extra.'),
   mutation: tr('gloss.mutation', 'Chance per division that the child creates a new species with a slightly altered genome. Rarely, a whole cell type is reinvented or copied.'),
-  size: tr('gloss.size', 'Physical size of the cell. Larger cells have a small upkeep cost. Shape is cosmetic: twelve families with species-specific proportions and irregular, slowly deforming outlines.'),
+  size: tr('gloss.size', 'Physical size of the cell. Larger cells have a small upkeep cost. How a species is drawn up close (one of the catalogue’s organisms) follows from its genes, not from its size.'),
   share: tr('gloss.share', 'This species’ fraction of all living cells.'),
   genus: tr('gloss.genus', 'A family of species within a set genetic distance of the genus founder. A lineage that drifts far enough founds a new genus.'),
   species: tr('gloss.species', 'Every mutant founds a new species. Most die out unseen; a species counts as thriving once it reaches a population threshold.'),
@@ -75,13 +75,8 @@ export const GLOSSARY = {
   ever: tr('gloss.ever', 'Total number of species that have ever existed in this world.'),
   stepms: tr('gloss.stepms', 'GPU time taken by one simulation step. When Stride is greater than 1/60 s, each step simulates several 1/60 s ticks at once.'),
   // i18n: {app}: desktop in the desktop app (saves are files there, in Steam Cloud when it is on), other in a browser
-  saves: tr('gloss.saves', '{app, select,desktop {A save records the whole world: every particle, each species with its name and lineage, the chronicle, the history, and the climate’s eras. Saves are files on this computer, and are synced to Steam Cloud when connected. Download saves to open them on another device.}other {A save records the whole world: every particle, each species with its name and lineage, the chronicle, the history, and the climate’s eras. Saves live in this browser’s storage, which clearing site data erases; download saves to keep them safe or to open them on another device.}}', { app: globalThis.siltDesktop ? 'desktop' : 'web' }),
+  saves: tr('gloss.saves', '{app, select,desktop {A save records the whole world: every particle, each species with its name and lineage, the chronicle, the history, and the climate’s eras. Saves are files on this computer, listed under Saved worlds in the Pool tab.}other {A save records the whole world: every particle, each species with its name and lineage, the chronicle, the history, and the climate’s eras. Saves live in this browser’s storage, which clearing site data erases; download saves to keep them safe or to open them on another device.}}', { app: globalThis.siltDesktop ? 'desktop' : 'web' }),
   profile: tr('gloss.profile', 'Times three seconds of frames on the GPU and one simulation step, and copies the result with this device’s details. This is a shareable report on how the simulation runs on this device.'),
-  fbprofile: tr('gloss.fbprofile', 'When you press Send, times three seconds of frames on the GPU and one simulation step, and attaches the result to your report. It shows the developer how the simulation runs on this device, which helps most with performance reports.'),
-  fbview: tr('gloss.fbview', 'Attaches a picture of the world as it is drawn now, without the panels over it, so the developer can see what you see.'),
-  fbwindow: tr('gloss.fbwindow', 'Attaches a screenshot of the whole window as it was before the menu opened, panels and all.'),
-  fbworld: tr('gloss.fbworld', 'Saves this world when you press Send and attaches the save, so the developer can open it and see what happened. A large world can take several megabytes to send. Worlds of more than about two million particles are too large to send.'),
-  reports: tr('gloss.reports', 'When something goes wrong (such as a code error or GPU failure), SILT sends an automatic crash report to the developer via Sentry. Reports include the error details, browser, graphics card, and world size and settings — never your saved worlds, species cards, or personal information. Nothing is sent during normal use. Error reports are on by default and can be turned off in Settings → Performance or on the opening screen.'),
   worldfps: tr('gloss.worldfps', 'How many times a second the world itself is redrawn. Normally this equals the target frame rate. At Max, the maximum simulation speed, it is redrawn about 30 times a second so more GPU time can be reserved for simulation steps. The camera, the loupe, and the UI panels always keep the full frame rate.'),
   adapting: tr('gloss.adapting', 'The simulation automatically lowers render quality if it is unable to maintain a smooth frame rate. The reason listed here explains why: frames running late, the GPU staying busy for nearly the whole frame, thermal or system pressure (when reported by the browser), or browser frame throttling (where only the target frame rate is lowered). If frames skip while the GPU has headroom to spare, another app is likely causing it, so SILT reports that without lowering quality. With Target fps set to Auto, it drops to 30 fps first, then eases optional effects and render scale, and only drops below 30 fps as a last resort. Quality is gradually restored when conditions improve, returning to 60 fps last.'),
   renderres: tr('gloss.renderres', 'The render scale the world is drawn at right now, on top of the pixel density (Scene px is the two together). With Render scale on Auto it drops when frames run late and climbs back when conditions improve.'),
@@ -121,9 +116,7 @@ export const GLOSSARY = {
   crawler: tr('gloss.crawler', 'Moves under its own power, too slowly to count as a swimmer but not simply drifting on the current. Any species that is not anchored, a swimmer, or a drifter is a crawler.'),
   focus: tr('gloss.focus', 'A highlight: everything outside the chosen filter is dimmed in the simulation.'),
   links: tr('gloss.links', 'Bonds between cells of one multicellular body. Single-celled species never show links.'),
-  chronicler: tr('gloss.chronicler', 'The chronicler tracks the census, who eats whom, and how species live and die, occasionally writing narrated entries in the log about notable events — major extinctions, arms races, predator-prey cycles, climate shifts, or the last of a guild. It posts at most a few times an hour. Filter to Lab → Log → Chronicler to see only its entries.'),
-  card: tr('gloss.card', 'A shareable image showing a species’ portrait, sigil, song, lineage, and history, along with the chronicler’s latest note about it. You can save the card as a PNG, download its song as a WAV clip, or give the species a custom name.'),
-  film: tr('gloss.film', 'Records the view as a video, with the auto camera’s captions and the soundtrack, until you stop it (R, or Stop on the red strip). On devices that support it, the film is written to disk as it is recorded. It stops itself before it grows too big (up to 8 GB, or an hour or more at 1080p).'),
+  chronicler: tr('gloss.chronicler', 'The chronicler tracks the census, who eats whom, and how species live and die, for the census and the lineages. In SILT it writes no narrated entries in the log.'),
   autoidle: tr('gloss.autoidle', 'Left alone for a minute (three with a panel open), the camera starts exploring the world on its own. Drag, scroll, or tap to take it back.'),
   renderscale: tr('gloss.renderscale', 'The percent of the screen’s full resolution the world is drawn at. Auto mode lowers it while frames run late and raises it again when conditions improve. In Auto mode, it never goes below the Auto lowest setting. Select a fixed value to disable Auto mode and ensure the resolution always stays at that percent.'),
   autofloor: tr('gloss.autofloor', 'The lowest render scale Auto mode may drop to.'),
@@ -136,10 +129,9 @@ export const GLOSSARY = {
   density: tr('gloss.density', 'The most device pixels drawn per CSS pixel. High-density (Retina) screens look sharper at 2× but cost up to four times the pixels of 1×. Auto draws at 1× (up to 1.5× while filming). 1× is recommended for most devices.'),
   targetfps: tr('gloss.targetfps', 'Frames per second that the system is aiming for, as a whole number of the screen’s refreshes so frames stay evenly spaced. 30 FPS halves the GPU’s work and saves battery; Display follows the screen’s refresh rate. Simulated time keeps pace with real time at any rate. Auto aims for 60 and, when the device can’t keep up, drops to 30 before easing anything else. Choose a rate other than Auto to lock the target to that rate.'),
   bloom: tr('gloss.bloom', 'A soft glow around bright cells. The microscope’s warm halation and the lamp’s veiling flare. Requires several extra full-screen passes. Auto draws it, and Adaptation may turn it off while frames run late.'),
-  lod: tr('gloss.lod', 'Zoomed in, cells resolve into membranes, organelles and fused bodies; bonds resolve into soft bending strands. Off, every cell stays the glowing point it is from afar, at any zoom. This is far cheaper, so the simulation can run more particles. This setting does not affect the species card portraits. Auto draws zoom detail until Adaptation decides to leave them out while frames run late.'),
+  lod: tr('gloss.lod', 'Zoomed in, each species resolves into its catalogue organism: colonies with daughters, twin cells, lenses, stars, burrs and ciliated spheres. Off, every cell stays the glowing point it is from afar, at any zoom. This is far cheaper, so the simulation can run more particles. Auto draws zoom detail until Adaptation decides to leave them out while frames run late.'),
   specks: tr('gloss.specks', 'The fine suspension that drifts between cells when zoomed far in. Off saves a compute pass and a full-screen pass. Auto draws it, and Adaptation may turn it off while frames run late.'),
   fullscreen: tr('gloss.fullscreen', 'Fills the entire screen without browser or window borders. Press F to toggle full screen, or Esc to exit in a browser.'),
-  prompts: tr('gloss.prompts', 'Which controller button icons appear in hints and the Controls menu. Auto matches your connected controller; choose a style manually if the wrong icons are shown.'),
   closeup: tr('gloss.closeup', 'The live close-up in the specimen panel: a second, small view of the world drawn every frame.'),
   particles: tr('gloss.particles', 'Particles include every stone grain, husk, and cell. Their number is fixed for a world’s whole duration and can\'t be changed without resetting the world. Auto measures the GPU and picks the most it can run smoothly. Changing the setting requires starting a new world.'),
   neighbors: tr('gloss.neighbors', 'The most nearby particles a cell weighs each step. Cells only pick food and bond partners from those they saw. The cells it touches (bodies parting, a crowd’s drag) are sampled in proportion to this setting. Fewer neighbors runs faster in dense colonies and makes no difference in open water. Auto weighs 112 and gives up to 88 or 64 only on a device where the step costs a lot. Changing it takes effect at once.'),
@@ -147,12 +139,6 @@ export const GLOSSARY = {
   loupe: tr('gloss.loupe', 'A magnifier that follows the mouse when zoomed out. Clicks inside it select what is under the crosshair.'),
   speed: tr('gloss.speed', 'Current speed, in micrometers (µm) per second.'),
   scale: tr('gloss.scale', 'Lengths are in micrometers (µm, a thousandth of a millimeter). Cells of ordinary size are about 10 µm across, about the size of a protist. A cell senses and pulls on others at most about 60 µm away.'),
-  song: tr('gloss.song', 'Every species has its own song, read from its genome. Its surface signature picks the notes, how it lives sets the rhythm, tempo and range (hunters leap in quick clipped figures, drifting producers sway through long ones), and its color picks the instrument. A mutant sings a variation: a few notes moved, or the tune turned upside down, reversed or answered. Its cells sing if they are in view of the camera, in step if the species schools; a bonded colony adds a second voice.'),
-  sigil: tr('gloss.sigil', 'The species’ sigil is drawn from the species’ song: one cell per note, in the shape and color of the cell type that sings it, as large as the note is long and turned by its pitch, packed in the order they sing as a colony grows. Cells in the sigil are linked only if the species bonds.'),
-  instrument: tr('gloss.instrument', 'The instrument a species sings with. Its family is picked by how the species lives (predator, grazer, producer, scavenger), and its exact voice and timbre by its color.'),
-  register: tr('gloss.register', 'How high or low the species sings. Free-floating producers and scavengers sing high; predators sing low.'),
-  tempo: tr('gloss.tempo', 'How fast the species song plays, driven by its movement speed and metabolism.'),
-  audioload: tr('gloss.audioload', 'How busy the audio thread is rendering the soundtrack. Near 100% the audio could crackle, so above 50% fewer notes play at once and older notes fade out early.'),
   watersurface: tr('gloss.watersurface', 'The surface of the water far above the cells, out of focus: as its waves pass they gently bend the view. The passing bands of light highlight the crests of the waves. Waves get more intense during a storm. Subtle tones it down, Strong turns it up, Off holds the water still. Auto sets it to Normal, and Adaptation may calculate the waves less often, or turn it off when frames run late.'),
   microlook: tr('gloss.microlook', 'Post-processing effects that give the appearance of a darkfield microscope: black water, outlines glowing as light catches their edges and touched with rainbow, a soft focus away from the middle and a little grain, seen through the eyepiece’s lens (colors parting toward the edges, a round field stop darkening the corners, dust drifting out of focus). Subtle tones it down, Strong turns it up, Off shows the cells plainly, without the lens. Auto sets it to Normal, and Adaptation may turn it off while frames run late. The O key turns it off and back on.'),
   filmgrain: tr('gloss.filmgrain', 'A fine flicker of grain over the picture, as on film, strongest in the midtones. Fine is barely seen, Heavy looks like an old reel; Off disables all film grain.'),
@@ -161,14 +147,6 @@ export const GLOSSARY = {
   widecolor: tr('gloss.widecolor', 'On a wide-gamut display (Display P3, supported by most modern phones, Macs, and HDR monitors), lets saturated cell colors reach deeper reds, greens, and blues than a standard screen can show. Grays and pale colors stay the same. Off uses standard colors.'),
   focusblur: tr('gloss.focusblur', 'How much the microscope’s shallow focus softens what lies off its plane: what the passing waves lift out of focus, and how much the edges of the view blur. Subtle keeps the waves’ blur faint, Strong lets it sweep wide soft bands over the view; Off keeps everything sharp.'),
   wavemotion: tr('gloss.wavemotion', 'Controls how fast the water surface waves move. Speeding up the simulation moves the waves faster too, though less than the cells.'),
-  audiomusic: tr('gloss.audiomusic', 'The composed music under everything: the piano, strings, and vibraphone that follow the era and the species that reign. Off leaves only the life and the water.'),
-  audiocells: tr('gloss.audiocells', 'The cells themselves: every species singing its own short song, births ringing, bites, and deaths. From afar, the murmur of the crowd. Off leaves the music and the water.'),
-  audiowater: tr('gloss.audiowater', 'The water\'s sound: the sea’s low hum, the drone under the harmony, and the waves that wash in now and then. Off is a dry, close room.'),
-  audiotools: tr('gloss.audiotools', 'Sound effects for the interactive tools: selecting tools, stirring with the glass rod, pricking with the needle, heating, and cooling.'),
-  audiospace: tr('gloss.audiospace', 'How big the place sounds. Close is a small, dry room where every note is crisp; Vast is a cathedral, each note ringing on long after it ends.'),
-  audiotone: tr('gloss.audiotone', 'Warm softens the top end, as if heard through the water or a wall; Bright adds sparkle and air to the highs.'),
-  audiobackground: tr('gloss.audiobackground', 'Controls whether the soundtrack keeps playing when you switch to another tab or window. Because the simulation pauses while hidden, cell songs pause until you return, while the ambient music can keep playing.'),
-  songmarks: tr('gloss.songmarks', 'Draws a faint expanding ring around a cell each time it sings a note — either for the selected species only, or for all species. Requires sound to be on.'),
   annotations: tr('gloss.annotations', 'Live notes drawn over the world on what is happening in view: who is hunting or grazing on whom, a species scalding in water, cells stilled by the cold, a new species budding off, etc. They can be displayed only when the auto camera is on (default), always, or never.'),
   diversity: tr('gloss.diversity', 'How many species the world effectively has, counting each by how common it is, so rare species count for less. Ten equally common species score 10; ten where one holds nearly every cell score under 2. The exponential of the Shannon entropy of species populations.'),
   will: tr('gloss.will', 'The viewer’s will, imparted on this cell while it is ridden. It is one more drive amongst the cell’s other drives, but the viewer’s will is strong. The cell is compelled toward where it is steered, as strong as its swimming skill allows.'),
@@ -181,140 +159,76 @@ export const GLOSSARY = {
 const T = Object.fromEntries(Object.keys(GLOSSARY).map((k) => [k, (c) => term(k, c.join(''))]));
 const p = (s) => `<p>${s}</p>`;
 const ul = (items) => `<ul>\n${items.map((s) => `<li>${s}</li>`).join('\n')}\n</ul>`;
-const steps = (items) => `<ol class="steps">\n${items.map((s) => `<li>${s}</li>`).join('\n')}\n</ol>`;
 const html = (...blocks) => blocks.join('\n');
 
-// The Field Guide (Lab → Guide): its sections, each a title, a short name for its chip, and paragraphs and
-// lists, a message each. i18n: in the guide's paragraphs a tag named for a glossary term (<silt>silt</silt>,
-// <dividesat>division threshold</dividesat>) underlines its words and shows that term's hint
+// one catalogue organism in the guide: its drawing (from the catalogue's sheet, src/silt/guide-art.js) beside its words
+const org = (art, name, text) => `<div class="g-org"><img src="${art}" alt="" width="72" height="72"><p><b>${name}</b>: ${text}</p></div>`;
+
+// The Guide (Field Lab → Guide): a short reference to SILT, its sections each a title, a short name for its chip, and
+// paragraphs and lists, a message each. i18n: in the guide's paragraphs a tag named for a glossary term
+// (<husk>husks</husk>) underlines its words and shows that term's hint
 export const GUIDE = [
   {
-    id: 'overview', title: tr('guide.overview.title', 'What you are looking at'), short: tr('guide.overview.short', 'Overview'),
+    id: 'what', title: tr('guide.what.title', 'What SILT is'), short: tr('guide.what.short', 'SILT'),
     html: html(
-      p(tr('guide.overview.p1', 'SILT is a sealed world on the surface of a torus: what leaves one edge enters the opposite one. Every point in the world is a particle in the water. The total number of particles never changes; they only change form: inert <silt>silt</silt>, living cells, dead <husk>husks</husk>, and <stone>stone</stone>: the world\'s bedrock and the reefs that calcifying cells leave behind.', T)),
-      p(tr('guide.overview.p2', 'Energy is the only thing that enters and leaves. It enters in two forms. The first is <light>light</light>: the pool receives a different amount of background light every era, and is brightest in the bands of the <tide>Tide</tide>. The second is the heat of oxidizing <framboid>framboids</framboid>. The energy cells spend on <upkeep>upkeep</upkeep> becomes heat too, as does the energy of rotting husks: it warms the <water>water</water>, spreads, drifts on the currents and is lost to the deep. Everything you see grows out of a handful of local rules applied to every particle many times a second.', T)),
+      p(tr('guide.what.p1', 'SILT is a pool of microscopic life projected onto a sandbox. The sand is the landscape. Where it lies below the water level there is water; where it rises above it there is land. Flat sand is mostly water. Mounds raise islands, and valleys make deeper water.')),
+      p(tr('guide.what.p2', 'Every organism is simulated. It feeds, grows, divides, mutates and dies by local rules. No organism’s behaviour is scripted.')),
     ),
   },
   {
-    id: 'cycle', title: tr('guide.cycle.title', 'The matter cycle'), short: tr('guide.cycle.short', 'Matter'),
-    html: html(
-      steps([
-        tr('guide.cycle.feeding', '<b>Feeding.</b> Photosynthetic cells drink <light>light</light>; others eat plants a bite at a time, husks, or other cells (<flesh>flesh</flesh>), according to their <diet>diet</diet>. A killed cell becomes a husk, an eaten husk turns into silt, and what an eater cannot digest it drops as <dung>dung</dung>, another form of husk. Cells stop feeding once they have enough energy to divide.', T),
-        tr('guide.cycle.division', '<b>Division.</b> Once its energy passes its <dividesat>division threshold</dividesat> and a grain of silt lies within about 15 µm, a cell turns that grain into its child and hands over a <childshare>share</childshare> of its energy. Every child is built out of silt.', T),
-        tr('guide.cycle.mutation', '<b>Mutation.</b> Each division has a small chance of founding a new species with a slightly different genome.', T),
-        tr('guide.cycle.death', '<b>Death.</b> At zero energy (starvation) or at the end of its <lifespan>lifespan</lifespan> a cell becomes a husk carrying leftover energy. Husks eventually decay and crumble into silt. A settled <calcify>calcifying</calcify> cell may leave <stone>stone</stone> instead, usually beside stone already there, which forms solid reefs in the water. Stone eventually wears back into silt over a few minutes.', T),
-        tr('guide.cycle.dormancy', '<b>Dormancy.</b> An animal running out of energy with no food in reach may go dormant as a <cyst>cyst</cyst>, a low-energy state, to bide its time until it can wake.', T),
-        tr('guide.cycle.sparks', '<b>Sparks.</b> Occasionally silt in the light sparks into a completely random new species (<abiogenesis>abiogenesis</abiogenesis>), so life can always restart.', T),
-      ]),
-    ),
-  },
-  {
-    id: 'climate', title: tr('guide.climate.title', 'Tides, light, seasons and eras'), short: tr('guide.climate.short', 'Climate'),
-    html: html(
-      p(tr('guide.climate.p1', 'The <tide>Tide</tide> is four slow waves summed over the torus; where they add up, bright bands form and drift. Inside a band it is bright; outside, it is dim but never dark. What lies in a band is lit bright, the murk beneath it glows and the silt in the waves\' crests sparkles, while what lies outside is dim and cool. <light>Light</light> is what plant cells feed on: plants crowded together share it, so meadows bloom under a passing band and thin out behind it, and the rest of the lifecycle follows.', T)),
-      p(tr('guide.climate.p2', 'The <season>season</season> is a 5-minute cycle that swings tide strength between 10% and 100%. This is the Tide percentage shown in the gauge and graphs. The bands keep their shape; only the strength of light in them changes. At high tide they are bright and the water is a little warmer. At low tide they fade until they are barely brighter than the rest of the world. This drives the regular booms and busts. Every 10–18 minutes a new <era>era</era> begins: the baseline light changes, one tide wave is replaced so the bright zones form and move differently, and two water current patterns are swapped. The water’s temperature walks from era to era, so each world has its own thermal history. Eras are usually named after the differences they bring to the world: water warming or cooling, light rising or failing, the water falling to reveal the floor or rising over it again, storm events, drought events, frost events, duckweed events, or the life that holds the pool (a bloom, a dwindling, hunters or grazers gaining, a genus reigning, a burst of new species). The event log records precisely what changes with each era.', T)),
-      p(tr('guide.climate.p3', 'Tap a gauge to display its data as a map over the view: <b>Light</b> opens the light map, <b>Temp</b> the thermal camera, and <b>Tide</b> the <tidemap>tide map</tidemap> (on phones, tap the era name).', T)),
-      p(tr('guide.climate.p4', '<b>Settings → Map → Light</b> colors every point by the light a photosynthesizing cell would receive there, with a contour every 10%; <b>Settings → Currents</b> draws the flow that carries silt and drifting cells. The <b>Tide</b> gauge at the top follows the season: the dot rides the 5-minute wave, and the <b>Temp</b> thermometer beside it shows the background temperature, with an arrow while it changes; it blinks during a heat wave or cold snap.', T)),
-    ),
-  },
-  {
-    id: 'heat', title: tr('guide.heat.title', 'Heat'), short: tr('guide.heat.short', 'Heat'),
-    html: html(
-      p(tr('guide.heat.p1', 'The water has a temperature, and most of its warmth comes from life. Every unit of energy a cell spends on <upkeep>upkeep</upkeep> becomes heat in its water, so crowds, bodies, and reefs sit in warm patches of their own making. A little heat also comes from sunlight, from rotting carcass piles, and from <framboid>framboids</framboid>: grains of pyrite that crystallize in those husk piles and warm their water as they burn out over a few minutes. So, a die-off leaves a warm oasis behind it for a while. Heat spreads a bit in the water, is distributed by the currents, and dissipates toward the climate\'s <water>background</water> temperature within about half a minute. Stone holds heat: reefs and sand warm and cool slowly.', T)),
-      p(tr('guide.heat.p2', 'Each species prefers a temperature (its <optimum>optimum</optimum>) and can only stand temperatures a bit above and below that (its <tolerance>tolerance</tolerance>). How well the cell <thermal>works</thermal> falls off slowly in the cold and steeply in the heat, and narrow specialists work best of all at their optimum, so small differences in warmth matter. Swimmers steer toward water that suits them (<thermotaxis>thermotaxis</thermotaxis>). Far too cold, a cell goes <torpor>torpid</torpor>; far too hot, it bleaches and may <scalding>scald</scalding>.', T)),
-      p(tr('guide.heat.p3', '<heatmaker>Heat-makers</heatmaker> burn extra energy to warm themselves and their water. In a cold era their colonies are lifeboats where life keeps moving and singing while the world around it goes still; in a <heatwave>heat wave</heatwave> they overheat from the core outward. Warm water also rots husks faster, so cold eras favor scavengers and warm ones recycle matter quickly.', T)),
-      p(tr('guide.heat.p4', '<b>Settings → Heat haze</b> makes warm water waver as if seen through rising heat; <b>Map → Heat</b> (E) is a thermal camera with an isotherm every 2°. Framboids show as brassy beaded spheres, faintly glowing while they burn.', T)),
-    ),
-  },
-  {
-    id: 'pool', title: tr('guide.pool.title', 'The pool and its events'), short: tr('guide.pool.short', 'Pool'),
-    html: html(
-      p(tr('guide.pool.p1', 'The world is a shallow pool under a microscope, a few millimeters to a couple of centimeters across. Its floor has relief: some eras the water stands low and the highest ground shows as islands and sandbars. Now and then, about once an hour of world time, the pool suffers an <poolevents>event</poolevents>, announced in the log and on screen:', T)),
-      ul([
-        tr('guide.pool.drought', '<b><evdrought>Drought</evdrought>.</b> The water falls until much of the floor lies dry and the pool parts into separate pools. Cells get stranded in the mud as the waterline recedes. The mud pales and cracks into plates as it dries. Eventually, rain falls, staining the mud dark drop by drop until it is wet all over, refills the pool, and the resting cells that survived awake again.', T),
-        tr('guide.pool.storm', '<b><evstorm>Storm</evstorm>.</b> Cold rain under cloud. Raindrops ripple the surface, bending the view of what lies beneath, and shove the water and what floats in it.', T),
-        tr('guide.pool.duckweed', '<b><evduckweed>Duckweed</evduckweed>.</b> A few fronds of duckweed float out of focus far above, a mother and the daughters budding from it, drifting slowly and shading the water under them. Each hangs a root down through the water.', T),
-        tr('guide.pool.frost', '<b><evfrost>Frost</evfrost>.</b> A cold night chills the water to near 0° and ice grows over the pool as a mass of small crystals, pushing cells into the veins of water between ice sheets. Eventually, the ice thaws, and the torpid cells that survived being trapped in the ice awake again.', T),
-      ]),
-      p(tr('guide.pool.p2', 'Cells stranded on dry mud or caught in ice cannot swim or feed. They show <cystdry>dried or frozen</cystdry>; most rest as <cyst>cysts</cyst> and wait, losing energy very slowly, and the rest starve. The water\'s edge pulls cells near it back in. After each event the log tallies how much life and how many species were lost. Rain wakes cysts fast, so a drought ends in a burst of hatching.', T)),
-      p(tr('guide.pool.p3', 'The menu’s <b>Pool events</b> page allows turning all events off, or toggling each kind of event separately. It also has an option to immediately start a new event of any type.', T)),
-    ),
-  },
-  {
-    id: 'cells', title: tr('guide.cells.title', 'Cells, cell types and bodies'), short: tr('guide.cells.short', 'Cells'),
-    html: html(
-      p(tr('guide.cells.p1', 'Each species has one genome. A genome describes up to three <celltype>cell types</celltype>, α, β and γ. Each type carries two 8-number signatures: a <b>surface</b> (how it appears to others) and a <b>receptor</b> (how it reacts). The pull of cell A on cell B is A’s receptor combined with B’s surface: above zero means attraction, below zero means repulsion. Silt and husks have surfaces too, so a cell type can be drawn toward silt or repelled by husks.', T)),
-      p(tr('guide.cells.p2', 'Zoom in to see lobose and filose cells, crooked radiates, incised desmids, horned armor, twisted spindles, slippers, chambered whorls, crescents, stalked bells, bead chains, and lattice frustules. Species have their own proportions, and individuals have uneven membranes with slowly shifting outlines. A nucleus pinches as division approaches, producers carry chloroplasts, consumers carry vacuoles, and swimmers grow cilia or flagella. These visual forms are cosmetic.', T)),
-      p(tr('guide.cells.p3', 'When a cell divides, a developmental rule picks the child’s type from the parent’s type. That rule produces the <bodyplan>body plan</bodyplan>, for example α 60 · β 40.', T)),
-      p(tr('guide.cells.p4', 'Species with <adhesion>adhesion</adhesion> form <bond>bonds</bond>: each cell keeps up to two partners of the same species. New bonds fill empty slots with nearby cells, and children start bonded to their parent, so bodies grow by division. A bond lasts until a partner dies, changes kind, or stretches too far away. Bonds are rendered by curving link lines, so a web of links is one <organism>organism</organism>. Species without adhesion are single-celled and never show links, however closely they crowd.', T)),
-    ),
-  },
-  {
-    id: 'movement', title: tr('guide.movement.title', 'How things move'), short: tr('guide.movement.short', 'Movement'),
-    html: html(
-      p(tr('guide.movement.p1', 'Every frame each living cell adds up:', T)),
-      ul([
-        tr('guide.movement.pairwise-forces', '<b>Pushes and pulls</b> from everything within its <reach>reach</reach>: another living cell that comes inside its <personalspace>personal space</personalspace> is shoved away; anything further out draws it closer or pushes it off, depending on how attracted it is to that kind of thing, most strongly at middle distance. Its <thrust>thrust</thrust> sets how hard it responds.', T),
-        tr('guide.movement.bond-springs', '<b>Bond springs</b> toward its two bonded neighbors.', T),
-        tr('guide.movement.swimming', '<b><swimming>Swimming</swimming></b>: a steady push in the direction it is already moving.', T),
-        tr('guide.movement.schooling', '<b><schooling>Schooling</schooling></b>: steering toward the average velocity of its own kind.', T),
-        tr('guide.movement.phototaxis', '<b><phototaxis>Phototaxis</phototaxis></b>: in species that have it, a push towards the light (or away from it).', T),
-        tr('guide.movement.glide', '<b><glide>Glide</glide></b>: how long momentum lasts.', T),
-        tr('guide.movement.currents', '<b>Currents</b>, the water itself pushing the cell, scaled by <currentpull>current pull</currentpull>.', T),
-      ]),
-      p(tr('guide.movement.p2', 'There is no pathfinding and no sense beyond about 60 µm, except for which way the light and the warmth grow. Roamers are swimmers that travel until forces bend their path. Self-propelled bodies come from chases between cell types: if β is drawn to α while α pushes β away, β chases α forever and the body drives itself forward. Evolution keeps whichever pulls lead to food.', T)),
-    ),
-  },
-  {
-    id: 'ecology', title: tr('guide.ecology.title', 'Ecology'), short: tr('guide.ecology.short', 'Ecology'),
-    html: html(
-      p(tr('guide.ecology.p1', 'Producers are photosynthetic cells, usually anchored colonies and free-floating drifters. Consumers are grazers that crop producers. Scavengers consume husks and dung. And predators hunt the grazers and scavengers. Every world founds at least two species in each of these niches. Several pressures shape which forms thrive:', T)),
-      ul([
-        tr('guide.ecology.crowding', 'Crowding: cells packed among their own kind sicken (a body’s bond partners do not count), so clonal blobs and sprawling bodies break up and species mix.', T),
-        tr('guide.ecology.grazing', 'Grazers feed on producers, predators hunt the grazers, and scavengers clean up the husks and <dung>dung</dung> left behind. Producers share the light, so a grazed patch quickly regrows.', T),
-        tr('guide.ecology.fleeing', 'Prey <flee>flee</flee> from predators and shelter among dense producers. Well-fed predators rest (<satiety>satiety</satiety>), preventing them from wiping out their food supply.', T),
-        tr('guide.ecology.catching', 'Catching takes skill: cells catch living prey in proportion to how well they are built to eat it, so producers and husk eaters rarely kill other animal cells.', T),
-        tr('guide.ecology.familiar-prey', 'Predators and grazers get better at catching whatever they ate last and often miss unfamiliar prey, so booming species attract more predators while rare species get a break.', T),
-        tr('guide.ecology.currents', 'Anchored producers thrive where currents run strong; drifting ones where they are calm. Bonded bodies live cheaply and resist attack but disperse poorly.', T),
-        tr('guide.ecology.heat', 'Heat links species that never touch: a heat-maker\'s colony warms its neighbors, helping the warmth-lovers among them and driving the cold-lovers away, so species sort into thermal territories of their own making.', T),
-        tr('guide.ecology.climate', 'The climate keeps changing which strategy wins as the temperature shifts, so dominant species trade places as those more tuned to the current climate prosper.', T),
-      ]),
-      p(tr('guide.ecology.p2', 'Mass is conserved, so every birth needs silt freed by some earlier death or meal. Life is limited by matter as well as energy.', T)),
-    ),
-  },
-  {
-    id: 'evolution', title: tr('guide.evolution.title', 'Evolution and naming'), short: tr('guide.evolution.short', 'Evolution'),
-    html: html(
-      p(tr('guide.evolution.p1', 'Every mutant creates a new <species>species</species>. Mutations nudge every gene: signatures, diet, swimming, adhesion, color and more. Occasionally a whole cell type is reinvented or copied over another. Most mutants vanish within seconds; those that reach the population threshold become <thriving>thriving</thriving> and are named.', T)),
-      p(tr('guide.evolution.p2', 'Names are a <genus>genus</genus> plus an epithet. A lineage that drifts far enough from its genus founder starts a new genus, which gets its own new name. Colors are inherited with drift, so related species look related.', T)),
-    ),
-  },
-  {
-    id: 'reading', title: tr('guide.reading.title', 'Reading the screen'), short: tr('guide.reading.short', 'Screen'),
+    id: 'hands', title: tr('guide.hands.title', 'Hands'), short: tr('guide.hands.short', 'Hands'),
     html: html(
       ul([
-        tr('guide.reading.color', '<b>Color</b>: the species, tinted per cell type. Related species share hues. Brightness shows stored energy; newborns flash; some lineages pulse. Heat-stressed cells bleach toward pale bone, torpid ones dim to a cold blue and stop pulsing, and heat-makers glow faintly warm.', T),
-        tr('guide.reading.shape', '<b>Shape</b>: disk, ring, star, nucleus, or diamond — a visual marker for each cell type. Husks appear as dim brown rings, dung as smaller olive pellets, and silt as faint gray specks. Dormant <cyst>cysts</cyst> turn gray and stop moving.', T),
-        tr('guide.reading.links', '<b>Links</b>: <bond>bonds</bond> within one multicellular body.', T),
-        tr('guide.reading.census', '<b>Census</b>: the bar splits every particle between living cells, husks, stone and silt. The chart below it stacks living cells by species in their colors (point at a band to show the species name, click to highlight it); the pale top band is life in species too small to list, and dotted lines mark new eras.', T),
-        tr('guide.reading.scale', '<b>Scale</b>: the ticks above the controls are round lengths in <scale>micrometers</scale> (or millimeters, when zoomed out); the scale legend at the bottom right says how long.', T),
+        tr('guide.hands.hover', '<b>Hover</b>: a hand’s shadow takes away the light. Producers under it dim within a second. Colonial spheres swim out of it. Copepods gather in it and glow. Held for about half a minute, the shaded producers starve and leave their empty shells and skeletons. When the hand lifts, the survivors brighten over 5–10 seconds and colonial spheres pour back in.'),
+        tr('guide.hands.touch', '<b>Touch</b>: a hand pressed into the sand pushes cells aside and stirs the water. Copepods near it escape. So do copepods near a hand that moves fast.'),
+        tr('guide.hands.scoop', '<b>Scoop</b>: dip a hand into the water and lift it away to scoop up the organisms there. They ride on the hand while it is in the air. Lower the hand onto the water elsewhere to pour them back. A hand that leaves the sandbox, or holds them for 20 seconds, lets them go where it is.'),
+        tr('guide.hands.sand', '<b>Moving sand</b>: rising sand pushes cells into the water. Cells left on land go dormant as <cyst>cysts</cyst> and revive when the water returns.', T),
       ]),
     ),
   },
   {
-    id: 'tools', title: tr('guide.tools.title', 'Research tools'), short: tr('guide.tools.short', 'Tools'),
+    id: 'organisms', title: tr('guide.organisms.title', 'The organisms'), short: tr('guide.organisms.short', 'Organisms'),
+    html: html(
+      p(tr('guide.organisms.roles', 'A producer lives on light. An eater lives on other cells and on the remains of dead ones. Each species is drawn as one of these organisms, chosen by its genes, in its own colour.')),
+      org(GUIDE_ART.colony, tr('guide.org.colony.name', 'Colonial sphere'), tr('guide.org.colony', 'a colony of producer cells in a round jelly coat, like Volvox. It swims toward the light.')),
+      org(GUIDE_ART.twin, tr('guide.org.twin.name', 'Twin jelly cell'), tr('guide.org.twin', 'two producer cells in a shared jelly coat.')),
+      org(GUIDE_ART.lens, tr('guide.org.lens.name', 'Lens'), tr('guide.org.lens', 'a diatom: a lone producer cell in a glass shell.')),
+      org(GUIDE_ART.star, tr('guide.org.star.name', 'Spoked star'), tr('guide.org.star', 'a producer that builds a glass skeleton, joined to its neighbours by glass threads.')),
+      org(GUIDE_ART.burr, tr('guide.org.burr.name', 'Glass burr'), tr('guide.org.burr', 'any other cell that builds a glass skeleton.')),
+      org(GUIDE_ART.ciliate, tr('guide.org.ciliate.name', 'Ciliated sphere'), tr('guide.org.ciliate', 'an eater. Grazers, hunters and scavengers are all drawn this way.')),
+      org(GUIDE_ART.copepod, tr('guide.org.copepod.name', 'Copepod'), tr('guide.org.copepod', 'a small animal, not a cell. It eats colonial spheres, ciliated spheres and lenses. It seeks darkness, glows, and escapes from touch.')),
+    ),
+  },
+  {
+    id: 'life', title: tr('guide.life.title', 'Life and death'), short: tr('guide.life.short', 'Life'),
+    html: html(
+      p(tr('guide.life.p1', 'Producers live on light. Eaters live on producers, on other eaters and on remains. A cell divides when it has enough energy. Each division can <mutation>mutate</mutation> into a new species, so colours drift with ancestry.', T)),
+      p(tr('guide.life.p2', 'A dead cell leaves a <husk>husk</husk>, which eaters feed on. A cell that dies under a hand’s shade leaves its organism’s empty shell or skeleton instead.', T)),
+      p(tr('guide.life.p3', 'Copepods are separate animals. A well-fed copepod lays young, which inherit its traits with small changes.')),
+    ),
+  },
+  {
+    id: 'events', title: tr('guide.events.title', 'Pool events'), short: tr('guide.events.short', 'Events'),
+    html: html(
+      p(tr('guide.events.p1', '<poolevents>Pool events</poolevents> are off by default. Start one from the Pool tab, or turn on <b>Events on their own</b> to let them come now and then.', T)),
+      ul([
+        tr('guide.events.drought', '<evdrought>Drought</evdrought>: the water falls and more sand lies dry. Stranded cells rest as cysts until rain refills the pool.', T),
+        tr('guide.events.storm', '<evstorm>Storm</evstorm>: cold rain ripples the surface, roughens the currents and dims the light.', T),
+        tr('guide.events.duckweed', '<evduckweed>Duckweed</evduckweed>: floating fronds drift over the pool and shade the producers under them.', T),
+        tr('guide.events.frost', '<evfrost>Frost</evfrost>: the water chills and ice grows from the shallows. Cells caught in it freeze as cysts or die.', T),
+      ]),
+    ),
+  },
+  {
+    id: 'desktop', title: tr('guide.desktop.title', 'The desktop window'), short: tr('guide.desktop.short', 'Desktop'),
     html: html(
       ul([
-        tr('guide.tools.specimen', '<b>Specimen</b> (click or tap a particle): a live close-up, its energy and age, its behavior, its body, its species and its full genome, the record of the selection (its organism traced through its bonds, highlighted and followed as a whole, even after the cell you picked dies).', T),
-        tr('guide.tools.lab-species', '<b>Lab → Species</b>: every species, filtered by status, diet, movement, and body. <b>Highlight these</b> dims everything outside the filter.', T),
-        tr('guide.tools.lab-lineage', '<b>Lab → Lineage</b>: the family trees of the most successful species. A lineage is a line of descent, followed through every species it evolves into. The top shows each lineage’s cells over time, with every branch drawn inside the lineage it came from, so a die-off shows as the whole stack falling. The tree below lists the same lineages, each with a species count. Click a row or a band to explore that lineage, or drag across the plot to zoom into a stretch of time. Smaller branches appear as you zoom in, down to single species. Point at a row and click its reticle to see where that species is in the water. A zoomed time range shows beside it, and × resets it. Esc or Backspace goes back one step.', T),
-        tr('guide.tools.lab-census', '<b>Lab → Census</b> (the Field Lab\'s first section, the column on the left; fold it away by clicking the header or pressing K): the world broken down by matter, diet, movement, body, cell type and condition, the chart of living cells by species, and the latest log entries. Choose a row to highlight it in the world.', T),
-        tr('guide.tools.lab-charts', '<b>Lab → Charts</b>: population, diversity, births, deaths, meals, climate over time, and the eras so far.', T),
-        tr('guide.tools.lab-log', '<b>Lab → Log</b>: every logged event, searchable. The <chronicler>chronicler</chronicler>’s stories, written now and then when something notable has happened, show in a warmer color.', T),
-        tr('guide.tools.card', '<b>Card</b> (in the specimen panel): a <card>species card</card> to save and share. You can also name the species in the card view.', T),
-        tr('guide.tools.film', '<b>Film</b> (R): records the view as a <film>video</film>, captions and soundtrack included, until you stop it (R again).', T),
-        tr('guide.tools.auto', '<b>Auto</b>: the camera drifts around the world on its own, with captions saying what it is showing. It will activate automatically after a minute of idle time (can be switched off in Settings).', T),
+        tr('guide.desktop.setup', '<b>Setup</b>: connect the Kinect, set the sand area, calibrate the projector, set the water level and, if wanted, correct the colour on the sand.'),
+        tr('guide.desktop.pool', '<b>Pool</b>: run controls, copepods, saved worlds, look, pool events, the sand’s settings and the pointer tools, including the test hand.'),
+        tr('guide.desktop.lab', '<b>Field Lab</b>: the census (with the light field, where hands’ shade reduces the light), species, lineages, charts, the log, and this Guide.'),
+        tr('guide.desktop.inspect', 'Click an organism to open it in the specimen panel. Zoom with the wheel, and press L for the <loupe>loupe</loupe>, to look closely.', T),
       ]),
+      p(tr('guide.desktop.projector', 'The projector shows only the pool, or the calibration patterns during Setup.')),
     ),
   },
 ];

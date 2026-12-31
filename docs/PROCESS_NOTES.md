@@ -1606,3 +1606,17 @@ What `git grep -i tidemote` still finds, and why:
 - Licence and copyright notices, unchanged: the page's header comment (`src/page.html`, lines 3 and 5, with the upstream source address the notice gives), the copyright headers of `src/audio/ugens.js` and `src/audio/voices.js`, and the README's "… is free software" paragraph.
 - Provenance records in these notes: the reference-projects rule (line 25), the techniques entry's statement of what was consulted (line 230), and the entry that brought the microworld in (its first two paragraphs).
 - The migration, which must name the old keys, databases, folder, origin and extension to find them: `microworld/src/legacy.js`, `microworld/desktop/legacy.js`, the `.tidemote` extension accepted in `src/page.html` and `desktop/files.js`, and this entry.
+
+## 2026-12-31: the Guide replaced with a short reference
+
+The Field Lab's Guide (`microworld/src/guide.js`, `GUIDE`) is now six short sections: what SILT is, hands, the organisms, life and death, pool events, and the desktop window. Each organism has its drawing beside it, cropped from the catalogue's sheet (`docs/lookdev/organisms/silt_organisms_draft6.png`) and inlined as a small JPEG (`microworld/src/silt/guide-art.js`, written by `microworld/tools/silt/guide-art.py`), since the page is one file. The filament is left out.
+
+Statements checked against the code and corrected from the request:
+- The ciliated sphere stands for every eater (grazers, hunters and scavengers), not only eaters of producers and remains.
+- The spoked star is a producer whose bonds are glass threads; the glass burr is any other cell that builds a skeleton (`docs/ORGANISMS.md`, the mapping table).
+- The Field Lab has the census (with the light field), species, lineages, charts, the log and the Guide. The projector also shows the calibration patterns during Setup.
+- Scooping also ends when the hand leaves the sandbox or after 20 seconds (`HANDS.carryMax`). A fast-moving hand also startles copepods.
+
+The hover glossary stays. Entries cut, for what SILT no longer has: error reports and feedback (`reports`, `fbprofile`, `fbview`, `fbwindow`, `fbworld`), the soundtrack (`song`, `sigil`, `instrument`, `register`, `tempo`, `audioload`, the seven `audio*` settings, `songmarks`), species cards (`card`), film (`film`), controller prompts (`prompts`) and the unused tide map (`tidemap`). A term that still names a cut entry (the species list's sigil, the hidden audio readout) shows no hint. Entries updated: `era` (no low-water eras), `size` (no cell shapes; the catalogue organism follows from the genes), `husk` (shade deaths leave the dead forms), `lod` (catalogue organisms), `chronicler` (no narrated entries), `growth` and `beat` (no trees, filaments or beating bodies), `poolevents`, `evdrought` and `evduckweed` (off by default; the sand; the fronds), `tide` (no wrap-around), `light` (the hand's shadow) and `saves` (no Steam Cloud).
+
+Not run: the page builds, and every term tag in the new text names an existing glossary entry.
